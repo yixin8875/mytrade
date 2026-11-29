@@ -182,10 +182,12 @@ class WorkerAccount:
             self._alerts = self.store.alerts_list(login)
             self._notifier.start()
             try:
-                self._journal.sync(
-                    login, force=True, server_offset=self._server_offset_value()
-                )
+                self._journal_sync_on_connect(login)
             except Exception:  # noqa: BLE001 - 日志同步失败不影响交易
+                pass
+            try:
+                self._backfill.resume(login)
+            except Exception:  # noqa: BLE001 - 回填恢复失败不影响交易
                 pass
             self._emit("gateway", self.health())
             self.store.audit(
@@ -290,6 +292,27 @@ class WorkerAccount:
             "accounts": self._accounts_payload(),
             "health": self.health(),
         }
+
+    def _journal_sync_on_connect(self, login: int) -> None:
+        """连接后常规同步 30 天；距上次同步超过 6 小时再回填 90 天。
+
+        6 小时内重复切换只做常规同步，避免反复扫描同一段历史（4B）。
+        """
+        meta = self.store.account_meta_get(login) or {}
+        last_sync = int(meta.get("last_sync_at") or 0)
+        stale = not last_sync or time.time() - last_sync > 6 * 3600
+        self._journal.sync(
+            login,
+            force=True,
+            server_offset=self._server_offset_value(),
+            days=90 if stale else 30,
+            mfe_days=30,
+        )
+        if stale:
+            self.store.audit(
+                "journal.backfill.auto",
+                {"login": login, "days": 90, "lastSyncAt": last_sync or None},
+            )
 
     def _account_hint(self) -> dict:
         return {

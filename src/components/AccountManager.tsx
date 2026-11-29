@@ -1,6 +1,7 @@
 import {
   cloneElement,
   isValidElement,
+  useEffect,
   useId,
   useState,
   type ReactNode,
@@ -33,6 +34,7 @@ import type {
   AccountMutationResult,
   AccountOption,
   GatewayHealth,
+  JournalBackfillProgress,
   SwitchAccountResult,
 } from '../gateway/types';
 
@@ -133,8 +135,10 @@ export function AccountManager() {
   const notify = useApp((s) => s.notify);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [backfill, setBackfill] = useState<JournalBackfillProgress | null>(null);
 
   const accounts = health?.accounts ?? [];
+  const currentLogin = health?.account?.login ?? 0;
   const activeId = health?.activeAccountId ?? '';
   const active = accounts.find((item) => item.id === activeId) ?? accounts[0] ?? null;
   const editing = draft?.id ? accounts.find((item) => item.id === draft.id) ?? null : null;
@@ -158,6 +162,56 @@ export function AccountManager() {
 
   const afterMutation = () => {
     window.dispatchEvent(new Event('mytrade:account-switched'));
+  };
+
+  useEffect(() => {
+    if (!gatewayOnline || !currentLogin) return;
+    let alive = true;
+    gateway
+      .call<JournalBackfillProgress>('journal.backfill.status', { login: currentLogin })
+      .then((next) => {
+        if (alive) setBackfill(next);
+      })
+      .catch(() => {
+        /* 旧网关没有回填接口时静默跳过 */
+      });
+    const off = gateway.on('journalBackfill', (data) => {
+      const event = data as JournalBackfillProgress;
+      if (event.login === currentLogin) setBackfill(event);
+    });
+    return () => {
+      alive = false;
+      off();
+    };
+  }, [gatewayOnline, currentLogin]);
+
+  const startBackfill = async (item: AccountOption) => {
+    setBusy('backfill');
+    try {
+      const next = await gateway.call<JournalBackfillProgress>(
+        'journal.backfill.start',
+        { login: item.login },
+        30_000,
+      );
+      setBackfill(next);
+      notify('success', `已开始回填 ${item.label} 的历史`);
+    } catch (error) {
+      notify('error', (error as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const cancelBackfill = async () => {
+    try {
+      const next = await gateway.call<JournalBackfillProgress>(
+        'journal.backfill.cancel',
+        { login: currentLogin },
+      );
+      setBackfill(next);
+    } catch (error) {
+      notify('error', (error as Error).message);
+    }
   };
 
   const save = async () => {
@@ -480,8 +534,44 @@ export function AccountManager() {
                   <div className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground/60">
                     {item.terminalPath || '未设置终端路径'}
                   </div>
+                  {current && backfill && (backfill.running || backfill.written > 0 || backfill.error) && (
+                    <div
+                      className={cn(
+                        'mt-1 text-[11px] leading-relaxed',
+                        backfill.error ? 'text-destructive-foreground' : 'text-muted-foreground',
+                      )}
+                    >
+                      {backfill.running
+                        ? `回填 ${backfill.from ?? '—'} → ${backfill.to ?? '—'} · 已写入 ${backfill.written} 笔`
+                        : backfill.error
+                          ? `回填失败：${backfill.error}`
+                          : `历史回填完成 · 新增 ${backfill.written} 笔`}
+                      {backfill.running && (
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          onClick={() => void cancelBackfill()}
+                          className="ml-1 h-5 px-1 text-[11px] font-normal text-muted-foreground"
+                        >
+                          暂停
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
+                  {current && item.login > 0 && (
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      onClick={() => void startBackfill(item)}
+                      disabled={!gatewayOnline || !!busy || !!backfill?.running}
+                      className="text-[11px] font-normal"
+                      title="从当前时间向前按 90 天分段回填；只在当前账户上执行"
+                    >
+                      {backfill?.running ? '回填中…' : '同步历史'}
+                    </Button>
+                  )}
                   <Button
                     variant={current ? 'ghost' : 'outline'}
                     size="xs"

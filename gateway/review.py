@@ -11,6 +11,7 @@ import time
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+from scope import row_offset, scope_context
 from store import Store
 
 DAY_FMT = "%Y-%m-%d"
@@ -69,6 +70,22 @@ class Review:
     def _rows(self, raw_start: int, raw_end: int, login: int) -> list[dict[str, Any]]:
         rows = self.store.journal_between(raw_start, raw_end, login)
         self.ensure_risks(rows, login)
+        return rows
+
+    def _scope_rows(
+        self,
+        start: date,
+        end: date,
+        logins: list[int],
+        offsets: dict[int, int | None],
+    ) -> list[dict[str, Any]]:
+        """每个账户按自己的时区算窗口，再合并；当前/单账户结果与旧逻辑一致。"""
+        rows: list[dict[str, Any]] = []
+        for login in logins:
+            raw_start, raw_end = self._raw_range(start, end, offsets.get(login) or 0)
+            sub = self.store.journal_between(raw_start, raw_end, login)
+            self.ensure_risks(sub, login)
+            rows.extend(sub)
         return rows
 
     def ensure_risks(self, rows: list[dict[str, Any]], login: int) -> None:
@@ -172,24 +189,38 @@ class Review:
     # ---------- 趋势与散点 ----------
 
     def trades(
-        self, params: dict[str, Any], login: int, server_offset: int
+        self,
+        params: dict[str, Any],
+        login: int,
+        server_offset: int,
+        scope: dict[str, Any] | None = None,
+        accounts: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
-        """按平仓时间升序返回区间内每笔交易，供滚动趋势与散点使用。"""
+        """按平仓时间升序返回区间内每笔交易，供滚动趋势与散点使用。
+
+        跨账户时逐行按自己的 `server_offset` 归日；时区未知的行 `day=None`，
+        不猜成当前账户的日期。
+        """
         days = _int_or_none(params.get("days")) or 180
         days = max(7, min(730, days))
         today = datetime.strptime(self._today(), DAY_FMT).date()
         start = today - timedelta(days=days - 1)
-        raw_start, raw_end = self._raw_range(
-            start, today + timedelta(days=1), server_offset
+        current, logins, meta, offsets = scope_context(
+            scope, login, server_offset, accounts
         )
-        rows = self._rows(raw_start, raw_end, login)
+        rows = self._scope_rows(start, today + timedelta(days=1), logins, offsets)
         rows.sort(key=lambda row: int(row["close_time"]))
         trades: list[dict[str, Any]] = []
         for row in rows:
             close_time = int(row["close_time"])
+            row_login = int(row.get("login") or current)
+            offset = row_offset(row, offsets.get(row_login))
+            info = meta.get(row_login) or {}
             trades.append(
                 {
                     "positionId": int(row["position_id"]),
+                    "login": row_login,
+                    "accountLabel": str(info.get("label") or f"登录号 {row_login}"),
                     "symbol": row["symbol"],
                     "side": row["side"],
                     "volume": float(row["volume"] or 0),
@@ -202,7 +233,12 @@ class Review:
                     "mfe": row.get("mfe"),
                     "mae": row.get("mae"),
                     "tag": row.get("tag"),
-                    "day": self._day_key(close_time, server_offset),
+                    "serverOffset": offset,
+                    "day": (
+                        self._day_key(close_time, offset)
+                        if offset is not None
+                        else None
+                    ),
                 }
             )
         return {
@@ -210,13 +246,24 @@ class Review:
             "start": start.strftime(DAY_FMT),
             "end": today.strftime(DAY_FMT),
             "timezoneOffsetMin": self.timezone_offset_min(),
+            "scope": {
+                "mode": str((scope or {}).get("mode") or "current"),
+                "logins": logins,
+                "currentLogin": current,
+            },
+            "unknownTimezone": sum(1 for item in trades if item["day"] is None),
             "trades": trades,
         }
 
     # ---------- 日历 ----------
 
     def calendar(
-        self, params: dict[str, Any], login: int, server_offset: int
+        self,
+        params: dict[str, Any],
+        login: int,
+        server_offset: int,
+        scope: dict[str, Any] | None = None,
+        accounts: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         month = _clean_text(params.get("month"), 7)
         try:
@@ -230,26 +277,108 @@ class Review:
         last = end - timedelta(days=1)
         grid_end = last + timedelta(days=6 - last.weekday())
 
-        raw_start, raw_end = self._raw_range(
-            grid_start, grid_end + timedelta(days=1), server_offset
+        current, logins, meta, offsets = scope_context(
+            scope, login, server_offset, accounts
         )
-        rows = self._rows(raw_start, raw_end, login)
+        rows: list[dict[str, Any]] = []
+        for item in logins:
+            raw_start, raw_end = self._raw_range(
+                grid_start,
+                grid_end + timedelta(days=1),
+                offsets.get(item) or 0,
+            )
+            rows.extend(self.store.journal_between(raw_start, raw_end, item))
+
         by_day: dict[str, list[dict[str, Any]]] = {}
+        unknown = 0
         for row in rows:
-            key = self._day_key(int(row["close_time"]), server_offset)
+            row_login = int(row.get("login") or current)
+            offset = row_offset(row, offsets.get(row_login))
+            if offset is None:
+                # 时区未知的行不进入日历分桶，也不拿当前账户的时区硬套
+                unknown += 1
+                continue
+            key = self._day_key(int(row["close_time"]), offset)
             by_day.setdefault(key, []).append(row)
 
+        def currency_of_login(item: int) -> str | None:
+            value = str((meta.get(item) or {}).get("currency") or "").strip().upper()
+            return value or None
+
+        def currency_of(row: dict[str, Any]) -> str | None:
+            return currency_of_login(int(row.get("login") or current))
+
+        currencies = sorted(
+            {currency_of(row) for row in rows},
+            key=lambda item: (item is None, item or ""),
+        )
+        groups: list[dict[str, Any]] = []
+        if len(currencies) > 1:
+            for currency in currencies:
+                sub_by_day = {
+                    key: [row for row in bucket if currency_of(row) == currency]
+                    for key, bucket in by_day.items()
+                }
+                weeks, summary = self._calendar_grid(
+                    {key: bucket for key, bucket in sub_by_day.items() if bucket},
+                    start,
+                    end,
+                    grid_start,
+                    grid_end,
+                )
+                groups.append(
+                    {
+                        "key": currency or "unknown",
+                        "currency": currency,
+                        "accounts": [
+                            item for item in logins if currency_of_login(item) == currency
+                        ],
+                        "weeks": weeks,
+                        "summary": summary,
+                    }
+                )
+            default = max(groups, key=lambda item: int(item["summary"]["trades"]))
+            weeks, summary = default["weeks"], default["summary"]
+        else:
+            weeks, summary = self._calendar_grid(
+                by_day, start, end, grid_start, grid_end
+            )
+
+        return {
+            "month": start.strftime(MONTH_FMT),
+            "today": self._today(),
+            "timezoneOffsetMin": self.timezone_offset_min(),
+            "scope": {
+                "mode": str((scope or {}).get("mode") or "current"),
+                "logins": logins,
+                "currentLogin": current,
+            },
+            "weeks": weeks,
+            "summary": summary,
+            "currencyGroups": groups,
+            "mixedCurrency": len(currencies) > 1,
+            "unknownTimezone": unknown,
+        }
+
+    def _calendar_grid(
+        self,
+        by_day: dict[str, list[dict[str, Any]]],
+        start: date,
+        end: date,
+        grid_start: date,
+        grid_end: date,
+    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
         weeks: list[dict[str, Any]] = []
         cursor = grid_start
         while cursor <= grid_end:
             days: list[dict[str, Any] | None] = []
             total = 0.0
             for index in range(7):
-                current = cursor + timedelta(days=index)
-                key = current.strftime(DAY_FMT)
+                day = cursor + timedelta(days=index)
+                key = day.strftime(DAY_FMT)
                 aggregate = self._aggregate(by_day.get(key, []))
                 total += aggregate["net"]
-                if start <= current < end:
+                if start <= day < end:
                     days.append({"date": key, **aggregate})
                 else:
                     days.append(None)
@@ -259,8 +388,8 @@ class Review:
         month_rows: list[dict[str, Any]] = []
         month_days: list[dict[str, Any]] = []
         for key, bucket in by_day.items():
-            current = datetime.strptime(key, DAY_FMT).date()
-            if start <= current < end:
+            day = datetime.strptime(key, DAY_FMT).date()
+            if start <= day < end:
                 month_rows.extend(bucket)
                 month_days.append({"date": key, **self._aggregate(bucket)})
 
@@ -278,13 +407,7 @@ class Review:
                 "worstDay": min(traded_days, key=lambda item: item["net"]) if traded_days else None,
             }
         )
-        return {
-            "month": start.strftime(MONTH_FMT),
-            "today": self._today(),
-            "timezoneOffsetMin": self.timezone_offset_min(),
-            "weeks": weeks,
-            "summary": summary,
-        }
+        return weeks, summary
 
     # ---------- 日详情 ----------
 

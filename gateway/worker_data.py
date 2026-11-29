@@ -130,6 +130,20 @@ class WorkerData:
         )
         return out
 
+    def _backfill_start(self, p: dict) -> dict:
+        login = int(p.get("login") or self._login() or 0)
+        days = int(p.get("days") or 3650)
+        try:
+            return self._backfill.start(login, days)
+        except ValueError as exc:
+            raise GatewayError("BAD_BACKFILL", str(exc)) from exc
+
+    def _backfill_status(self, p: dict) -> dict:
+        return self._backfill.status(int(p.get("login") or self._login() or 0))
+
+    def _backfill_cancel(self, p: dict) -> dict:
+        return self._backfill.cancel(int(p.get("login") or self._login() or 0))
+
     def _data_export(self, p: dict) -> dict:
         kind = str(p.get("kind") or "journal")
         days = int(p.get("days") or 30)

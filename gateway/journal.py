@@ -11,6 +11,7 @@ from typing import Any
 import MetaTrader5 as mt5
 
 from metrics import is_loss, is_win
+from scope import row_offset, scope_context
 from store import Store
 
 
@@ -97,10 +98,7 @@ def _r_multiple(profit: float, risk: float | None) -> float | None:
 
 def _row_offset(row: dict, fallback: int | None) -> int | None:
     """单笔交易同步时记下的服务器时区差；老数据回退到该账户已知的偏移。"""
-    value = row.get("server_offset")
-    if value is not None:
-        return int(value)
-    return None if fallback is None else int(fallback)
+    return row_offset(row, fallback)
 
 
 def _row_key(row: dict) -> tuple[int, int]:
@@ -265,26 +263,70 @@ class TradeJournal:
     # ---------- 同步 ----------
 
     def sync(
-        self, login: int, force: bool = False, server_offset: int | None = None
+        self,
+        login: int,
+        force: bool = False,
+        server_offset: int | None = None,
+        days: int = 30,
+        mfe_days: int = 30,
     ) -> int:
+        """常规滚动同步；`days` 可扩大读取窗口，MFE/MAE 只算 `mfe_days` 内的交易。"""
         now = time.monotonic()
         if not force and now - self._last_sync < 4.0:
             return 0
         self._last_sync = now
+        self._prepare_offset(login, server_offset)
+        start = datetime.now() - timedelta(days=max(1, int(days)))
+        end = datetime.now() + timedelta(days=1)
+        try:
+            raw = mt5.history_deals_get(start, end)
+        except Exception:  # noqa: BLE001 - 历史读不到就等下一轮
+            return 0
+        return self._ingest(
+            login, raw, server_offset, self._order_levels(login), mfe_days
+        )
+
+    def sync_range(
+        self,
+        login: int,
+        start: datetime,
+        end: datetime,
+        server_offset: int | None = None,
+        mfe_days: int = 180,
+    ) -> int:
+        """回填用：读取任意历史窗口，不受常规同步节流限制。"""
+        self._prepare_offset(login, server_offset)
+        try:
+            raw = mt5.history_deals_get(start, end)
+        except Exception:  # noqa: BLE001 - 单段失败由回填游标重试
+            return 0
+        return self._ingest(
+            login,
+            raw,
+            server_offset,
+            self._order_levels_range(login, start, end),
+            mfe_days,
+        )
+
+    def _prepare_offset(self, login: int, server_offset: int | None) -> None:
         # 老记录没有服务器时区差：每个账户补一次，已有值的不覆盖。
         # 放在读历史之前，账户暂时没有新成交时也能补上。
         if server_offset is not None and login not in self._offset_backfilled:
             self.store.journal_backfill_offset(login, int(server_offset))
             self._offset_backfilled.add(login)
-        try:
-            raw = mt5.history_deals_get(
-                datetime.now() - timedelta(days=30), datetime.now() + timedelta(days=1)
-            )
-        except Exception:  # noqa: BLE001 - 历史读不到就等下一轮
-            return 0
+
+    def _ingest(
+        self,
+        login: int,
+        raw: Any,
+        server_offset: int | None,
+        order_levels: dict[int, tuple[float | None, float | None]],
+        mfe_days: int,
+    ) -> int:
         if not raw:
             self._touch_account_meta(login)
             return 0
+        mfe_cutoff = int(time.time()) - max(0, int(mfe_days)) * 86400
 
         groups: dict[int, list[Any]] = {}
         for deal in raw:
@@ -295,7 +337,6 @@ class TradeJournal:
 
         # 成交记录本身不带止损，开仓订单的历史记录带 sl/tp；
         # 按 position_id 取最早一张带止损/止盈的订单，作为这一笔的计划价位。
-        order_levels = self._order_levels(login)
         backfill: dict[int, tuple[float, str]] = {}
         level_backfill: dict[int, tuple[float | None, float | None]] = {}
         fills_backfill: dict[int, list[dict[str, Any]]] = {}
@@ -356,9 +397,13 @@ class TradeJournal:
             last_exit = max(exits, key=lambda d: int(d.time))
             symbol = str(entries[0].symbol)
             side = "buy" if int(entries[0].type) == 0 else "sell"
-            mfe, mae = self._excursion(
-                symbol, side, in_volume, entry_price, open_time, close_time
-            )
+            # 太老的 M1 历史多半已经取不到，回填时按上限跳过，避免几百次空请求
+            if close_time >= mfe_cutoff:
+                mfe, mae = self._excursion(
+                    symbol, side, in_volume, entry_price, open_time, close_time
+                )
+            else:
+                mfe, mae = None, None
             order_sl, order_tp = order_levels.get(position_id, (None, None))
             risk = (
                 self._risk_money(symbol, side, in_volume, entry_price, order_sl)
@@ -440,10 +485,20 @@ class TradeJournal:
             and now - self._orders_cache[1] < 120
         ):
             return self._orders_cache[2]
+        out = self._order_levels_range(
+            login,
+            datetime.now() - timedelta(days=30),
+            datetime.now() + timedelta(days=1),
+        )
+        self._orders_cache = (login, now, out)
+        return out
+
+    def _order_levels_range(
+        self, login: int, start: datetime, end: datetime
+    ) -> dict[int, tuple[float | None, float | None]]:
+        """回填某段历史时，订单记录也要覆盖同一窗口，风险才有来源。"""
         try:
-            orders = mt5.history_orders_get(
-                datetime.now() - timedelta(days=30), datetime.now() + timedelta(days=1)
-            )
+            orders = mt5.history_orders_get(start, end)
         except Exception:  # noqa: BLE001 - 读不到就退回下单意图里的止损
             orders = None
         earliest: dict[int, dict[str, tuple[int, float]]] = {}
@@ -466,7 +521,6 @@ class TradeJournal:
             )
             for ticket, levels in earliest.items()
         }
-        self._orders_cache = (login, now, out)
         return out
 
     def _excursion(
@@ -681,25 +735,7 @@ class TradeJournal:
         当前账户沿用实时偏移；其他账户回退到最近一次连接时记下的偏移，
         从未记录过的账户返回 None，表示时区未知。
         """
-        current = int((scope or {}).get("currentLogin") or login or 0)
-        raw_logins = (scope or {}).get("logins")
-        if isinstance(raw_logins, list):
-            logins = [int(item) for item in raw_logins]
-        else:
-            logins = [current] if current else []
-        meta = {
-            int(item["login"]): item
-            for item in (accounts or [])
-            if item.get("login") is not None
-        }
-        offsets: dict[int, int | None] = {}
-        for item in logins:
-            if item == current:
-                offsets[item] = int(server_offset or 0)
-                continue
-            value = (meta.get(item) or {}).get("last_server_offset")
-            offsets[item] = int(value) if value is not None else None
-        return current, logins, meta, offsets
+        return scope_context(scope, login, server_offset, accounts)
 
     def _scope_extras(
         self,

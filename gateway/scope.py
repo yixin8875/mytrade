@@ -53,3 +53,43 @@ def resolve_scope(
                 logins.append(login)
 
     return {"mode": mode, "logins": logins, "currentLogin": current}
+
+
+def scope_context(
+    scope: dict[str, Any] | None,
+    current_login: int,
+    server_offset: int,
+    accounts: list[dict[str, Any]] | None,
+) -> tuple[int, list[int], dict[int, dict[str, Any]], dict[int, int | None]]:
+    """把已解析的 scope 展开成查询参数。
+
+    当前账户用实时偏移；其他账户回退到 `account_meta.last_server_offset`，
+    从未记录过时返回 None，表示时区未知，调用方不能拿 0 冒充。
+    """
+    current = int((scope or {}).get("currentLogin") or current_login or 0)
+    raw_logins = (scope or {}).get("logins")
+    if isinstance(raw_logins, list):
+        logins = [int(item) for item in raw_logins]
+    else:
+        logins = [current] if current else []
+    meta = {
+        int(item["login"]): item
+        for item in (accounts or [])
+        if item.get("login") is not None
+    }
+    offsets: dict[int, int | None] = {}
+    for item in logins:
+        if item == current:
+            offsets[item] = int(server_offset or 0)
+            continue
+        value = (meta.get(item) or {}).get("last_server_offset")
+        offsets[item] = int(value) if value is not None else None
+    return current, logins, meta, offsets
+
+
+def row_offset(row: dict[str, Any], fallback: int | None) -> int | None:
+    """单行记录的服务器偏移：优先行上的值，其次账户最近已知偏移。"""
+    value = row.get("server_offset")
+    if value is not None:
+        return int(value)
+    return None if fallback is None else int(fallback)

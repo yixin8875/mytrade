@@ -392,6 +392,29 @@ def _journal_record(position_id=9, server_offset=None):
     }
 
 
+def test_sync_skips_mfe_for_deals_older_than_limit(tmp_path, monkeypatch):
+    store = Store(tmp_path)
+    old = int(time.time()) - 200 * 86400
+    deals = [
+        _deal(entry=0, time=old - 600, price=1.08, volume=0.1),
+        _deal(entry=1, time=old, price=1.09, volume=0.1, profit=10.0, comment="tp"),
+    ]
+    monkeypatch.setattr(journal_module.mt5, "history_deals_get", lambda *a, **k: deals)
+    monkeypatch.setattr(journal_module.mt5, "history_orders_get", lambda *a, **k: [])
+    journal = TradeJournal(store)
+    calls: list[tuple] = []
+    monkeypatch.setattr(
+        journal, "_excursion", lambda *args: calls.append(args) or (1.0, -1.0)
+    )
+
+    assert journal.sync(1, force=True, server_offset=0, days=365, mfe_days=180) == 1
+
+    assert calls == []
+    row = store.journal_get(7, 1) or {}
+    assert row["mfe"] is None
+    assert row["mae"] is None
+
+
 def test_sync_backfills_offset_even_without_new_deals(tmp_path, monkeypatch):
     store = Store(tmp_path)
     store.upsert_journal(_journal_record())

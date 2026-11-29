@@ -34,6 +34,15 @@ export function localHour(closeTime: number, ctx: FilterCtx): number {
   return Math.floor((((seconds % 86400) + 86400) % 86400) / 3600);
 }
 
+/** 逐行时区：行上有 offset 用它，未知返回 null，不拿当前账户硬套 */
+export function tradeHour(trade: TrendTrade, ctx: FilterCtx): number | null {
+  if (trade.serverOffset === null) return null;
+  return localHour(trade.closeTime, {
+    ...ctx,
+    serverOffset: trade.serverOffset ?? ctx.serverOffset,
+  });
+}
+
 export function hourBucket(hour: number): string {
   if (hour < 6) return '0-5';
   if (hour < 12) return '6-11';
@@ -51,8 +60,9 @@ export function durationBucket(durationSec: number | null): string {
   return 'gt24h';
 }
 
-/** "2026-11-14" → 1..7（周一 = 1） */
-export function weekdayOfDay(day: string): number {
+/** "2026-11-14" → 1..7（周一 = 1）；时区未知的 null 返回 0 */
+export function weekdayOfDay(day: string | null): number {
+  if (!day) return 0;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
   if (!match) return 0;
   const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
@@ -106,7 +116,9 @@ export function dimensionValue(trade: TrendTrade, dimension: string, ctx: Filter
       return weekday ? WEEKDAY_LABELS[weekday - 1] : '未知';
     }
     case 'hour': {
-      const bucket = hourBucket(localHour(trade.closeTime, ctx));
+      const hour = tradeHour(trade, ctx);
+      if (hour === null) return '未知';
+      const bucket = hourBucket(hour);
       return HOUR_BUCKETS.find((item) => item.key === bucket)?.label ?? bucket;
     }
     case 'duration': {
@@ -132,7 +144,9 @@ export function applyFilters(
       return false;
     }
     if (filters.hours.length > 0) {
-      const bucket = hourBucket(localHour(trade.closeTime, ctx));
+      const hour = tradeHour(trade, ctx);
+      if (hour === null) return false;
+      const bucket = hourBucket(hour);
       if (!filters.hours.includes(bucket)) return false;
     }
     if (filters.durations.length > 0) {

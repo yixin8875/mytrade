@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { gateway } from '../gateway/client';
@@ -28,6 +28,7 @@ function resetApp() {
     journalFocus: null,
     journalFilter: {},
     journalDays: null,
+    statsScope: { mode: 'current', logins: [] },
     toast: null,
   });
 }
@@ -43,6 +44,35 @@ function mockGateway() {
         timezoneOffsetMin: 480,
         weeks: [],
         summary: null,
+      });
+    }
+    if (method === 'diary.day') {
+      return Promise.resolve({
+        date: '2026-11-15',
+        summary: {
+          net: 0,
+          trades: 0,
+          wins: 0,
+          losses: 0,
+          r: null,
+          rTrades: 0,
+          winRate: null,
+          expectancy: null,
+          avgR: null,
+          totalR: 0,
+          avgDurationSec: 0,
+          tradingDays: 0,
+          winDays: 0,
+          lossDays: 0,
+          dayWinRate: null,
+          bestDay: null,
+          worstDay: null,
+        },
+        records: [],
+        note: { day: '2026-11-15', note: '', mood: null, tags: [], replaySessionId: null },
+        templates: [],
+        playbooks: [],
+        timezoneOffsetMin: 480,
       });
     }
     if (method === 'review.trades') {
@@ -90,6 +120,25 @@ describe('RecordsView', () => {
     // keep-alive：两个面板都还在 DOM 里，只有非当前页签被 hidden 包裹
     expect(journal.closest('.hidden')).not.toBeNull();
     expect(diary.closest('.hidden')).toBeNull();
+  });
+
+  it('全部账户时日历请求携带 scope，切换后显示范围标记', async () => {
+    useApp.setState({ statsScope: { mode: 'all', logins: [] } });
+    const call = mockGateway();
+    const user = userEvent.setup();
+    render(<RecordsView />);
+
+    await user.click(screen.getByRole('tab', { name: '盈亏日历' }));
+
+    await waitFor(() => {
+      expect(call).toHaveBeenCalledWith('diary.calendar', {
+        month: expect.any(String),
+        scope: { mode: 'all', logins: [] },
+      });
+    });
+    expect(
+      screen.getByRole('button', { name: /统计范围：全部账户/ }),
+    ).toBeInTheDocument();
   });
 });
 

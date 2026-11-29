@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from review import Review
+from scope import row_offset, scope_context
 from store import Store
 
 TALLY_SCORE_VERSION = 1
@@ -87,7 +88,14 @@ class Score:
         self.store = store
         self.review = review
 
-    def get(self, params: dict[str, Any], login: int, server_offset: int) -> dict[str, Any]:
+    def get(
+        self,
+        params: dict[str, Any],
+        login: int,
+        server_offset: int,
+        scope: dict[str, Any] | None = None,
+        accounts: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
         days = int(params.get("days") or 90)
         days = max(7, min(3650, days))
         raw_date = str(params.get("date") or "").strip()[:10]
@@ -97,12 +105,18 @@ class Score:
             anchor = None
         today = anchor or datetime.strptime(self.review._today(), "%Y-%m-%d").date()
         start = today - timedelta(days=days - 1)
-        raw_start, raw_end = self.review._raw_range(
-            start, today + timedelta(days=1), server_offset
+        current, logins, _meta, offsets = scope_context(
+            scope, login, server_offset, accounts
         )
-        rows = self.store.journal_between(raw_start, raw_end, login)
-        # 与复盘页同一套风险回填，避免评分里 R 样本无故偏少
-        self.review.ensure_risks(rows, login)
+        rows: list[dict[str, Any]] = []
+        for item in logins:
+            raw_start, raw_end = self.review._raw_range(
+                start, today + timedelta(days=1), offsets.get(item) or 0
+            )
+            sub = self.store.journal_between(raw_start, raw_end, item)
+            # 与复盘页同一套风险回填，避免评分里 R 样本无故偏少
+            self.review.ensure_risks(sub, item)
+            rows.extend(sub)
         rows.sort(key=lambda row: int(row["close_time"]))
 
         trades = len(rows)
@@ -144,7 +158,12 @@ class Score:
         if trades:
             by_day: dict[str, float] = {}
             for row in rows:
-                key = self.review._day_key(int(row["close_time"]), server_offset)
+                row_login = int(row.get("login") or current)
+                offset = row_offset(row, offsets.get(row_login))
+                if offset is None:
+                    # 时区未知的交易不参与日集中度，避免被算到错误的日期
+                    continue
+                key = self.review._day_key(int(row["close_time"]), offset)
                 by_day[key] = by_day.get(key, 0.0) + float(row.get("profit") or 0)
             total_abs = sum(abs(value) for value in by_day.values())
             if total_abs > 0:
@@ -152,7 +171,7 @@ class Score:
                 # 0.4 以下摊得很散得 100，1.0（全靠一天）得 0
                 scores["concentration"] = _clamp((1.0 - raw["concentration"]) / 0.6 * 100.0)
 
-        discipline = self._discipline(login, server_offset, days)
+        discipline = self._discipline(logins, offsets, days)
         if discipline is not None:
             raw["discipline"], scores["discipline"] = discipline
 
@@ -197,22 +216,25 @@ class Score:
         }
 
     def _discipline(
-        self, login: int, server_offset: int, days: int
+        self, logins: list[int], offsets: dict[int, int | None], days: int
     ) -> tuple[float, float] | None:
-        """按「可能评估的规则数」加权合并各策略的遵守率。"""
-        try:
-            result = self.review.adherence({"days": days}, login, server_offset)
-        except Exception:
-            return None
+        """按账户分别算遵守率，再按「可能评估的规则数」加权合并。"""
         total = 0.0
         weighted = 0.0
-        for book in result.get("books", []):
-            rate = book.get("rate")
-            weight = float(book.get("possible") or 0)
-            if rate is None or weight <= 0:
+        for login in logins:
+            try:
+                result = self.review.adherence(
+                    {"days": days}, login, offsets.get(login) or 0
+                )
+            except Exception:
                 continue
-            weighted += float(rate) * weight
-            total += weight
+            for book in result.get("books", []):
+                rate = book.get("rate")
+                weight = float(book.get("possible") or 0)
+                if rate is None or weight <= 0:
+                    continue
+                weighted += float(rate) * weight
+                total += weight
         if total <= 0:
             return None
         rate = weighted / total

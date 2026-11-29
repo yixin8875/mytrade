@@ -30,6 +30,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip';
 import { gateway } from '../gateway/client';
 import { AiReviewPanel } from '../components/AiReviewPanel';
+import { StatsScopeBadge } from '../components/StatsScopePicker';
 import { TradeReviewDrawer } from '../components/TradeReviewDrawer';
 import { useTradeReplay } from '../replay/useTradeReplay';
 import { fmtSigned, signedClass } from '../lib/format';
@@ -48,7 +49,7 @@ import {
   shiftMonth,
   shortDay,
 } from '../lib/review';
-import { useApp } from '../store/useApp';
+import { statsScopeArg, statsScopeKey, useApp } from '../store/useApp';
 import type {
   DiaryCalendar,
   DiaryDay,
@@ -78,9 +79,12 @@ export function DiaryView() {
   const notify = useApp((s) => s.notify);
   const activeLogin = useApp((s) => s.account?.login ?? 0);
   const serverOffset = useApp((s) => s.health?.serverOffset ?? 0);
+  const statsScope = useApp((s) => s.statsScope);
+  const scopeKey = statsScopeKey(statsScope);
   const masked = usePrivacyMask();
 
   const [month, setMonth] = useState(currentMonth);
+  const [currency, setCurrency] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [calendar, setCalendar] = useState<DiaryCalendar | null>(null);
   const [detail, setDetail] = useState<DiaryDayDetail | null>(null);
@@ -138,9 +142,18 @@ export function DiaryView() {
     try {
       const next = await gateway.call<DiaryCalendar>('diary.calendar', {
         month: targetMonth,
+        ...statsScopeArg(statsScope),
       });
       setCalendar(next);
       setError(null);
+      const groups = next.currencyGroups ?? [];
+      setCurrency((prev) =>
+        next.mixedCurrency
+          ? prev && groups.some((item) => item.key === prev)
+            ? prev
+            : groups[0]?.key ?? ''
+          : '',
+      );
       setSelected((prev) => {
         if (prev && prev.startsWith(next.month)) return prev;
         return next.today.startsWith(next.month) ? next.today : `${next.month}-01`;
@@ -150,13 +163,13 @@ export function DiaryView() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [statsScope]);
 
   useEffect(() => {
     flushNote();
     void loadCalendar(month);
     // 账户切换时回到本月；flushNote 只用于切换前保存
-  }, [month, activeLogin, loadCalendar]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [month, activeLogin, loadCalendar, scopeKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!selected) return;
@@ -187,6 +200,14 @@ export function DiaryView() {
   useEffect(() => () => flushNote(), [flushNote]);
 
   const summary = calendar?.summary;
+  const currencyGroups = calendar?.currencyGroups ?? [];
+  const mixed = !!calendar?.mixedCurrency && currencyGroups.length > 1;
+  const activeGroup = mixed
+    ? currencyGroups.find((item) => item.key === currency) ?? currencyGroups[0] ?? null
+    : null;
+  // 多币种时金额只用当前币种组，日明细仍按当前账户
+  const viewSummary = activeGroup?.summary ?? summary;
+  const viewWeeks = activeGroup?.weeks ?? calendar?.weeks ?? [];
   const best = useMemo(
     () =>
       detail?.records.reduce<DiaryRecord | null>(
@@ -272,11 +293,21 @@ export function DiaryView() {
             <h1 className="text-[24px] font-medium tracking-[-0.01em]">盈亏日历</h1>
             <p className="mt-1.5 text-[13px] text-muted-foreground">
               按交易日归集净盈亏
-              {activeLogin ? ` · 账户 ${activeLogin}` : ''}
+              {statsScope.mode === 'current'
+                ? activeLogin
+                  ? ` · 账户 ${activeLogin}`
+                  : ''
+                : statsScope.mode === 'all'
+                  ? ' · 全部账户'
+                  : ` · ${statsScope.logins.length} 个账户`}
               {calendar ? ` · UTC${offsetLabel(calendar.timezoneOffsetMin)}` : ''} · 点格子看当天明细
+              {calendar?.unknownTimezone
+                ? ` · ${calendar.unknownTimezone} 笔时区未知未归日`
+                : ''}
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <StatsScopeBadge />
             {masked && (
               <span className="inline-flex h-7 items-center rounded-md border border-warning/40 px-2.5 text-[12px] text-warning-foreground">
                 隐私模式 · 金额已遮
@@ -327,6 +358,27 @@ export function DiaryView() {
           </div>
         </header>
 
+        {mixed && (
+          <div className="mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2">
+            <span className="text-[11px] text-muted-foreground">币种</span>
+            {currencyGroups.map((item) => (
+              <Button
+                key={item.key}
+                size="xs"
+                variant={item.key === currency ? 'default' : 'outline'}
+                onClick={() => setCurrency(item.key)}
+                title={`${item.summary.trades} 笔交易`}
+              >
+                {item.currency ?? '币种未知'}
+                <span className="ml-1 opacity-60">{item.summary.trades}</span>
+              </Button>
+            ))}
+            <span className="ml-auto text-[11px] text-muted-foreground/60">
+              金额按币种分开统计，不跨币种相加；当天明细仍按当前账户
+            </span>
+          </div>
+        )}
+
         {error && (
           <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive-foreground">
             读取失败：{error}
@@ -336,39 +388,53 @@ export function DiaryView() {
         <div className="readout mt-6 grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
           <Stat
             label="本月净盈亏"
-            value={summary ? fmtSigned(summary.net) : '—'}
-            tone={summary ? signedClass(summary.net) : undefined}
+            value={viewSummary ? fmtSigned(viewSummary.net) : '—'}
+            tone={viewSummary ? signedClass(viewSummary.net) : undefined}
           />
           <Stat
             label="交易笔数"
-            value={summary ? String(summary.trades) : '—'}
-            hint={summary ? `${summary.wins} 胜 / ${summary.losses} 负` : undefined}
+            value={viewSummary ? String(viewSummary.trades) : '—'}
+            hint={viewSummary ? `${viewSummary.wins} 胜 / ${viewSummary.losses} 负` : undefined}
           />
           <Stat
             label="本月胜率"
-            value={summary ? fmtPct(summary.winRate) : '—'}
-            hint={summary ? `日胜率 ${fmtPct(summary.dayWinRate)}` : undefined}
+            value={viewSummary ? fmtPct(viewSummary.winRate) : '—'}
+            hint={viewSummary ? `日胜率 ${fmtPct(viewSummary.dayWinRate)}` : undefined}
           />
           <Stat
             label="累计 R"
             value={
-              summary && summary.rTrades > 0
-                ? `${summary.totalR >= 0 ? '+' : ''}${summary.totalR.toFixed(2)}R`
+              viewSummary && viewSummary.rTrades > 0
+                ? `${viewSummary.totalR >= 0 ? '+' : ''}${viewSummary.totalR.toFixed(2)}R`
                 : '—'
             }
-            tone={summary && summary.totalR > 0 ? 'text-success-foreground' : undefined}
-            hint={summary ? `${summary.rTrades} 笔带风险` : undefined}
+            tone={
+              viewSummary && viewSummary.totalR > 0
+                ? 'text-success-foreground'
+                : undefined
+            }
+            hint={viewSummary ? `${viewSummary.rTrades} 笔带风险` : undefined}
           />
           <Stat
             label="交易日"
-            value={summary ? `${summary.tradingDays} 天` : '—'}
-            hint={summary ? `盈利 ${summary.winDays} · 亏损 ${summary.lossDays}` : undefined}
+            value={viewSummary ? `${viewSummary.tradingDays} 天` : '—'}
+            hint={
+              viewSummary
+                ? `盈利 ${viewSummary.winDays} · 亏损 ${viewSummary.lossDays}`
+                : undefined
+            }
           />
           <Stat
             label="最好 / 最差"
-            value={summary?.bestDay ? fmtSigned(summary.bestDay.net) : '—'}
-            tone={summary?.bestDay ? signedClass(summary.bestDay.net) : undefined}
-            hint={summary?.worstDay ? `最差 ${fmtSigned(summary.worstDay.net)}` : undefined}
+            value={viewSummary?.bestDay ? fmtSigned(viewSummary.bestDay.net) : '—'}
+            tone={
+              viewSummary?.bestDay ? signedClass(viewSummary.bestDay.net) : undefined
+            }
+            hint={
+              viewSummary?.worstDay
+                ? `最差 ${fmtSigned(viewSummary.worstDay.net)}`
+                : undefined
+            }
           />
         </div>
 
@@ -383,7 +449,7 @@ export function DiaryView() {
               周合计
             </div>
           </div>
-          {calendar?.weeks.map((week, index) => (
+          {viewWeeks.map((week, index) => (
             <div
               key={`${week.days[0]?.date ?? index}-${index}`}
               className="grid grid-cols-[repeat(7,minmax(0,1fr))_76px] border-b border-border/60 last:border-b-0"
@@ -392,7 +458,7 @@ export function DiaryView() {
                 <DayCell
                   key={day?.date ?? `blank-${dayIndex}`}
                   day={day}
-                  today={calendar.today}
+                  today={calendar?.today ?? ''}
                   selected={selected}
                   onSelect={(date) => {
                     flushNote();

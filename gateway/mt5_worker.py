@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import diagnostics
+from backfill import JournalBackfill
 from worker_base import *  # noqa: F401,F403
 from worker_base import _num  # noqa: F401
 from worker_account import WorkerAccount
@@ -110,6 +111,14 @@ class Mt5Worker(
         self._risk_tracked: dict[int, float] = {}
         # 交易日志（成交配对 + MFE/MAE + 统计）与第三方告警通道
         self._journal = TradeJournal(store)
+        # 手动全量回填：工作线程每次 tick 推进一段，游标按账户持久化
+        self._backfill = JournalBackfill(
+            store,
+            self._journal,
+            self._emit,
+            self._login,
+            self._server_offset_value,
+        )
         self._review = Review(store, self._journal)
         self._routines = Routines(store)
         self._missed = Missed(store)
@@ -230,6 +239,7 @@ class Mt5Worker(
         last_trail = 0.0
         last_alert = 0.0
         last_journal = 0.0
+        last_backfill = 0.0
 
         while not self._stop.is_set():
             loop_started = time.monotonic()
@@ -305,6 +315,10 @@ class Mt5Worker(
                             self._journal.sync(
                                 login, server_offset=self._server_offset_value()
                             )
+                    if now - last_backfill >= 1.0:
+                        last_backfill = now
+                        # 回填一段只占一个 tick；没任务或账户不匹配时立即返回
+                        self._backfill.step()
             except Exception as exc:  # noqa: BLE001
                 self._last_error = {"code": -1, "message": str(exc)}
 
@@ -490,15 +504,36 @@ class Mt5Worker(
                     self._login(), force=True, server_offset=self._server_offset_value()
                 )
             },
+            "journal.backfill.start": self._backfill_start,
+            "journal.backfill.status": self._backfill_status,
+            "journal.backfill.cancel": self._backfill_cancel,
             "journal.screenshot.save": self._journal_shot,
             "score.get": lambda p: self._review_call(
-                lambda: self._score.get(p, self._login(), self._server_offset)
+                lambda: self._score.get(
+                    p,
+                    self._login(),
+                    self._server_offset,
+                    scope=self._accounts_scope(p)["scope"],
+                    accounts=self.store.account_meta_list(),
+                )
             ),
             "review.trades": lambda p: self._review_call(
-                lambda: self._review.trades(p, self._login(), self._server_offset)
+                lambda: self._review.trades(
+                    p,
+                    self._login(),
+                    self._server_offset,
+                    scope=self._accounts_scope(p)["scope"],
+                    accounts=self.store.account_meta_list(),
+                )
             ),
             "diary.calendar": lambda p: self._review_call(
-                lambda: self._review.calendar(p, self._login(), self._server_offset)
+                lambda: self._review.calendar(
+                    p,
+                    self._login(),
+                    self._server_offset,
+                    scope=self._accounts_scope(p)["scope"],
+                    accounts=self.store.account_meta_list(),
+                )
             ),
             "diary.day": lambda p: self._review_call(
                 lambda: self._review.day(p, self._login(), self._server_offset)

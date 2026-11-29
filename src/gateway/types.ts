@@ -588,6 +588,20 @@ export interface KnownAccountsResponse {
   modes: string[];
 }
 
+/** 手动全量回填的进度；from 是最老目标日，to 是当前游标 */
+export interface JournalBackfillProgress {
+  login: number;
+  from: string | null;
+  to: string | null;
+  written: number;
+  done: boolean;
+  cancelled: boolean;
+  running: boolean;
+  startedAt?: number;
+  updatedAt?: number;
+  error?: string | null;
+}
+
 export interface JournalRecord {
   /** 该交易所属的 MT5 账户号 */
   login: number;
@@ -984,12 +998,27 @@ export interface DiarySummary {
   worstDay: DiaryDay | null;
 }
 
+export interface DiaryCurrencyGroup {
+  key: string;
+  currency: string | null;
+  accounts: number[];
+  weeks: DiaryWeek[];
+  summary: DiarySummary;
+}
+
 export interface DiaryCalendar {
   month: string;
   today: string;
   timezoneOffsetMin: number;
   weeks: DiaryWeek[];
   summary: DiarySummary;
+  /** 解析后的统计范围；旧后端没有这些字段 */
+  scope?: StatsScopeEcho;
+  currencyGroups?: DiaryCurrencyGroup[];
+  /** 选中的账户币种不一致时为 true，weeks/summary 只是默认币种组 */
+  mixedCurrency?: boolean;
+  /** 时区未知、未进入日历分桶的行数 */
+  unknownTimezone?: number;
 }
 
 export interface DayNote {
@@ -1264,6 +1293,9 @@ export interface MissedList {
 
 export interface TrendTrade {
   positionId: number;
+  /** 跨账户时需要区分同号持仓 */
+  login?: number;
+  accountLabel?: string;
   symbol: string;
   side: Side;
   volume: number;
@@ -1276,8 +1308,10 @@ export interface TrendTrade {
   mfe: number | null;
   mae: number | null;
   tag: string | null;
-  /** YYYY-MM-DD（复盘时区） */
-  day: string;
+  /** 该行自己的服务器偏移（秒）；null 表示时区未知 */
+  serverOffset?: number | null;
+  /** YYYY-MM-DD（按该行自己的复盘时区）；时区未知时为 null */
+  day: string | null;
 }
 
 export interface TrendSeries {
@@ -1285,6 +1319,8 @@ export interface TrendSeries {
   start: string;
   end: string;
   timezoneOffsetMin: number;
+  scope?: StatsScopeEcho;
+  unknownTimezone?: number;
   trades: TrendTrade[];
 }
 

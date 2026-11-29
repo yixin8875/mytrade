@@ -30,6 +30,7 @@ class FakeStore:
         self.state: dict[str, object] = {}
         self.calls: list[tuple[str, tuple]] = []
         self.risks: list[dict] = []
+        self.meta: dict[int, dict] = {}
 
     def audit(self, kind: str, payload: object) -> None:
         self.audits.append((kind, payload))
@@ -72,8 +73,14 @@ class FakeStore:
         self.calls.append(("account_meta_list", ()))
         return [{"login": 111, "label": "主账户", "trades": 3}]
 
+    def account_meta_get(self, login: int):
+        return self.meta.get(int(login))
+
     def account_meta_logins(self):
         return [111, 222]
+
+    def account_meta_touch_sync(self, *args, **kwargs) -> None:
+        pass
 
     def record_position_risk(self, row: dict) -> None:
         self.risks.append(row)
@@ -254,6 +261,7 @@ class FakeAccountMgr:
 class FakeJournal:
     def __init__(self) -> None:
         self.calls: list[tuple] = []
+        self.syncs: list[tuple] = []
 
     def stats(
         self,
@@ -270,10 +278,55 @@ class FakeJournal:
         return {"days": days}
 
     def sync(
-        self, login: int, force: bool = False, server_offset: int | None = None
+        self,
+        login: int,
+        force: bool = False,
+        server_offset: int | None = None,
+        days: int = 30,
+        mfe_days: int = 30,
     ) -> int:
         self.calls.append(("sync", login, force, server_offset))
+        self.syncs.append((login, force, server_offset, days, mfe_days))
         return 3
+
+
+class FakeBackfill:
+    def __init__(self) -> None:
+        self.calls: list[tuple] = []
+
+    def start(self, login: int, days: int):
+        self.calls.append(("start", login, days))
+        return {"login": login, "running": True}
+
+    def status(self, login: int):
+        self.calls.append(("status", login))
+        return {"login": login, "running": False}
+
+    def cancel(self, login: int):
+        self.calls.append(("cancel", login))
+        return {"login": login, "cancelled": True}
+
+
+class FakeReview:
+    def __init__(self) -> None:
+        self.calls: list[tuple] = []
+
+    def trades(self, params, login, offset, scope=None, accounts=None):
+        self.calls.append(("trades", login, offset, scope, accounts))
+        return {"scope": scope}
+
+    def calendar(self, params, login, offset, scope=None, accounts=None):
+        self.calls.append(("calendar", login, offset, scope, accounts))
+        return {"scope": scope}
+
+
+class FakeScore:
+    def __init__(self) -> None:
+        self.calls: list[tuple] = []
+
+    def get(self, params, login, offset, scope=None, accounts=None):
+        self.calls.append(("get", login, offset, scope, accounts))
+        return {"scope": scope}
 
 
 def install_mt5(monkeypatch, terminal=None, trade_allowed: bool = True):
@@ -335,6 +388,9 @@ def worker(tmp_path, monkeypatch, emitted):
     w._server_offset = 0
     w._account_mgr = FakeAccountMgr()
     w._journal = FakeJournal()
+    w._review = FakeReview()
+    w._score = FakeScore()
+    w._backfill = FakeBackfill()
     w._alerts = []
     w._alert_last = {}
     w._watch_day = {}
@@ -762,6 +818,45 @@ def test_accounts_known_and_scope(worker):
     with pytest.raises(GatewayError) as exc:
         worker._dispatch("accounts.scope", {"scope": {"mode": "everyone"}})
     assert exc.value.code == "BAD_SCOPE"
+
+
+def test_backfill_rpcs_and_review_scope(worker):
+    assert worker._dispatch("journal.backfill.start", {"login": 111, "days": 365}) == {
+        "login": 111,
+        "running": True,
+    }
+    assert worker._dispatch("journal.backfill.status", {"login": 111}) == {
+        "login": 111,
+        "running": False,
+    }
+    assert worker._dispatch("journal.backfill.cancel", {"login": 111})["cancelled"] is True
+    assert worker._backfill.calls == [
+        ("start", 111, 365),
+        ("status", 111),
+        ("cancel", 111),
+    ]
+
+    scope = {"mode": "all"}
+    out = worker._dispatch("review.trades", {"scope": scope})
+    assert out["scope"]["logins"] == [111, 222]
+    out = worker._dispatch("diary.calendar", {"month": "2026-11", "scope": scope})
+    assert out["scope"]["logins"] == [111, 222]
+    out = worker._dispatch("score.get", {"days": 90, "scope": scope})
+    assert out["scope"]["logins"] == [111, 222]
+    assert worker._review.calls[-1][3]["mode"] == "all"
+    assert worker._score.calls[-1][3]["mode"] == "all"
+
+
+def test_connect_sync_backfills_90_days_only_when_stale(worker):
+    worker._server_offset_known = True
+    worker.store.meta[111] = {"last_sync_at": int(time.time()) - 7 * 3600}
+    worker._journal_sync_on_connect(111)
+    assert worker._journal.syncs[-1][3:] == (90, 30)
+    assert "journal.backfill.auto" in worker.store.kinds()
+
+    worker.store.meta[111] = {"last_sync_at": int(time.time())}
+    worker._journal_sync_on_connect(111)
+    assert worker._journal.syncs[-1][3:] == (30, 30)
 
 
 def test_默认审计日期用当天UTC(worker, monkeypatch):

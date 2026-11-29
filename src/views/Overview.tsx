@@ -764,13 +764,18 @@ function TodayAction({
 function ScoreCard({ onNavigate }: { onNavigate: (page: Page) => void }) {
   const conn = useApp((s) => s.conn);
   const activeLogin = useApp((s) => s.account?.login ?? 0);
+  const statsScope = useApp((s) => s.statsScope);
+  const scopeKey = statsScopeKey(statsScope);
   const [score, setScore] = useState<ProcessScore | null>(null);
 
   useEffect(() => {
     if (conn !== 'open') return;
     let alive = true;
     gateway
-      .call<ProcessScore>('score.get', { days: 90 })
+      .call<ProcessScore>('score.get', {
+        days: 90,
+        ...statsScopeArg(statsScope),
+      })
       .then((next) => {
         if (alive) setScore(next);
       })
@@ -780,7 +785,9 @@ function ScoreCard({ onNavigate }: { onNavigate: (page: Page) => void }) {
     return () => {
       alive = false;
     };
-  }, [conn, activeLogin]);
+    // statsScope 由 scopeKey 代表
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conn, activeLogin, scopeKey]);
 
   const value = score?.score ?? null;
 

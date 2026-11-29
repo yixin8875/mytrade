@@ -819,6 +819,13 @@ class Store:
             ).fetchall()
         return [dict(r) for r in rows]
 
+    def account_meta_get(self, login: int) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT * FROM account_meta WHERE login=?", (int(login),)
+            ).fetchone()
+        return dict(row) if row is not None else None
+
     def account_meta_logins(self) -> list[int]:
         with self._lock:
             rows = self._db.execute(

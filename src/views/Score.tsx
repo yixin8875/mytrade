@@ -3,6 +3,7 @@ import { Gauge, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { StatsScopeBadge } from '../components/StatsScopePicker';
 import { gateway } from '../gateway/client';
 import {
   componentBarWidth,
@@ -11,7 +12,7 @@ import {
   scoreTone,
   scoreWords,
 } from '../lib/score';
-import { useApp } from '../store/useApp';
+import { statsScopeArg, statsScopeKey, useApp } from '../store/useApp';
 import type { ProcessScore } from '../gateway/types';
 
 const RANGES = [30, 90, 365];
@@ -19,6 +20,8 @@ const RANGES = [30, 90, 365];
 /** 过程评分：7 个分量的透明加权分，没有样本就不给分 */
 export function ScoreView() {
   const activeLogin = useApp((s) => s.account?.login ?? 0);
+  const statsScope = useApp((s) => s.statsScope);
+  const scopeKey = statsScopeKey(statsScope);
 
   const [days, setDays] = useState(90);
   const [data, setData] = useState<ProcessScore | null>(null);
@@ -28,7 +31,10 @@ export function ScoreView() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const result = await gateway.call<ProcessScore>('score.get', { days });
+      const result = await gateway.call<ProcessScore>('score.get', {
+        days,
+        ...statsScopeArg(statsScope),
+      });
       setData(result);
       setError(null);
     } catch (err) {
@@ -36,11 +42,11 @@ export function ScoreView() {
     } finally {
       setLoading(false);
     }
-  }, [days]);
+  }, [days, statsScope]);
 
   useEffect(() => {
     void load();
-  }, [load, activeLogin]);
+  }, [load, activeLogin, scopeKey]);
 
   const weight = data ? effectiveWeight(data.components) : 0;
 
@@ -52,10 +58,18 @@ export function ScoreView() {
             <h1 className="text-[24px] font-medium tracking-[-0.01em]">过程评分</h1>
             <p className="mt-1.5 text-[13px] text-muted-foreground">
               只评价做得好不好，不预测收益
-              {activeLogin ? ` · 账户 ${activeLogin}` : ''} · 公式与权重写在页面底部
+              {statsScope.mode === 'current'
+                ? activeLogin
+                  ? ` · 账户 ${activeLogin}`
+                  : ''
+                : statsScope.mode === 'all'
+                  ? ' · 全部账户'
+                  : ` · ${statsScope.logins.length} 个账户`}{' '}
+              · 公式与权重写在页面底部
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <StatsScopeBadge />
             <div className="flex items-center gap-1">
               {RANGES.map((value) => (
                 <Button

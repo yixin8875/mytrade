@@ -50,6 +50,7 @@ beforeEach(() => {
     account: null,
     privacy: false,
     conn: 'open',
+    statsScope: { mode: 'current', logins: [] },
   });
 });
 
@@ -66,6 +67,22 @@ describe('ReviewView', () => {
 
     const reviews = call.mock.calls.filter(([method]) => method === 'review.trades');
     expect(reviews).toHaveLength(1);
+  });
+
+  it('全部账户时请求携带 scope 并显示范围标记', async () => {
+    useApp.setState({ statsScope: { mode: 'all', logins: [] } });
+    const call = mockSeries();
+    render(<ReviewView />);
+
+    await waitFor(() => {
+      expect(call).toHaveBeenCalledWith('review.trades', {
+        days: 180,
+        scope: { mode: 'all', logins: [] },
+      });
+    });
+    expect(
+      screen.getByRole('button', { name: /统计范围：全部账户/ }),
+    ).toBeInTheDocument();
   });
 
   it('切换区间只重新请求一次', async () => {

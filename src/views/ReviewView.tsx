@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { StatsScopeBadge } from '../components/StatsScopePicker';
 import { usePrivacyMask } from '../lib/privacy';
 import { useApp } from '../store/useApp';
 import { AnalysisSection } from './Analysis';
@@ -13,6 +14,7 @@ const RANGES = [90, 180, 365];
 /** 复盘：绩效趋势与深度分析共用一次 review.trades 请求和同一区间 */
 export function ReviewView() {
   const activeLogin = useApp((s) => s.account?.login ?? 0);
+  const statsScope = useApp((s) => s.statsScope);
   usePrivacyMask();
 
   const [days, setDays] = useState(180);
@@ -26,10 +28,17 @@ export function ReviewView() {
             <h1 className="text-[24px] font-medium tracking-[-0.01em]">复盘</h1>
             <p className="mt-1.5 text-[13px] text-muted-foreground">
               绩效趋势与深度分析共用同一区间、同一次取数
-              {activeLogin ? ` · 账户 ${activeLogin}` : ''}
+              {statsScope.mode === 'current'
+                ? activeLogin
+                  ? ` · 账户 ${activeLogin}`
+                  : ''
+                : statsScope.mode === 'all'
+                  ? ' · 全部账户'
+                  : ` · ${statsScope.logins.length} 个账户`}
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <StatsScopeBadge />
             <div className="flex items-center gap-1">
               {RANGES.map((value) => (
                 <Button
