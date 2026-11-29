@@ -7,9 +7,12 @@ import {
   activeTemplate,
   handleGlobalShortcut,
   LEGACY_PAGES,
+  normalizeStatsScope,
   PAGES,
   routeFromHash,
   selectSymbolInfo,
+  statsScopeArg,
+  statsScopeKey,
   syncPageFromHash,
   useApp,
 } from './useApp';
@@ -826,5 +829,47 @@ describe('容器页与设置返回', () => {
     expect(useApp.getState().exportDays).toBe(0);
     useApp.getState().setExportDays(90);
     expect(useApp.getState().exportDays).toBe(90);
+  });
+});
+
+describe('统计范围', () => {
+  beforeEach(() => {
+    useApp.getState().setStatsScope({ mode: 'current', logins: [] });
+  });
+
+  it('切到全部账户会持久化，刷新后仍能读回', () => {
+    useApp.getState().setStatsScope({ mode: 'all', logins: [] });
+
+    expect(useApp.getState().statsScope).toEqual({ mode: 'all', logins: [] });
+    expect(JSON.parse(window.localStorage.getItem('mytrade.statsScope')!)).toEqual({
+      mode: 'all',
+      logins: [],
+    });
+  });
+
+  it('自定义范围去重并过滤非法登录号，空选择退回当前账户', () => {
+    useApp.getState().setStatsScope({
+      mode: 'logins',
+      logins: [222, 111, 222, 0, -1],
+    });
+
+    expect(useApp.getState().statsScope).toEqual({
+      mode: 'logins',
+      logins: [222, 111],
+    });
+    expect(normalizeStatsScope({ mode: 'logins', logins: [] })).toBeNull();
+    useApp.getState().setStatsScope({ mode: 'logins', logins: [] });
+    expect(useApp.getState().statsScope).toEqual({ mode: 'current', logins: [] });
+  });
+
+  it('current 不发送 scope，其他范围附在请求里', () => {
+    expect(statsScopeArg({ mode: 'current', logins: [] })).toEqual({});
+    expect(statsScopeArg({ mode: 'all', logins: [] })).toEqual({
+      scope: { mode: 'all', logins: [] },
+    });
+    expect(statsScopeKey({ mode: 'current', logins: [] })).toBe('current');
+    expect(statsScopeKey({ mode: 'logins', logins: [111, 222] })).toBe(
+      'logins:111,222',
+    );
   });
 });

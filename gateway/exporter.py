@@ -20,6 +20,8 @@ from store import Store
 APP_VERSION = "0.7.2"
 JOURNAL_HEADER = [
     "登录",
+    "账户名称",
+    "币种",
     "持仓号",
     "品种",
     "方向",
@@ -43,6 +45,8 @@ JOURNAL_HEADER = [
 EXECUTION_HEADER = [
     "时间",
     "登录",
+    "账户名称",
+    "币种",
     "持仓号",
     "品种",
     "方向",
@@ -104,18 +108,40 @@ def _write_csv(path: Path, header: list[str], rows: list[list[Any]]) -> dict:
     }
 
 
-def export_journal(store: Store, login: int, days: int) -> dict:
+def _account_map(accounts: list[dict] | None) -> dict[int, dict]:
+    return {
+        int(item["login"]): item
+        for item in (accounts or [])
+        if item.get("login") is not None
+    }
+
+
+def export_journal(
+    store: Store,
+    login: int,
+    days: int,
+    scope: dict | None = None,
+    accounts: list[dict] | None = None,
+) -> dict:
     since = 0 if days <= 0 else int(time.time()) - max(1, days) * 86400
-    records = store.journal_export(login, since)
+    meta = _account_map(accounts)
+    logins = (scope or {}).get("logins")
+    if isinstance(logins, list):
+        records = store.journal_export(0, since, logins=logins)
+    else:
+        records = store.journal_export(login, since)
     rows: list[list[Any]] = []
     for record in records:
         risk = record.get("risk")
         r = ""
         if risk not in (None, 0) and float(risk) > 0:
             r = round(float(record["profit"]) / float(risk), 2)
+        info = meta.get(int(record["login"])) or {}
         rows.append(
             [
                 int(record["login"]),
+                info.get("label") or f"登录号 {int(record['login'])}",
+                info.get("currency") or "",
                 int(record["position_id"]),
                 record["symbol"],
                 record["side"],
@@ -141,15 +167,31 @@ def export_journal(store: Store, login: int, days: int) -> dict:
     return _write_csv(path, JOURNAL_HEADER, rows)
 
 
-def export_executions(store: Store, login: int, days: int) -> dict:
+def export_executions(
+    store: Store,
+    login: int,
+    days: int,
+    scope: dict | None = None,
+    accounts: list[dict] | None = None,
+) -> dict:
     days = max(1, days if days > 0 else 3650)
-    records = store.execution_list(days=days, limit=1_000_000, login=login)
+    logins = (scope or {}).get("logins")
+    if isinstance(logins, list):
+        records = store.execution_list(
+            days=days, limit=1_000_000, login=0, logins=logins
+        )
+    else:
+        records = store.execution_list(days=days, limit=1_000_000, login=login)
+    meta = _account_map(accounts)
     rows: list[list[Any]] = []
     for record in reversed(records):
+        info = meta.get(int(record["login"])) or {}
         rows.append(
             [
                 _time_text(record["created_at"]),
                 int(record["login"]),
+                info.get("label") or f"登录号 {int(record['login'])}",
+                info.get("currency") or "",
                 _optional(record.get("ticket")),
                 record["symbol"],
                 record["side"],

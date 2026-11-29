@@ -41,6 +41,9 @@ function makeRecord(
     reviewed_at: null,
     has_shot: 0,
     recorded_at: 1763203600,
+    account_label: '主账户',
+    account_currency: 'USD',
+    account_removed: false,
     ...overrides,
   };
 }
@@ -115,6 +118,19 @@ const STATS: JournalStats = {
   byDuration: [],
   curve: [{ t: 1763203600, pnl: 90.5, cum: 90.5 }],
   rCurve: [{ t: 1763203600, r: 1.6, cum: 1.6 }],
+  accounts: [
+    {
+      login: 12345,
+      label: '主账户',
+      currency: 'USD',
+      removed: false,
+      serverOffset: 0,
+      trades: 2,
+      netPnl: 90.5,
+      firstCloseTime: 1763203600,
+      lastCloseTime: 1763203600,
+    },
+  ],
 };
 
 function mockGateway() {
@@ -141,6 +157,7 @@ function resetStore() {
     journalFilter: {},
     journalDays: null,
     journalFocus: null,
+    statsScope: { mode: 'current', logins: [] },
   });
 }
 
@@ -197,6 +214,38 @@ describe('JournalView 筛选语义', () => {
     await waitFor(() => {
       expect(lastListParams(call)).toMatchObject({ filters: { result: 'win' } });
     });
+  });
+
+  it('按账户筛选把登录号放进 filters', async () => {
+    const call = await renderReady();
+    call.mockClear();
+
+    await userEvent.selectOptions(screen.getByLabelText('按账户筛选'), '12345');
+
+    await waitFor(() => {
+      expect(lastListParams(call)).toMatchObject({ filters: { account: 12345 } });
+    });
+  });
+
+  it('全部账户时请求携带 scope，并显示账户列与账户名', async () => {
+    useApp.setState({ statsScope: { mode: 'all', logins: [] } });
+    const call = mockGateway();
+
+    render(<JournalView />);
+
+    await screen.findByText('+120.50');
+    await waitFor(() =>
+      expect(call).toHaveBeenCalledWith('journal.stats', {
+        days: 30,
+        filters: {},
+        scope: { mode: 'all', logins: [] },
+      }),
+    );
+    expect(lastListParams(call)).toMatchObject({
+      scope: { mode: 'all', logins: [] },
+    });
+    expect(screen.getByText('账户')).toBeInTheDocument();
+    expect(screen.getAllByText('主账户').length).toBeGreaterThanOrEqual(2);
   });
 
   it('区间选「全部」时按 days=0 请求统计与列表', async () => {

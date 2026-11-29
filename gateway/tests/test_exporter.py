@@ -47,8 +47,8 @@ def test_export_journal_writes_utf8_bom_and_r(tmp_path):
     assert raw.startswith(b"\xef\xbb\xbf")
     text = raw.decode("utf-8-sig")
     header, row = text.splitlines()[:2]
-    assert header.startswith("登录,持仓号,品种")
-    assert row.split(",")[12] == "2.0"
+    assert header.startswith("登录,账户名称,币种,持仓号,品种")
+    assert row.split(",")[14] == "2.0"
     assert "intent" in row
 
 

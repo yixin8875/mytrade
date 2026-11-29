@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { gateway } from '../gateway/client';
 import { RangeChips } from '../components/RangeChips';
-import { useApp } from '../store/useApp';
+import { StatsScopePicker } from '../components/StatsScopePicker';
+import { statsScopeArg, statsScopeKey, useApp } from '../store/useApp';
 import { fmtMoney, fmtSigned, signedClass } from '../lib/format';
 import { usePrivacyMask } from '../lib/privacy';
 import { fmtLocalDay } from '../lib/time';
@@ -74,9 +75,12 @@ export function ReportsSection({ days }: { days: number }) {
   const setJournalDays = useApp((s) => s.setJournalDays);
   const activeLogin = useApp((s) => s.account?.login ?? 0);
   const serverOffset = useApp((s) => s.health?.serverOffset ?? 0);
+  const statsScope = useApp((s) => s.statsScope);
+  const scopeKey = statsScopeKey(statsScope);
   usePrivacyMask();
 
   const [mode, setMode] = useState<CurveMode>('pnl');
+  const [currency, setCurrency] = useState<string | null>(null);
   const [stats, setStats] = useState<JournalStats | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -92,11 +96,19 @@ export function ReportsSection({ days }: { days: number }) {
     let alive = true;
     setLoading(true);
     gateway
-      .call<JournalStats>('journal.stats', { days })
+      .call<JournalStats>('journal.stats', { days, ...statsScopeArg(statsScope) })
       .then((next) => {
         if (!alive) return;
         setStats(next);
         setError(null);
+        const groups = next.currencyGroups ?? [];
+        setCurrency((prev) =>
+          next.mixedCurrency
+            ? prev && groups.some((item) => item.key === prev)
+              ? prev
+              : (groups[0]?.key ?? null)
+            : null,
+        );
       })
       .catch((err: Error) => {
         if (alive) setError(err.message);
@@ -107,18 +119,33 @@ export function ReportsSection({ days }: { days: number }) {
     return () => {
       alive = false;
     };
-  }, [days, activeLogin]);
+    // statsScope 由 scopeKey 代表，避免对象每次重建触发重复请求
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [days, activeLogin, scopeKey]);
 
   const summary = stats?.summary;
   const r: JournalRStats | undefined = stats?.r;
   const curve = stats?.curve ?? [];
   const rCurve = stats?.rCurve ?? [];
+  const groups = stats?.currencyGroups ?? [];
+  const mixed = !!stats?.mixedCurrency && groups.length > 1;
+  const activeGroup = mixed
+    ? (groups.find((item) => item.key === currency) ?? groups[0] ?? null)
+    : null;
+  // 多币种时金额只用当前币种组的汇总，R 与胜率仍用合并值
+  const viewSummary = activeGroup?.summary ?? summary;
+  const pnlCurve = activeGroup?.curve ?? curve;
   const points = useMemo(
     () =>
-      (mode === 'pnl' ? curve : rCurve).map((point) => ({ t: point.t, value: point.cum })),
-    [mode, curve, rCurve],
+      (mode === 'pnl' ? pnlCurve : rCurve).map((point) => ({
+        t: point.t,
+        value: point.cum,
+      })),
+    [mode, pnlCurve, rCurve],
   );
   const empty = !loading && (!summary || summary.trades === 0);
+  const emptyPnl =
+    !loading && !empty && mode === 'pnl' && mixed && pnlCurve.length === 0;
   const noR = !loading && rCurve.length === 0;
   // 风险来源：订单止损最可靠，其次是持仓期记录与下单意图
   const sources = r?.sources;
@@ -142,10 +169,34 @@ export function ReportsSection({ days }: { days: number }) {
             以已平仓交易为准，按区间汇总胜率、盈亏、R 与模板执行
           </p>
         </div>
-        <span className="text-[12px] text-muted-foreground/60">
-          {days > 0 ? `最近 ${days} 天` : '全部历史'}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <StatsScopePicker />
+          <span className="text-[12px] text-muted-foreground/60">
+            {days > 0 ? `最近 ${days} 天` : '全部历史'}
+          </span>
+        </div>
       </header>
+
+      {mixed && (
+        <div className="mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2">
+          <span className="text-[11px] text-muted-foreground">币种</span>
+          {groups.map((item) => (
+            <Button
+              key={item.key}
+              size="xs"
+              variant={activeGroup?.key === item.key ? 'secondary' : 'ghost'}
+              onClick={() => setCurrency(item.key)}
+              title={`${item.summary.trades} 笔交易`}
+            >
+              {item.currency ?? '币种未知'}
+              <span className="ml-1 opacity-60">{item.summary.trades}</span>
+            </Button>
+          ))}
+          <span className="ml-auto text-[11px] text-muted-foreground/60">
+            金额按币种分开统计，不跨币种相加；R 与胜率仍为合并值
+          </span>
+        </div>
+      )}
 
       {error && (
         <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive-foreground">
@@ -155,9 +206,9 @@ export function ReportsSection({ days }: { days: number }) {
 
       <div className="readout mt-6 grid-cols-2 lg:grid-cols-4">
           <Metric
-            label="净盈亏"
-            value={summary ? fmtSigned(summary.netPnl) : '—'}
-            tone={summary ? signedClass(summary.netPnl) : undefined}
+            label={mixed ? `净盈亏 · ${activeGroup?.currency ?? '未知币种'}` : '净盈亏'}
+            value={viewSummary ? fmtSigned(viewSummary.netPnl) : '—'}
+            tone={viewSummary ? signedClass(viewSummary.netPnl) : undefined}
             hint={summary ? `${summary.trades} 笔交易` : undefined}
           />
           <Metric
@@ -167,20 +218,32 @@ export function ReportsSection({ days }: { days: number }) {
           />
           <Metric
             label="盈亏比"
-            value={summary?.profitFactor != null ? summary.profitFactor.toFixed(2) : '—'}
+            value={
+              viewSummary?.profitFactor != null
+                ? viewSummary.profitFactor.toFixed(2)
+                : '—'
+            }
             hint={
-              summary
-                ? `平均盈利 ${fmtMoney(summary.avgWin ?? 0)} / 亏损 ${fmtMoney(summary.avgLoss ?? 0)}`
+              viewSummary
+                ? `平均盈利 ${fmtMoney(viewSummary.avgWin ?? 0)} / 亏损 ${fmtMoney(viewSummary.avgLoss ?? 0)}`
                 : undefined
             }
           />
           <Metric
             label="期望 / 笔"
-            value={summary?.expectancy != null ? fmtSigned(summary.expectancy) : '—'}
-            tone={summary?.expectancy != null ? signedClass(summary.expectancy) : undefined}
+            value={
+              viewSummary?.expectancy != null
+                ? fmtSigned(viewSummary.expectancy)
+                : '—'
+            }
+            tone={
+              viewSummary?.expectancy != null
+                ? signedClass(viewSummary.expectancy)
+                : undefined
+            }
             hint={
-              summary
-                ? `最好 ${fmtSigned(summary.bestTrade ?? 0)} / 最差 ${fmtSigned(summary.worstTrade ?? 0)}`
+              viewSummary
+                ? `最好 ${fmtSigned(viewSummary.bestTrade ?? 0)} / 最差 ${fmtSigned(viewSummary.worstTrade ?? 0)}`
                 : undefined
             }
           />
@@ -251,8 +314,8 @@ export function ReportsSection({ days }: { days: number }) {
                   最大回撤
                   <span className="num ml-1.5 font-mono text-foreground/80">
                     {mode === 'pnl'
-                      ? summary
-                        ? fmtMoney(summary.maxDrawdown)
+                      ? viewSummary
+                        ? fmtMoney(viewSummary.maxDrawdown)
                         : '—'
                       : `${(r?.maxDrawdownR ?? 0).toFixed(2)}R`}
                   </span>
@@ -261,8 +324,8 @@ export function ReportsSection({ days }: { days: number }) {
                   className={cn(
                     'num font-mono text-[13px] font-medium',
                     mode === 'pnl'
-                      ? summary
-                        ? signedClass(summary.netPnl)
+                      ? viewSummary
+                        ? signedClass(viewSummary.netPnl)
                         : ''
                       : r
                         ? signedClass(r.totalR)
@@ -270,8 +333,8 @@ export function ReportsSection({ days }: { days: number }) {
                   )}
                 >
                   {mode === 'pnl'
-                    ? summary
-                      ? fmtSigned(summary.netPnl)
+                    ? viewSummary
+                      ? fmtSigned(viewSummary.netPnl)
                       : ''
                     : fmtR(r?.totalR)}
                 </span>
@@ -279,12 +342,14 @@ export function ReportsSection({ days }: { days: number }) {
             </div>
 
             <div className="px-5 pb-4 pt-4">
-              {(mode === 'pnl' ? empty : noR) ? (
+              {(mode === 'pnl' ? empty || emptyPnl : noR) ? (
                 <div className="flex h-[260px] items-center justify-center px-8 text-center text-[12px] text-muted-foreground/60">
                   {loading
                     ? '读取中…'
                     : mode === 'pnl'
-                      ? '这段时间还没有已平仓交易'
+                      ? emptyPnl
+                        ? '这个币种在这段时间没有已平仓交易'
+                        : '这段时间还没有已平仓交易'
                       : '还没有可用的 R 数据：下单时带止损的交易会自动折算 R'}
                 </div>
               ) : (
@@ -301,14 +366,19 @@ export function ReportsSection({ days }: { days: number }) {
           <Card className="flex flex-col overflow-hidden">
             <div className="border-b border-border px-5 py-4 text-[13px] font-semibold">
               区间概览
+              {mixed && (
+                <span className="ml-2 text-[10px] font-normal text-muted-foreground/60">
+                  金额按 {activeGroup?.currency ?? '未知币种'} 计
+                </span>
+              )}
             </div>
             <div className="flex-1 divide-y divide-border/70 px-5">
               <InfoRow label="交易笔数" value={summary ? String(summary.trades) : '—'} />
               <InfoRow
                 label="毛利 / 毛损"
                 value={
-                  summary
-                    ? `${fmtMoney(summary.grossProfit)} / ${fmtMoney(summary.grossLoss)}`
+                  viewSummary
+                    ? `${fmtMoney(viewSummary.grossProfit)} / ${fmtMoney(viewSummary.grossLoss)}`
                     : '—'
                 }
               />
@@ -318,18 +388,30 @@ export function ReportsSection({ days }: { days: number }) {
               />
               <InfoRow
                 label="平均盈利"
-                value={summary?.avgWin != null ? fmtSigned(summary.avgWin) : '—'}
-                tone={summary?.avgWin != null ? signedClass(summary.avgWin) : undefined}
+                value={viewSummary?.avgWin != null ? fmtSigned(viewSummary.avgWin) : '—'}
+                tone={
+                  viewSummary?.avgWin != null
+                    ? signedClass(viewSummary.avgWin)
+                    : undefined
+                }
               />
               <InfoRow
                 label="平均亏损"
-                value={summary?.avgLoss != null ? fmtSigned(summary.avgLoss) : '—'}
-                tone={summary?.avgLoss != null ? signedClass(summary.avgLoss) : undefined}
+                value={viewSummary?.avgLoss != null ? fmtSigned(viewSummary.avgLoss) : '—'}
+                tone={
+                  viewSummary?.avgLoss != null
+                    ? signedClass(viewSummary.avgLoss)
+                    : undefined
+                }
               />
               <InfoRow
                 label="最大回撤"
-                value={summary ? fmtMoney(summary.maxDrawdown) : '—'}
-                tone={summary && summary.maxDrawdown > 0 ? 'text-destructive-foreground' : undefined}
+                value={viewSummary ? fmtMoney(viewSummary.maxDrawdown) : '—'}
+                tone={
+                  viewSummary && (viewSummary.maxDrawdown ?? 0) > 0
+                    ? 'text-destructive-foreground'
+                    : undefined
+                }
               />
               <InfoRow
                 label="R 覆盖"

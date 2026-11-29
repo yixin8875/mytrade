@@ -549,6 +549,45 @@ export interface JournalFill {
   volume: number;
 }
 
+/** 统计范围：当前账户 / 全部已知账户 / 自定义账户列表 */
+export interface StatsScope {
+  mode: 'current' | 'all' | 'logins';
+  logins: number[];
+}
+
+/** 跨账户统计响应里回显的解析结果 */
+export interface StatsScopeEcho {
+  mode: string;
+  logins: number[];
+  currentLogin: number;
+}
+
+/** account_meta 里的账户，供统计范围选择器使用 */
+export interface KnownAccount {
+  login: number;
+  label: string;
+  server?: string | null;
+  company?: string | null;
+  currency?: string | null;
+  account_id?: string | null;
+  last_server_offset?: number | null;
+  last_balance?: number | null;
+  last_equity?: number | null;
+  first_trade_at?: number | null;
+  last_trade_at?: number | null;
+  last_sync_at?: number | null;
+  removed_at?: number | null;
+  trades?: number;
+  first_close_time?: number | null;
+  last_close_time?: number | null;
+}
+
+export interface KnownAccountsResponse {
+  currentLogin: number;
+  accounts: KnownAccount[];
+  modes: string[];
+}
+
 export interface JournalRecord {
   /** 该交易所属的 MT5 账户号 */
   login: number;
@@ -585,6 +624,10 @@ export interface JournalRecord {
   reviewed_at?: number | null;
   has_shot: number;
   recorded_at: number;
+  /** 跨账户列表由后端补齐的账户名 / 币种 / 是否已从配置删除 */
+  account_label?: string | null;
+  account_currency?: string | null;
+  account_removed?: boolean;
 }
 
 /** 交易日志的统一筛选；列表与统计共用，保证两处行集合一致 */
@@ -594,6 +637,8 @@ export interface JournalFilter {
   result?: 'win' | 'loss';
   /** 0 = 待复盘，1 = 已复盘 */
   reviewed?: 0 | 1;
+  /** 只看某个登录号的交易；跨账户列表按账户筛选 */
+  account?: number;
 }
 
 export interface JournalBreakdown {
@@ -602,6 +647,8 @@ export interface JournalBreakdown {
   wins: number;
   pnl: number;
   winRate: number;
+  /** 多币种分组时的币种；单币种为空 */
+  currency?: string | null;
   /** 每笔平均盈亏 */
   expectancy?: number;
   /** 按初始风险折算的平均 R；没有带止损的交易时为空 */
@@ -651,27 +698,58 @@ export interface JournalExecutionCross {
   losses: JournalExecutionSide;
 }
 
+export interface JournalSummary {
+  trades: number;
+  /** 区间内超过 5000 笔时只统计最近 5000 笔 */
+  truncated?: boolean;
+  wins: number;
+  losses: number;
+  winRate: number | null;
+  /** 多币种时金额字段为空：金额不跨币种相加，见 currencyGroups */
+  netPnl: number | null;
+  grossProfit: number | null;
+  grossLoss: number | null;
+  profitFactor: number | null;
+  expectancy: number | null;
+  avgWin: number | null;
+  avgLoss: number | null;
+  avgDurationSec: number;
+  maxDrawdown: number | null;
+  bestTrade: number | null;
+  worstTrade: number | null;
+}
+
+/** 单个账户在本次统计里的笔数、金额与是否已移除 */
+export interface JournalStatsAccount {
+  login: number;
+  label: string;
+  currency: string | null;
+  removed: boolean;
+  serverOffset: number | null;
+  trades: number;
+  netPnl: number;
+  firstCloseTime: number | null;
+  lastCloseTime: number | null;
+}
+
+/** 多币种时按币种分开的汇总与曲线 */
+export interface JournalStatsCurrencyGroup {
+  key: string;
+  currency: string | null;
+  accounts: number[];
+  summary: JournalSummary;
+  curve: { t: number; pnl: number; cum: number }[];
+}
+
 export interface JournalStats {
   days: number;
-  summary: {
-    trades: number;
-    /** 区间内超过 5000 笔时只统计最近 5000 笔 */
-    truncated?: boolean;
-    wins: number;
-    losses: number;
-    winRate: number | null;
-    netPnl: number;
-    grossProfit: number;
-    grossLoss: number;
-    profitFactor: number | null;
-    expectancy: number | null;
-    avgWin: number | null;
-    avgLoss: number | null;
-    avgDurationSec: number;
-    maxDrawdown: number;
-    bestTrade: number | null;
-    worstTrade: number | null;
-  };
+  summary: JournalSummary;
+  /** 解析后的统计范围；旧后端没有这些字段 */
+  scope?: StatsScopeEcho;
+  accounts?: JournalStatsAccount[];
+  currencyGroups?: JournalStatsCurrencyGroup[];
+  /** 选中的账户币种不一致时为 true，金额字段置空 */
+  mixedCurrency?: boolean;
   /** R 口径的汇总与曲线 */
   r: JournalRStats;
   /** 模板分批止盈的执行情况 */

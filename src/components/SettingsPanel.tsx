@@ -59,7 +59,13 @@ import {
 import { gateway } from '../gateway/client';
 import { resolutionLabel, SUPPORTED_RESOLUTIONS } from '../chart/tv/resolutions';
 import { downloadDiagnostics } from '../lib/diagnostics';
-import { THEMES, useApp, type SettingsSection, type Theme } from '../store/useApp';
+import {
+  statsScopeArg,
+  THEMES,
+  useApp,
+  type SettingsSection,
+  type Theme,
+} from '../store/useApp';
 import { fmtNum, templateRiskLabel, templateStepsSummary } from '../lib/template';
 import { AccountManager } from './AccountManager';
 import { AlertChannelsCard } from './AlertChannelsCard';
@@ -384,6 +390,7 @@ function DataSection() {
   const notify = useApp((s) => s.notify);
   const days = useApp((s) => s.exportDays);
   const setDays = useApp((s) => s.setExportDays);
+  const statsScope = useApp((s) => s.statsScope);
   const [busy, setBusy] = useState<string | null>(null);
   const [result, setResult] = useState<ExportResult | null>(null);
   const [backups, setBackups] = useState<BackupInfo[]>([]);
@@ -440,6 +447,9 @@ function DataSection() {
           kind,
           days,
           settings: kind === 'settings' ? settingsSnapshot() : undefined,
+          ...(kind === 'journal' || kind === 'executions'
+            ? statsScopeArg(statsScope)
+            : {}),
         },
         30_000,
       );

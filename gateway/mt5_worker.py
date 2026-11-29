@@ -441,13 +441,13 @@ class Mt5Worker(
             "accounts.create": self._create_account,
             "accounts.update": self._update_account,
             "accounts.delete": self._delete_account,
+            "accounts.known": self._accounts_known,
+            "accounts.scope": self._accounts_scope,
             "account.switch": self._switch_account,
             "positions.get": lambda _: self._positions,
             "orders.get": lambda _: self._orders,
             "executions.get": self._executions,
-            "executions.stats": lambda p: self.store.execution_stats(
-                int(p["days"]) if p.get("days") is not None else 30, self._login()
-            ),
+            "executions.stats": self._execution_stats,
             "audit.query": lambda p: self.store.audit_query(
                 str(p.get("date") or datetime.now(timezone.utc).strftime("%Y-%m-%d")),
                 p.get("kind"),
@@ -481,6 +481,8 @@ class Mt5Worker(
                 int(self._server_offset or 0),
                 self._journal_filters(p),
                 since=(int(p["since"]) if p.get("since") is not None else None),
+                scope=self._accounts_scope(p)["scope"],
+                accounts=self.store.account_meta_list(),
             ),
             "journal.tag": self._journal_tag,
             "journal.sync": lambda _: {

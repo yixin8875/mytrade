@@ -25,7 +25,13 @@ import {
 import { gateway } from '../gateway/client';
 import { goReplaySession } from '../replay/route';
 import { useReplay } from '../replay/store';
-import { useApp, type Page } from '../store/useApp';
+import { StatsScopeBadge } from '../components/StatsScopePicker';
+import {
+  statsScopeArg,
+  statsScopeKey,
+  useApp,
+  type Page,
+} from '../store/useApp';
 import { fmtMoney, fmtSigned, fmtVolume, signedClass } from '../lib/format';
 import { usePrivacyMask } from '../lib/privacy';
 import { scoreTone, scoreWords } from '../lib/score';
@@ -62,6 +68,8 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
   const orders = useApp((s) => s.orders);
   const health = useApp((s) => s.health);
   const activeLogin = useApp((s) => s.account?.login ?? 0);
+  const statsScope = useApp((s) => s.statsScope);
+  const scopeKey = statsScopeKey(statsScope);
 
   const [stats, setStats] = useState<JournalStats | null>(null);
   const [recent, setRecent] = useState<JournalRecord[]>([]);
@@ -71,9 +79,14 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
     if (conn !== 'open') return;
     let alive = true;
     setLoading(true);
+    const scopeArg = statsScopeArg(statsScope);
     Promise.all([
-      gateway.call<JournalStats>('journal.stats', { days: 30 }),
-      gateway.call<JournalRecord[]>('journal.list', { days: 30, limit: 6 }),
+      gateway.call<JournalStats>('journal.stats', { days: 30, ...scopeArg }),
+      gateway.call<JournalRecord[]>('journal.list', {
+        days: 30,
+        limit: 6,
+        ...scopeArg,
+      }),
     ])
       .then(([nextStats, nextRecent]) => {
         if (!alive) return;
@@ -89,7 +102,9 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
     return () => {
       alive = false;
     };
-  }, [conn, activeLogin]);
+    // statsScope 由 scopeKey 代表
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conn, activeLogin, scopeKey]);
 
   const floating = positions.reduce(
     (sum, item) => sum + item.profit + (item.swap ?? 0) + (item.commission ?? 0),
@@ -116,6 +131,7 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <StatsScopeBadge />
             <Button variant="outline" onClick={() => onNavigate('journal')}>
               交易日志
             </Button>
@@ -130,7 +146,13 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
             label="今日盈亏"
             value={fmtSigned(today)}
             tone={today > 0 ? 'gain' : today < 0 ? 'loss' : 'flat'}
-            hint={stats ? `含浮动 · 近 30 天 ${fmtSigned(stats.summary.netPnl)}` : '含浮动'}
+            hint={
+              stats
+                ? stats.mixedCurrency
+                  ? '含浮动 · 多币种按币种分开统计'
+                  : `含浮动 · 近 30 天 ${fmtSigned(stats.summary.netPnl)}`
+                : '含浮动'
+            }
           />
           <Metric
             label="浮动盈亏"
@@ -425,6 +447,8 @@ function TodayBoard({ onNavigate }: { onNavigate: (page: Page) => void }) {
   const sessions = useReplay((s) => s.sessions);
   const risk = useApp((s) => s.riskStatus);
   const serverOffset = useApp((s) => s.health?.serverOffset ?? 0);
+  const statsScope = useApp((s) => s.statsScope);
+  const scopeKey = statsScopeKey(statsScope);
 
   const [routine, setRoutine] = useState<RoutineDay | null>(null);
   const [today, setToday] = useState<{ trades: number; unreviewed: number } | null>(null);
@@ -449,13 +473,19 @@ function TodayBoard({ onNavigate }: { onNavigate: (page: Page) => void }) {
       });
     // 「今天」与顶部今日盈亏同口径：按券商服务器日切分，不用滚动的 24 小时
     const dayStart = serverDayStart(serverOffset);
+    const scopeArg = statsScopeArg(statsScope);
     Promise.all([
-      gateway.call<JournalStats>('journal.stats', { days: 1, since: dayStart }),
+      gateway.call<JournalStats>('journal.stats', {
+        days: 1,
+        since: dayStart,
+        ...scopeArg,
+      }),
       gateway.call<JournalRecord[]>('journal.list', {
         days: 1,
         since: dayStart,
         limit: 300,
         filters: { reviewed: 0 },
+        ...scopeArg,
       }),
     ])
       .then(([stats, unreviewed]) => {
@@ -471,7 +501,9 @@ function TodayBoard({ onNavigate }: { onNavigate: (page: Page) => void }) {
     return () => {
       alive = false;
     };
-  }, [activeLogin, serverOffset]);
+    // statsScope 由 scopeKey 代表
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeLogin, serverOffset, scopeKey]);
 
   useEffect(() => {
     if (mode === 'off' && !playbookId) {

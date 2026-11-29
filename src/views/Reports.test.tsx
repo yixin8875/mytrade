@@ -161,6 +161,7 @@ function resetStore() {
     health: null,
     journalFilter: {},
     journalDays: null,
+    statsScope: { mode: 'current', logins: [] },
   });
 }
 
@@ -214,6 +215,84 @@ describe('ReportsView', () => {
       expect(call).toHaveBeenCalledWith('journal.stats', { days: 7 });
       expect(call).toHaveBeenCalledWith('executions.stats', { days: 7 });
     });
+  });
+
+  it('全部账户时携带 scope，多币种按币种分组展示', async () => {
+    const base = makeStats();
+    const mixed = makeStats({
+      mixedCurrency: true,
+      summary: {
+        ...base.summary,
+        netPnl: null,
+        grossProfit: null,
+        grossLoss: null,
+        profitFactor: null,
+        expectancy: null,
+        avgWin: null,
+        avgLoss: null,
+        maxDrawdown: null,
+        bestTrade: null,
+        worstTrade: null,
+      },
+      curve: [],
+      currencyGroups: [
+        {
+          key: 'USD',
+          currency: 'USD',
+          accounts: [111],
+          summary: { ...base.summary, netPnl: 30 },
+          curve: [{ t: 1763200000, pnl: 30, cum: 30 }],
+        },
+        {
+          key: 'EUR',
+          currency: 'EUR',
+          accounts: [222],
+          summary: { ...base.summary, netPnl: 25 },
+          curve: [{ t: 1763203600, pnl: 25, cum: 25 }],
+        },
+      ],
+      accounts: [
+        {
+          login: 111,
+          label: '主账户',
+          currency: 'USD',
+          removed: false,
+          serverOffset: 0,
+          trades: 2,
+          netPnl: 30,
+          firstCloseTime: 1763200000,
+          lastCloseTime: 1763203600,
+        },
+        {
+          login: 222,
+          label: '副账户',
+          currency: 'EUR',
+          removed: false,
+          serverOffset: null,
+          trades: 1,
+          netPnl: 25,
+          firstCloseTime: 1763203600,
+          lastCloseTime: 1763203600,
+        },
+      ],
+    });
+    useApp.setState({ statsScope: { mode: 'all', logins: [] } });
+    const call = mockStats(mixed);
+
+    render(<ReportsTab />);
+
+    await waitFor(() =>
+      expect(call).toHaveBeenCalledWith('journal.stats', {
+        days: 30,
+        scope: { mode: 'all', logins: [] },
+      }),
+    );
+    expect(
+      screen.getByText('金额按币种分开统计，不跨币种相加；R 与胜率仍为合并值'),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /USD/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: /EUR/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('+30.00').length).toBeGreaterThan(0);
   });
 
   it('没有交易时显示曲线与分组的空态', async () => {

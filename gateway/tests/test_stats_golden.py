@@ -13,7 +13,9 @@ class FakeStore:
         self.base_dir = base_dir
         self.rows = rows
 
-    def journal_list(self, limit=200, since=0, login=0, filters=None):
+    def journal_list(
+        self, limit=200, since=0, login=0, filters=None, logins=None
+    ):
         return self.rows[:limit]
 
     def position_risk_map(self, login, tickets):

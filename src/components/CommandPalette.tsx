@@ -6,7 +6,7 @@ import { settingsSnapshot } from '../lib/dataExport';
 import { checkForUpdates } from '../lib/updater';
 import { goReplayList, goReplaySession } from '../replay/route';
 import { useReplay } from '../replay/store';
-import { useApp, type Page } from '../store/useApp';
+import { statsScopeArg, useApp, type Page } from '../store/useApp';
 import { SETTINGS_NAV } from './SettingsPanel';
 import { Dialog, DialogDescription, DialogPopup, DialogTitle } from './ui/dialog';
 import { Kbd } from './ui/kbd';
@@ -48,6 +48,7 @@ export function CommandPalette() {
   const setTheme = useApp((s) => s.setTheme);
   const openSettings = useApp((s) => s.openSettings);
   const exportDays = useApp((s) => s.exportDays);
+  const statsScope = useApp((s) => s.statsScope);
   const sessions = useReplay((s) => s.sessions);
   const setCalendarOpen = useApp((s) => s.setCalendarOpen);
   const notify = useApp((s) => s.notify);
@@ -91,7 +92,7 @@ export function CommandPalette() {
         run: async () => {
           const out = await gateway.call<{ name: string; rows: number }>(
             'data.export',
-            { kind: 'journal', days: exportDays },
+            { kind: 'journal', days: exportDays, ...statsScopeArg(statsScope) },
             30_000,
           );
           notify('success', `已导出 ${out.name}（${out.rows} 行）`);

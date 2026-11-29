@@ -4,19 +4,37 @@ from worker_base import *  # noqa: F401,F403
 from worker_base import _num  # noqa: F401
 
 import alert_channels
+from journal import _window_start
 from notify import CHANNELS
 
 
 class WorkerData:
+    def _execution_stats(self, p: dict) -> dict:
+        """执行质量统计：默认当前账户，配置了统计范围时按账户列表查询。"""
+        days = int(p.get("days") if p.get("days") is not None else 30)
+        scope = self._accounts_scope(p)["scope"]
+        if scope["mode"] == "current":
+            return self.store.execution_stats(days, self._login())
+        return self.store.execution_stats(days, 0, logins=scope["logins"])
+
     def _journal_filters(self, p: dict) -> dict:
         raw = p.get("filters")
         if not isinstance(raw, dict):
             return {}
         out: dict = {}
-        for key in ("symbol", "tag", "result", "reviewed"):
+        for key in ("symbol", "tag", "result", "reviewed", "account"):
             value = raw.get(key)
             if value is not None and str(value) != "":
                 out[key] = value
+        if "account" in out:
+            try:
+                login = int(out["account"])
+            except (TypeError, ValueError):
+                login = 0
+            if login > 0:
+                out["account"] = login
+            else:
+                out.pop("account")
         return out
 
     def _journal_list(self, p: dict) -> list[dict]:
@@ -25,31 +43,55 @@ class WorkerData:
         login = self._login()
         if login:
             self._journal.sync(login, server_offset=self._server_offset_value())
+        scope = self._accounts_scope(p)["scope"]
+        logins = scope["logins"]
+        if not logins:
+            return []
+        accounts = self.store.account_meta_list()
+        meta = {
+            int(item["login"]): item
+            for item in accounts
+            if item.get("login") is not None
+        }
         # 库里是服务器时间：窗口按复盘时区的本地自然日切分；days=0 表示全部历史。
         # 调用方也可以直接给 since（例如「今天」按券商日切分），与 journal.stats 保持一致。
         explicit = p.get("since")
-        if explicit is not None:
-            since = max(0, int(explicit))
-        elif days > 0:
-            resolver = getattr(self._journal, "_review_timezone", None)
-            tz = int(resolver()) if callable(resolver) else 0
-            now = int(time.time())
-            local_midnight = ((now + tz * 60) // 86400) * 86400
-            since = max(
-                0,
-                local_midnight
-                - (days - 1) * 86400
-                - tz * 60
-                + int(self._server_offset or 0),
-            )
+        since = max(0, int(explicit)) if explicit is not None else None
+        resolver = getattr(self._journal, "_review_timezone", None)
+        tz = int(resolver()) if callable(resolver) else 0
+        offsets_fn = getattr(self._journal, "account_offsets", None)
+        if callable(offsets_fn):
+            offsets = offsets_fn(scope, int(self._server_offset or 0), accounts)
         else:
-            since = 0
-        return self.store.journal_list(
-            limit=limit,
-            since=since,
-            login=login,
-            filters=self._journal_filters(p),
-        )
+            offsets = {
+                item: int(self._server_offset or 0) if item == login else None
+                for item in logins
+            }
+        starts = {
+            item: _window_start(days, since, offsets.get(item) or 0, tz)
+            for item in logins
+        }
+        rows: list[dict] = []
+        for item in logins:
+            # 每个账户单独按自己的窗口取数，当前账户的查询参数与改造前一致
+            rows.extend(
+                self.store.journal_list(
+                    limit=limit,
+                    since=starts[item],
+                    login=item,
+                    filters=self._journal_filters(p),
+                )
+            )
+        rows.sort(key=lambda row: int(row["close_time"]), reverse=True)
+        rows = rows[:limit]
+        for row in rows:
+            info = meta.get(int(row["login"])) or {}
+            row["account_label"] = str(
+                info.get("label") or f"登录号 {int(row['login'])}"
+            )
+            row["account_currency"] = info.get("currency") or None
+            row["account_removed"] = info.get("removed_at") is not None
+        return rows
 
     def _journal_get(self, p: dict) -> dict:
         """按持仓号取完整交易记录，供散点等入口打开回放。"""
@@ -92,11 +134,17 @@ class WorkerData:
         kind = str(p.get("kind") or "journal")
         days = int(p.get("days") or 30)
         login = self._login()
+        scope = self._accounts_scope(p)["scope"]
+        accounts = self.store.account_meta_list()
         try:
             if kind == "journal":
-                return exporter.export_journal(self.store, login, days)
+                return exporter.export_journal(
+                    self.store, login, days, scope=scope, accounts=accounts
+                )
             if kind == "executions":
-                return exporter.export_executions(self.store, login, days)
+                return exporter.export_executions(
+                    self.store, login, days, scope=scope, accounts=accounts
+                )
             if kind == "audit":
                 return exporter.export_audit(self.store, days)
             if kind == "replay":

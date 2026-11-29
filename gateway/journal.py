@@ -95,10 +95,38 @@ def _r_multiple(profit: float, risk: float | None) -> float | None:
     return profit / risk
 
 
-def _row_offset(row: dict, fallback: int) -> int:
-    """单笔交易同步时记下的服务器时区差；老数据回退到当前账户的偏移。"""
+def _row_offset(row: dict, fallback: int | None) -> int | None:
+    """单笔交易同步时记下的服务器时区差；老数据回退到该账户已知的偏移。"""
     value = row.get("server_offset")
-    return int(value) if value is not None else int(fallback)
+    if value is not None:
+        return int(value)
+    return None if fallback is None else int(fallback)
+
+
+def _row_key(row: dict) -> tuple[int, int]:
+    """跨账户统计里同一持仓号可能重复，风险表等内部映射统一用 (login, position_id)。"""
+    return (int(row.get("login") or 0), int(row["position_id"]))
+
+
+def _lookup(mapping: dict | None, row: dict):
+    """先按 (login, position_id) 取；兼容只按持仓号建的旧映射。"""
+    if not mapping:
+        return None
+    key = _row_key(row)
+    if key in mapping:
+        return mapping[key]
+    return mapping.get(int(row["position_id"]))
+
+
+def _window_start(days: int, since: int | None, offset: int, tz: int) -> int:
+    """按某个账户自己的服务器偏移计算统计窗口起点。"""
+    if since is not None:
+        return max(0, int(since))
+    if days <= 0:
+        return 0
+    now = int(time.time())
+    local_midnight = ((now + tz * 60) // 86400) * 86400
+    return max(0, local_midnight - (max(1, days) - 1) * 86400 - tz * 60 + int(offset or 0))
 
 
 def _local_offset_min() -> int:
@@ -143,7 +171,7 @@ def _r_summary(curve: list[dict], hit1r: int, total_trades: int) -> dict:
 
 def _plan_fidelity(
     rows: list[dict],
-    risks: dict[int, float],
+    risks: dict[tuple[int, int], float],
     plans: dict[int, dict],
     steps: dict[int, list[dict]],
 ) -> dict:
@@ -158,7 +186,7 @@ def _plan_fidelity(
         if ticket not in plans:
             continue
         planned += 1
-        risk = risks.get(ticket)
+        risk = _lookup(risks, row)
         r = _r_multiple(float(row["profit"]), risk)
         if r is not None:
             r_values.append(r)
@@ -186,11 +214,13 @@ def _plan_fidelity(
     }
 
 
-def _execution_cross(rows: list[dict], entries: dict[int, dict]) -> dict:
+def _execution_cross(
+    rows: list[dict], entries: dict[tuple[int, int], dict]
+) -> dict:
     """把每笔交易的入场点差/滑点按输赢分组，看执行成本和结果的关系。"""
     buckets: dict[str, list[dict]] = {"win": [], "loss": []}
     for row in rows:
-        entry = entries.get(int(row["position_id"]))
+        entry = _lookup(entries, row)
         if entry is None:
             continue
         buckets["win" if float(row["profit"]) > 0 else "loss"].append(entry)
@@ -229,6 +259,8 @@ class TradeJournal:
         self.shots_dir.mkdir(parents=True, exist_ok=True)
         # 已经给哪些账户回填过 server_offset
         self._offset_backfilled: set[int] = set()
+        # account_meta 的同步时间戳不用每 4 秒写一次，最多每分钟一次
+        self._last_meta_touch = 0.0
 
     # ---------- 同步 ----------
 
@@ -251,6 +283,7 @@ class TradeJournal:
         except Exception:  # noqa: BLE001 - 历史读不到就等下一轮
             return 0
         if not raw:
+            self._touch_account_meta(login)
             return 0
 
         groups: dict[int, list[Any]] = {}
@@ -370,7 +403,31 @@ class TradeJournal:
             self.store.journal_set_levels(login, level_backfill)
         if fills_backfill:
             self.store.journal_set_fills(login, fills_backfill)
+        times = [int(d.time) for deals in groups.values() for d in deals]
+        self._touch_account_meta(
+            login,
+            min(times) if times else None,
+            max(times) if times else None,
+            force=bool(written),
+        )
         return written
+
+    def _touch_account_meta(
+        self,
+        login: int,
+        first_trade_at: int | None = None,
+        last_trade_at: int | None = None,
+        force: bool = False,
+    ) -> None:
+        """更新账户的同步时间与交易时间范围；写库失败不能影响日志同步。"""
+        now = time.monotonic()
+        if not force and now - self._last_meta_touch < 60:
+            return
+        self._last_meta_touch = now
+        try:
+            self.store.account_meta_touch_sync(login, first_trade_at, last_trade_at)
+        except Exception:  # noqa: BLE001 - 元信息只是辅助数据
+            pass
 
     def _order_levels(
         self, login: int
@@ -466,40 +523,259 @@ class TradeJournal:
         filters: dict | None = None,
         since: int | None = None,
         timezone_offset_min: int | None = None,
+        scope: dict | None = None,
+        accounts: list[dict] | None = None,
     ) -> dict:
-        # journal 里存的是券商服务器时间；窗口边界要按本机「现在」加回偏移
-        offset = int(server_offset or 0)
+        # journal 里存的是券商服务器时间；窗口边界要按账户自己的偏移加回去
         tz = (
             int(timezone_offset_min)
             if timezone_offset_min is not None
             else self._review_timezone()
         )
-        if since is not None:
-            # 调用方给了明确起点（例如「今天」按券商日切分），优先用它
-            start = max(0, int(since))
-        elif days <= 0:
-            # 「全部」= 不设时间下限
-            start = 0
-        else:
-            # 与复盘层一致：最近 N 个本地自然日（含今天），不是滚动 N×24 小时
-            now = int(time.time())
-            local_midnight = ((now + tz * 60) // 86400) * 86400
-            start = max(
-                0,
-                local_midnight - (max(1, days) - 1) * 86400 - tz * 60 + offset,
+        current, logins, meta, offsets = self._scope_context(
+            login, server_offset, scope, accounts
+        )
+        scope_out = {
+            "mode": str((scope or {}).get("mode") or "current"),
+            "logins": logins,
+            "currentLogin": current,
+        }
+        starts = {
+            item: _window_start(days, since, offsets.get(item) or 0, tz)
+            for item in logins
+        }
+        if not logins:
+            return self._empty_stats(
+                days,
+                extra={
+                    "scope": scope_out,
+                    "accounts": [],
+                    "currencyGroups": [],
+                    "mixedCurrency": False,
+                },
             )
-        # 多取一条用来判断是否截断；journal_list 按平仓时间倒序，保留最新的 5000 笔
-        rows = self.store.journal_list(limit=5001, since=start, login=login, filters=filters)
+
+        # 每个账户按自己的窗口取数；单账户时与改造前完全一致
+        rows: list[dict] = []
+        for item in logins:
+            rows.extend(
+                self.store.journal_list(
+                    limit=5001,
+                    since=starts[item],
+                    login=item,
+                    filters=filters,
+                )
+            )
         truncated = len(rows) > 5000
         if truncated:
+            rows.sort(key=lambda r: int(r["close_time"]), reverse=True)
             rows = rows[:5000]
         rows.sort(key=lambda r: int(r["close_time"]))
+        if any(row.get("login") is None for row in rows):
+            # 老测试/旧数据可能没有 login 字段；归到当前账户，不影响跨账户口径
+            rows = [
+                {**row, "login": int(row.get("login") or current)} for row in rows
+            ]
+
+        extras = self._scope_extras(rows, logins, meta, offsets, scope_out)
         if not rows:
-            return self._empty_stats(days)
+            return self._empty_stats(days, extra=extras)
 
-        # 初始风险依次取自订单止损、持仓止损记录、下单意图止损
-        risks, risk_sources = self._risk_detail(rows, login)
+        # 初始风险依次取自订单止损、持仓止损记录、下单意图止损；按账户分别推导
+        by_login: dict[int, list[dict]] = {}
+        for row in rows:
+            by_login.setdefault(int(row["login"]), []).append(row)
+        risks: dict[tuple[int, int], float] = {}
+        risk_sources = {"journal": 0, "order": 0, "position": 0, "intent": 0}
+        for item, sub_rows in by_login.items():
+            sub_risks, sub_sources = self._risk_detail(sub_rows, item)
+            for ticket, risk in sub_risks.items():
+                risks[(item, ticket)] = risk
+            for key, value in sub_sources.items():
+                risk_sources[key] = risk_sources.get(key, 0) + value
 
+        summary, full_curve = self._summarize(rows, truncated)
+        r_curve, hit1r = self._r_curve(rows, risks)
+        # 「全部」区间时审计日志按一年内扫，够覆盖本地账户的历史
+        plans, steps = self._template_events(days if days > 0 else 365)
+
+        entries: dict[tuple[int, int], dict] = {}
+        for item in logins:
+            for ticket, value in self.store.execution_entry_map(item, starts[item]).items():
+                entries[(item, ticket)] = value
+
+        # 时段分桶按行上的偏移换算；账户时区未知的行不硬套当前账户时区
+        hour_rows: list[dict] = []
+        for row in rows:
+            offset_value = _row_offset(row, offsets.get(int(row["login"])))
+            if offset_value is None:
+                continue
+            item = dict(row)
+            item["_hour"] = (
+                f"{datetime.fromtimestamp(int(row['close_time']) - offset_value + tz * 60, timezone.utc).hour:02d}:00"
+            )
+            hour_rows.append(item)
+
+        currency_of = extras["_currency_of"]
+        mixed = extras["mixedCurrency"]
+        if mixed:
+            # 金额不跨币种相加；币种明细在 currencyGroups 里
+            for key in (
+                "netPnl",
+                "grossProfit",
+                "grossLoss",
+                "profitFactor",
+                "expectancy",
+                "avgWin",
+                "avgLoss",
+                "maxDrawdown",
+                "bestTrade",
+                "worstTrade",
+            ):
+                summary[key] = None
+
+        def breakdown(key):
+            return self._breakdown(rows, key, risks, currency_of)
+
+        r_stats = _r_summary(r_curve, hit1r, len(rows))
+        r_stats["sources"] = risk_sources
+        return {
+            "days": days,
+            "summary": summary,
+            "r": r_stats,
+            "template": _plan_fidelity(rows, risks, plans, steps),
+            "execution": _execution_cross(rows, entries),
+            "bySymbol": breakdown(lambda r: r["symbol"]),
+            # 与复盘/分析页同口径：平仓时间换算到复盘时区后的整点
+            "byHour": self._breakdown(
+                hour_rows, lambda r: r["_hour"], risks, currency_of
+            ),
+            "byTag": breakdown(lambda r: (r.get("tag") or "未标记")),
+            "byDuration": breakdown(
+                lambda r: _duration_bucket(int(r["duration_sec"]))
+            ),
+            # 多币种时金额曲线不能相加，改由 currencyGroups 分币种给出
+            "curve": [] if mixed else self._downsample(full_curve),
+            "rCurve": self._downsample(r_curve),
+            **{k: v for k, v in extras.items() if not k.startswith("_")},
+        }
+
+    def account_offsets(
+        self, scope: dict | None, server_offset: int, accounts: list[dict] | None
+    ) -> dict[int, int | None]:
+        """列表等只读查询复用同一套账户时区回退规则。"""
+        _, _, _, offsets = self._scope_context(
+            0, server_offset, scope, accounts
+        )
+        return offsets
+
+    def _scope_context(
+        self,
+        login: int,
+        server_offset: int,
+        scope: dict | None,
+        accounts: list[dict] | None,
+    ) -> tuple[int, list[int], dict[int, dict], dict[int, int | None]]:
+        """解析本次统计涉及的账户、账户元信息和每个账户的服务器偏移。
+
+        当前账户沿用实时偏移；其他账户回退到最近一次连接时记下的偏移，
+        从未记录过的账户返回 None，表示时区未知。
+        """
+        current = int((scope or {}).get("currentLogin") or login or 0)
+        raw_logins = (scope or {}).get("logins")
+        if isinstance(raw_logins, list):
+            logins = [int(item) for item in raw_logins]
+        else:
+            logins = [current] if current else []
+        meta = {
+            int(item["login"]): item
+            for item in (accounts or [])
+            if item.get("login") is not None
+        }
+        offsets: dict[int, int | None] = {}
+        for item in logins:
+            if item == current:
+                offsets[item] = int(server_offset or 0)
+                continue
+            value = (meta.get(item) or {}).get("last_server_offset")
+            offsets[item] = int(value) if value is not None else None
+        return current, logins, meta, offsets
+
+    def _scope_extras(
+        self,
+        rows: list[dict],
+        logins: list[int],
+        meta: dict[int, dict],
+        offsets: dict[int, int | None],
+        scope_out: dict,
+    ) -> dict:
+        """账户列表、币种分组与多币种标记。"""
+        currency_map = {
+            item: self._account_currency(meta, item) for item in logins
+        }
+        currency_of = lambda row: currency_map.get(int(row["login"]))  # noqa: E731
+        groups: dict[str | None, list[dict]] = {}
+        for row in rows:
+            groups.setdefault(currency_of(row), []).append(row)
+        mixed = len(groups) > 1
+        by_login: dict[int, list[dict]] = {}
+        for row in rows:
+            by_login.setdefault(int(row["login"]), []).append(row)
+
+        account_rows = []
+        for item in logins:
+            sub_rows = by_login.get(item, [])
+            info = meta.get(item) or {}
+            account_rows.append(
+                {
+                    "login": item,
+                    "label": str(info.get("label") or f"登录号 {item}"),
+                    "currency": currency_map.get(item),
+                    "removed": info.get("removed_at") is not None,
+                    "serverOffset": offsets.get(item),
+                    "trades": len(sub_rows),
+                    "netPnl": round(sum(float(r["profit"]) for r in sub_rows), 2),
+                    "firstCloseTime": min(
+                        (int(r["close_time"]) for r in sub_rows), default=None
+                    ),
+                    "lastCloseTime": max(
+                        (int(r["close_time"]) for r in sub_rows), default=None
+                    ),
+                }
+            )
+
+        currency_groups = []
+        for currency in sorted(groups, key=lambda item: (item is None, item or "")):
+            sub_rows = groups[currency]
+            summary, curve = self._summarize(sub_rows)
+            currency_groups.append(
+                {
+                    "key": currency or "unknown",
+                    "currency": currency,
+                    "accounts": [
+                        item for item in logins if currency_map.get(item) == currency
+                    ],
+                    "summary": summary,
+                    "curve": self._downsample(curve),
+                }
+            )
+        return {
+            "scope": scope_out,
+            "accounts": account_rows,
+            "currencyGroups": currency_groups,
+            "mixedCurrency": mixed,
+            "_currency_of": currency_of if mixed else None,
+        }
+
+    @staticmethod
+    def _account_currency(meta: dict[int, dict], login: int) -> str | None:
+        raw = (meta.get(login) or {}).get("currency")
+        text = str(raw or "").strip()
+        return text.upper() if text else None
+
+    @staticmethod
+    def _summarize(rows: list[dict], truncated: bool = False) -> tuple[dict, list[dict]]:
+        """金额与胜率汇总；多币种时调用方按币种分组后分别调用。"""
         profits = [float(r["profit"]) for r in rows]
         wins = [p for p in profits if is_win(p)]
         losses = [p for p in profits if is_loss(p)]
@@ -510,72 +786,45 @@ class TradeJournal:
         cumulative = 0.0
         peak = 0.0
         max_dd = 0.0
-        full_curve: list[dict] = []
+        curve: list[dict] = []
         for row in rows:
             cumulative += float(row["profit"])
             peak = max(peak, cumulative)
             max_dd = max(max_dd, peak - cumulative)
-            full_curve.append(
+            curve.append(
                 {
                     "t": int(row["close_time"]),
                     "pnl": round(float(row["profit"]), 2),
                     "cum": round(cumulative, 2),
                 }
             )
-        curve = self._downsample(full_curve)
-        r_curve, hit1r = self._r_curve(rows, risks)
-        # 「全部」区间时审计日志按一年内扫，够覆盖本地账户的历史
-        plans, steps = self._template_events(days if days > 0 else 365)
-
         summary = {
             "trades": len(rows),
             "truncated": truncated,
             "wins": len(wins),
             "losses": len(losses),
-            "winRate": round(len(wins) / len(rows) * 100, 1),
+            "winRate": round(len(wins) / len(rows) * 100, 1) if rows else None,
             "netPnl": round(net, 2),
             "grossProfit": round(gross_profit, 2),
             "grossLoss": round(gross_loss, 2),
             "profitFactor": round(gross_profit / abs(gross_loss), 2) if gross_loss else None,
-            "expectancy": round(net / len(rows), 2),
+            "expectancy": round(net / len(rows), 2) if rows else None,
             "avgWin": round(gross_profit / len(wins), 2) if wins else None,
             "avgLoss": round(gross_loss / len(losses), 2) if losses else None,
-            "avgDurationSec": int(sum(int(r["duration_sec"]) for r in rows) / len(rows)),
+            "avgDurationSec": int(
+                sum(int(r["duration_sec"]) for r in rows) / len(rows)
+            )
+            if rows
+            else 0,
             "maxDrawdown": round(max_dd, 2),
-            "bestTrade": round(max(profits), 2),
-            "worstTrade": round(min(profits), 2),
+            "bestTrade": round(max(profits), 2) if profits else None,
+            "worstTrade": round(min(profits), 2) if profits else None,
         }
-        r_stats = _r_summary(r_curve, hit1r, len(rows))
-        r_stats["sources"] = risk_sources
-        return {
-            "days": days,
-            "summary": summary,
-            "r": r_stats,
-            "template": _plan_fidelity(rows, risks, plans, steps),
-            "execution": _execution_cross(
-                # 用算好的窗口起点，不能直接用 since：默认调用时它是 None
-                rows, self.store.execution_entry_map(login, start)
-            ),
-            "bySymbol": self._breakdown(rows, lambda r: r["symbol"], risks),
-            # 与复盘/分析页同口径：平仓时间换算到复盘时区后的整点
-            "byHour": self._breakdown(
-                rows,
-                lambda r: (
-                    f"{datetime.fromtimestamp(int(r['close_time']) - _row_offset(r, offset) + tz * 60, timezone.utc).hour:02d}:00"
-                ),
-                risks,
-            ),
-            "byTag": self._breakdown(rows, lambda r: (r.get("tag") or "未标记"), risks),
-            "byDuration": self._breakdown(
-                rows, lambda r: _duration_bucket(int(r["duration_sec"])), risks
-            ),
-            "curve": curve,
-            "rCurve": self._downsample(r_curve),
-        }
+        return summary, curve
 
     @staticmethod
-    def _empty_stats(days: int) -> dict:
-        return {
+    def _empty_stats(days: int, extra: dict | None = None) -> dict:
+        out = {
             "days": days,
             "summary": {
                 "trades": 0,
@@ -627,6 +876,9 @@ class TradeJournal:
             "curve": [],
             "rCurve": [],
         }
+        if extra:
+            out.update(extra)
+        return out
 
     @staticmethod
     def _downsample(curve: list[dict], limit: int = 300) -> list[dict]:
@@ -636,12 +888,14 @@ class TradeJournal:
         return [curve[int(index * step)] for index in range(limit)]
 
     @staticmethod
-    def _r_curve(rows: list[dict], risks: dict[int, float]) -> tuple[list[dict], int]:
+    def _r_curve(
+        rows: list[dict], risks: dict[tuple[int, int], float]
+    ) -> tuple[list[dict], int]:
         cumulative = 0.0
         hit1r = 0
         curve: list[dict] = []
         for row in rows:
-            risk = risks.get(int(row["position_id"]))
+            risk = _lookup(risks, row)
             r = _r_multiple(float(row["profit"]), risk)
             if r is None:
                 continue
@@ -801,22 +1055,35 @@ class TradeJournal:
 
     @staticmethod
     def _breakdown(
-        rows: list[dict], key, risks: dict[int, float] | None = None
+        rows: list[dict],
+        key,
+        risks: dict[tuple[int, int], float] | None = None,
+        currency_of=None,
     ) -> list[dict]:
-        buckets: dict[str, dict] = {}
+        buckets: dict[tuple, dict] = {}
         for row in rows:
             label = str(key(row))
+            currency = currency_of(row) if currency_of is not None else None
+            bucket_key = (currency, label) if currency_of is not None else label
             profit = float(row["profit"])
             item = buckets.setdefault(
-                label,
-                {"key": label, "trades": 0, "wins": 0, "pnl": 0.0, "rSum": 0.0, "rN": 0},
+                bucket_key,
+                {
+                    "key": label,
+                    "trades": 0,
+                    "wins": 0,
+                    "pnl": 0.0,
+                    "rSum": 0.0,
+                    "rN": 0,
+                    **({"currency": currency} if currency_of is not None else {}),
+                },
             )
             item["trades"] += 1
             item["pnl"] += profit
             if is_win(profit):
                 item["wins"] += 1
             if risks:
-                r = _r_multiple(profit, risks.get(int(row["position_id"])))
+                r = _r_multiple(profit, _lookup(risks, row))
                 if r is not None:
                     item["rSum"] += r
                     item["rN"] += 1
@@ -832,6 +1099,11 @@ class TradeJournal:
                     "winRate": round(item["wins"] / trades * 100, 1),
                     "expectancy": round(item["pnl"] / trades, 2),
                     "avgR": round(item["rSum"] / item["rN"], 2) if item["rN"] else None,
+                    **(
+                        {"currency": item["currency"]}
+                        if "currency" in item
+                        else {}
+                    ),
                 }
             )
         out.sort(key=lambda item: item["pnl"], reverse=True)

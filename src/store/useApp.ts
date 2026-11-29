@@ -17,6 +17,7 @@ import type {
   Quote,
   RiskSettings,
   RiskStatus,
+  StatsScope,
   SymbolInfo,
   Toast,
   ToastAction,
@@ -231,6 +232,8 @@ interface AppStore {
   journalFilter: JournalFilter;
   /** 下钻时一并切换区间（天数，0 = 全部）；null 表示不改 */
   journalDays: number | null;
+  /** 只读统计范围：当前账户 / 全部已知账户 / 自定义；切换实盘账户不改变它 */
+  statsScope: StatsScope;
   layout: ChartLayout;
   layoutSync: ChartSync;
   /** 深色 / 浅色主题，存 localStorage */
@@ -352,6 +355,7 @@ interface AppStore {
   setJournalFocus: (positionId: number | null) => void;
   setJournalFilter: (filter: JournalFilter) => void;
   setJournalDays: (days: number | null) => void;
+  setStatsScope: (scope: StatsScope) => void;
   /** 切换 MT5 账户后清空上一个账户的运行时状态 */
   resetForAccountSwitch: () => void;
 }
@@ -510,6 +514,7 @@ const DOCK_TAB_KEY = 'mytrade.dockTab';
 const WATCH_COLUMN_KEY = 'mytrade.watchColumnOpen';
 const RAIL_PINNED_KEY = 'mytrade.railPinned';
 const ENTRY_MODE_KEY = 'mytrade.orderEntryMode';
+const STATS_SCOPE_KEY = 'mytrade.statsScope';
 
 export const DOCK_MIN_HEIGHT = 120;
 export const DOCK_MAX_HEIGHT = 480;
@@ -658,6 +663,41 @@ function loadOrderEntryMode(): OrderEntryMode {
   return raw === 'risk' ? 'risk' : 'regular';
 }
 
+/** 清洗统计范围；自定义模式必须至少有一个合法的登录号 */
+export function normalizeStatsScope(raw: unknown): StatsScope | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const data = raw as { mode?: unknown; logins?: unknown };
+  if (data.mode === 'current' || data.mode === 'all') {
+    return { mode: data.mode, logins: [] };
+  }
+  if (data.mode !== 'logins' || !Array.isArray(data.logins)) return null;
+  const logins = data.logins.filter(
+    (item): item is number =>
+      typeof item === 'number' && Number.isInteger(item) && item > 0,
+  );
+  const unique = [...new Set(logins)];
+  return unique.length ? { mode: 'logins', logins: unique } : null;
+}
+
+function loadStatsScope(): StatsScope {
+  return normalizeStatsScope(readJson(STATS_SCOPE_KEY, null)) ?? {
+    mode: 'current',
+    logins: [],
+  };
+}
+
+/** effect 依赖键：范围变化时才重新请求，不因数组新建而抖动 */
+export function statsScopeKey(scope: StatsScope): string {
+  return scope.mode === 'logins'
+    ? `logins:${scope.logins.join(',')}`
+    : scope.mode;
+}
+
+/** 当前范围要发给后端的参数；current 是默认值，省略以保持旧请求形状 */
+export function statsScopeArg(scope: StatsScope): { scope?: StatsScope } {
+  return scope.mode === 'current' ? {} : { scope };
+}
+
 let toastSeq = 0;
 
 export const useApp = create<AppStore>((set, get) => ({
@@ -693,6 +733,7 @@ export const useApp = create<AppStore>((set, get) => ({
   journalFocus: null,
   journalFilter: {},
   journalDays: null,
+  statsScope: loadStatsScope(),
   layout: loadLayout(),
   layoutSync: loadLayoutSync(),
   theme: loadTheme(),
@@ -905,6 +946,14 @@ export const useApp = create<AppStore>((set, get) => ({
   setJournalFocus: (journalFocus) => set({ journalFocus }),
   setJournalFilter: (journalFilter) => set({ journalFilter }),
   setJournalDays: (journalDays) => set({ journalDays }),
+  setStatsScope: (scope) => {
+    const statsScope = normalizeStatsScope(scope) ?? {
+      mode: 'current',
+      logins: [],
+    };
+    writeJson(STATS_SCOPE_KEY, statsScope);
+    set({ statsScope });
+  },
   setLayout: (layout) => {
     const next = normalizeLayoutId(layout);
     writeJson(LAYOUT_KEY, next);

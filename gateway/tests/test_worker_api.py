@@ -50,8 +50,10 @@ class FakeStore:
         self.calls.append(("recent_intents", (limit, login)))
         return []
 
-    def execution_stats(self, days: int, login: int = 0):
-        self.calls.append(("execution_stats", (days, login)))
+    def execution_stats(
+        self, days: int, login: int = 0, logins: list[int] | None = None
+    ):
+        self.calls.append(("execution_stats", (days, login, logins)))
         return {"days": days}
 
     def audit_query(self, date: str, kind, text, limit: int):
@@ -65,6 +67,13 @@ class FakeStore:
     def alerts_list(self, login: int = 0):
         self.calls.append(("alerts_list", (login,)))
         return []
+
+    def account_meta_list(self):
+        self.calls.append(("account_meta_list", ()))
+        return [{"login": 111, "label": "主账户", "trades": 3}]
+
+    def account_meta_logins(self):
+        return [111, 222]
 
     def record_position_risk(self, row: dict) -> None:
         self.risks.append(row)
@@ -254,6 +263,8 @@ class FakeJournal:
         filters=None,
         since: int | None = None,
         timezone_offset_min: int | None = None,
+        scope: dict | None = None,
+        accounts: list[dict] | None = None,
     ):
         self.calls.append(("stats", days, login, server_offset))
         return {"days": days}
@@ -697,10 +708,10 @@ def test_只读查询方法(worker):
     assert worker._dispatch("account.get", {})["login"] == 111
     assert worker._dispatch("executions.stats", {}) == {"days": 30}
     assert worker._dispatch("executions.stats", {"days": 7}) == {"days": 7}
-    assert ("execution_stats", (7, 111)) in worker.store.calls
+    assert ("execution_stats", (7, 111, None)) in worker.store.calls
     # 0 = 全部历史，不能被默认值 30 吞掉
     assert worker._dispatch("executions.stats", {"days": 0}) == {"days": 0}
-    assert ("execution_stats", (0, 111)) in worker.store.calls
+    assert ("execution_stats", (0, 111, None)) in worker.store.calls
 
     assert worker._dispatch("journal.stats", {}) == {"days": 30}
     assert worker._dispatch("journal.sync", {}) == {"written": 3}
@@ -708,6 +719,49 @@ def test_只读查询方法(worker):
 
     assert worker._dispatch("alerts.list", {}) == []
     assert ("alerts_list", (111,)) in worker.store.calls
+
+
+def test_journal_list_scope_all_enriches_accounts(worker):
+    worker._journal = types.SimpleNamespace(
+        sync=lambda *a, **k: 0,
+        _review_timezone=lambda: 0,
+        account_offsets=lambda scope, offset, accounts: {111: 0, 222: 3600},
+    )
+    rows = [
+        {"login": 111, "position_id": 1, "close_time": 100, "symbol": "EURUSD"},
+        {"login": 222, "position_id": 1, "close_time": 200, "symbol": "EURUSD"},
+    ]
+    worker.store.journal_list = lambda **kw: [
+        row for row in rows if row["login"] == kw["login"]
+    ]
+    worker.store.account_meta_list = lambda: [
+        {"login": 111, "label": "主账户", "currency": "USD"},
+        {"login": 222, "label": "副账户", "currency": "EUR", "removed_at": 123},
+    ]
+
+    out = worker._journal_list({"days": 0, "scope": {"mode": "all"}})
+
+    assert [row["login"] for row in out] == [222, 111]
+    assert out[0]["account_label"] == "副账户"
+    assert out[0]["account_currency"] == "EUR"
+    assert out[0]["account_removed"] is True
+    assert out[1]["account_label"] == "主账户"
+    assert out[1]["account_removed"] is False
+
+
+def test_accounts_known_and_scope(worker):
+    known = worker._dispatch("accounts.known", {})
+    assert known["currentLogin"] == 111
+    assert known["accounts"] == [{"login": 111, "label": "主账户", "trades": 3}]
+    assert known["modes"] == ["current", "all", "logins"]
+
+    assert worker._dispatch(
+        "accounts.scope", {"scope": {"mode": "all"}}
+    ) == {"scope": {"mode": "all", "logins": [111, 222], "currentLogin": 111}}
+
+    with pytest.raises(GatewayError) as exc:
+        worker._dispatch("accounts.scope", {"scope": {"mode": "everyone"}})
+    assert exc.value.code == "BAD_SCOPE"
 
 
 def test_默认审计日期用当天UTC(worker, monkeypatch):

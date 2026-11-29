@@ -89,7 +89,31 @@ def _journal_filter_sql(filters: dict[str, Any] | None) -> tuple[list[str], list
         clauses.append(
             "n.reviewed_at IS NULL" if str(reviewed) == "0" else "n.reviewed_at IS NOT NULL"
         )
+    account = data.get("account")
+    if account is not None and str(account).strip():
+        try:
+            login = int(account)
+        except (TypeError, ValueError):
+            login = 0
+        if login > 0:
+            clauses.append("j.login=?")
+            args.append(login)
     return clauses, args
+
+
+def _login_list_filter(
+    login: int, logins: list[int] | None, column: str
+) -> tuple[str, list[int]]:
+    """单个 login 与 login 列表统一的 SQL 条件；空列表不返回任何行。"""
+    values = [int(value) for value in (logins if logins is not None else [login])]
+    unique: list[int] = []
+    for value in values:
+        if value not in unique:
+            unique.append(value)
+    if not unique:
+        return "1=0", []
+    marks = ",".join(["?"] * len(unique))
+    return f"{column} IN ({marks})", unique
 
 
 class Store:
@@ -485,6 +509,29 @@ class Store:
             self._db.execute(
                 "CREATE INDEX IF NOT EXISTS idx_ai_views_pending ON ai_views(login, evaluated_at)"
             )
+            # 账户元信息：journal 只存 login，这里补名称/币种/时区，供跨账户统计与
+            # 已删除账户的历史展示使用。交易本身仍在 journal，不重复存储。
+            self._db.execute(
+                """
+                CREATE TABLE IF NOT EXISTS account_meta (
+                    login INTEGER PRIMARY KEY,
+                    label TEXT NOT NULL,
+                    server TEXT,
+                    company TEXT,
+                    currency TEXT,
+                    account_id TEXT,
+                    last_server_offset INTEGER,
+                    last_balance REAL,
+                    last_equity REAL,
+                    first_trade_at INTEGER,
+                    last_trade_at INTEGER,
+                    last_sync_at INTEGER,
+                    removed_at INTEGER,
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL
+                )
+                """
+            )
             self._migrate()
 
     def _columns(self, table: str) -> set[str]:
@@ -546,7 +593,32 @@ class Store:
             self._db.execute("ALTER TABLE ai_reviews ADD COLUMN input_tokens INTEGER")
         if "output_tokens" not in ai_columns:
             self._db.execute("ALTER TABLE ai_reviews ADD COLUMN output_tokens INTEGER")
+        self._backfill_account_meta()
         self._db.commit()
+
+    def _backfill_account_meta(self) -> None:
+        """旧库第一次升级：把 journal 里出现过的 login 补成账户条目。
+
+        只补缺失的账户和缺失的首次/最近交易时间；已有的名称、币种不会被覆盖。
+        """
+        now = int(time.time())
+        self._db.execute(
+            """INSERT OR IGNORE INTO account_meta
+                   (login, label, first_trade_at, last_trade_at, created_at, updated_at)
+               SELECT login, '登录号 ' || login, MIN(close_time), MAX(close_time), ?, ?
+               FROM journal WHERE login > 0 GROUP BY login""",
+            (now, now),
+        )
+        self._db.execute(
+            """UPDATE account_meta SET
+                   first_trade_at = COALESCE(first_trade_at, (
+                       SELECT MIN(close_time) FROM journal j WHERE j.login = account_meta.login
+                   )),
+                   last_trade_at = COALESCE(last_trade_at, (
+                       SELECT MAX(close_time) FROM journal j WHERE j.login = account_meta.login
+                   ))
+               WHERE first_trade_at IS NULL OR last_trade_at IS NULL"""
+        )
 
     def _rebuild_journal(self) -> None:
         # DDL 也放进显式事务，避免迁移中途崩溃留下缺失的 journal 表
@@ -627,6 +699,132 @@ class Store:
                     else:
                         self._db.execute("DELETE FROM state WHERE key=?", (key,))
             self._db.commit()
+
+    # ---------- 账户元信息（跨账户统计 / 已删除账户历史） ----------
+
+    def account_meta_upsert(self, login: int, **fields: Any) -> dict[str, Any] | None:
+        """写入账户元信息；只更新调用方明确给出的字段，空值不覆盖已有值。"""
+        login = int(login)
+        if login <= 0:
+            return None
+        allowed = (
+            "label",
+            "server",
+            "company",
+            "currency",
+            "account_id",
+            "last_server_offset",
+            "last_balance",
+            "last_equity",
+        )
+        now = int(time.time())
+        with self._lock:
+            self._db.execute(
+                """INSERT OR IGNORE INTO account_meta (login, label, created_at, updated_at)
+                   VALUES (?, ?, ?, ?)""",
+                (login, f"登录号 {login}", now, now),
+            )
+            sets = ["updated_at=?", "removed_at=NULL"]
+            args: list[Any] = [now]
+            for key in allowed:
+                value = fields.get(key)
+                if value is None:
+                    continue
+                if isinstance(value, str):
+                    value = value.strip()
+                    if not value:
+                        continue
+                sets.append(f"{key}=?")
+                args.append(value)
+            args.append(login)
+            self._db.execute(
+                f"UPDATE account_meta SET {', '.join(sets)} WHERE login=?", args
+            )
+            row = self._db.execute(
+                "SELECT * FROM account_meta WHERE login=?", (login,)
+            ).fetchone()
+            self._db.commit()
+        return dict(row) if row is not None else None
+
+    def account_meta_touch_sync(
+        self,
+        login: int,
+        first_trade_at: int | None = None,
+        last_trade_at: int | None = None,
+    ) -> None:
+        """记录一次日志同步：更新同步时间与交易的首次/最近时间。"""
+        login = int(login)
+        if login <= 0:
+            return
+        now = int(time.time())
+        with self._lock:
+            self._db.execute(
+                """INSERT OR IGNORE INTO account_meta (login, label, created_at, updated_at)
+                   VALUES (?, ?, ?, ?)""",
+                (login, f"登录号 {login}", now, now),
+            )
+            self._db.execute(
+                """UPDATE account_meta SET
+                       first_trade_at = CASE
+                           WHEN ? IS NULL THEN first_trade_at
+                           WHEN first_trade_at IS NULL OR ? < first_trade_at THEN ?
+                           ELSE first_trade_at END,
+                       last_trade_at = CASE
+                           WHEN ? IS NULL THEN last_trade_at
+                           WHEN last_trade_at IS NULL OR ? > last_trade_at THEN ?
+                           ELSE last_trade_at END,
+                       last_sync_at=?,
+                       updated_at=?
+                   WHERE login=?""",
+                (
+                    first_trade_at,
+                    first_trade_at,
+                    first_trade_at,
+                    last_trade_at,
+                    last_trade_at,
+                    last_trade_at,
+                    now,
+                    now,
+                    login,
+                ),
+            )
+            self._db.commit()
+
+    def account_meta_mark_removed(self, login: int) -> None:
+        """账户从配置删除：保留历史，只标记移除时间。"""
+        login = int(login)
+        if login <= 0:
+            return
+        now = int(time.time())
+        with self._lock:
+            self._db.execute(
+                """UPDATE account_meta SET removed_at=?, updated_at=?
+                   WHERE login=? AND removed_at IS NULL""",
+                (now, now, login),
+            )
+            self._db.commit()
+
+    def account_meta_list(self) -> list[dict[str, Any]]:
+        """选择器与账户管理用的账户列表，附带 journal 里的交易笔数。"""
+        with self._lock:
+            rows = self._db.execute(
+                """SELECT m.*,
+                          (SELECT COUNT(*) FROM journal j WHERE j.login = m.login) AS trades,
+                          (SELECT MIN(j.close_time) FROM journal j
+                            WHERE j.login = m.login) AS first_close_time,
+                          (SELECT MAX(j.close_time) FROM journal j
+                            WHERE j.login = m.login) AS last_close_time
+                   FROM account_meta m
+                   ORDER BY (m.removed_at IS NOT NULL), m.login"""
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def account_meta_logins(self) -> list[int]:
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT login FROM account_meta ORDER BY login"
+            ).fetchall()
+        return [int(r["login"]) for r in rows]
 
     # ---------- 持久化的小状态（停机开关 / 移动止损计划） ----------
 
@@ -815,9 +1013,11 @@ class Store:
         since: int = 0,
         login: int = 0,
         filters: dict[str, Any] | None = None,
+        logins: list[int] | None = None,
     ) -> list[dict[str, Any]]:
         clauses, args = _journal_filter_sql(filters)
-        where = " AND ".join(["j.login=?", "j.close_time >= ?", *clauses])
+        login_sql, login_args = _login_list_filter(login, logins, "j.login")
+        where = " AND ".join([login_sql, "j.close_time >= ?", *clauses])
         with self._lock:
             rows = self._db.execute(
                 f"""SELECT j.*, n.reviewed_at AS reviewed_at
@@ -826,7 +1026,7 @@ class Store:
                      ON n.login = j.login AND n.position_id = j.position_id
                    WHERE {where}
                    ORDER BY j.close_time DESC LIMIT ?""",
-                (int(login), int(since), *args, int(limit)),
+                (*login_args, int(since), *args, int(limit)),
             ).fetchall()
         return [_journal_row(r) for r in rows]
 
@@ -895,13 +1095,16 @@ class Store:
                     out.setdefault(int(row["ticket"]), float(row["sl"]))
         return out
 
-    def journal_export(self, login: int = 0, since: int = 0) -> list[dict[str, Any]]:
+    def journal_export(
+        self, login: int = 0, since: int = 0, logins: list[int] | None = None
+    ) -> list[dict[str, Any]]:
         """导出用：区间内全部已平仓交易，不设条数上限。"""
+        login_sql, login_args = _login_list_filter(login, logins, "login")
         with self._lock:
             rows = self._db.execute(
-                """SELECT * FROM journal WHERE login=? AND close_time>=?
+                f"""SELECT * FROM journal WHERE {login_sql} AND close_time>=?
                    ORDER BY close_time ASC""",
-                (int(login), int(since)),
+                (*login_args, int(since)),
             ).fetchall()
         return [dict(r) for r in rows]
 
@@ -1130,14 +1333,19 @@ class Store:
             self._db.commit()
 
     def execution_list(
-        self, days: int = 30, limit: int = 200, login: int = 0
+        self,
+        days: int = 30,
+        limit: int = 200,
+        login: int = 0,
+        logins: list[int] | None = None,
     ) -> list[dict[str, Any]]:
         since = int(time.time()) - max(1, days) * 86400
+        login_sql, login_args = _login_list_filter(login, logins, "login")
         with self._lock:
             rows = self._db.execute(
-                """SELECT * FROM executions WHERE login=? AND created_at>=?
+                f"""SELECT * FROM executions WHERE {login_sql} AND created_at>=?
                    ORDER BY id DESC LIMIT ?""",
-                (int(login), since, int(limit)),
+                (*login_args, since, int(limit)),
             ).fetchall()
         return [dict(r) for r in rows]
 
@@ -1149,7 +1357,9 @@ class Store:
         dst = time.daylight and time.localtime().tm_isdst
         return int(-(time.altzone if dst else time.timezone) // 60)
 
-    def execution_stats(self, days: int = 30, login: int = 0) -> dict[str, Any]:
+    def execution_stats(
+        self, days: int = 30, login: int = 0, logins: list[int] | None = None
+    ) -> dict[str, Any]:
         # days<=0 表示全部历史；其余按复盘时区的自然日，与 journal.stats 一致
         tz = self._review_tz()
         if days <= 0:
@@ -1158,13 +1368,14 @@ class Store:
             now = int(time.time())
             local_midnight = ((now + tz * 60) // 86400) * 86400
             since = max(0, local_midnight - (days - 1) * 86400 - tz * 60)
+        login_sql, login_args = _login_list_filter(login, logins, "login")
         with self._lock:
             rows = [
                 dict(r)
                 for r in self._db.execute(
-                    """SELECT * FROM executions WHERE login=? AND created_at>=?
+                    f"""SELECT * FROM executions WHERE {login_sql} AND created_at>=?
                        ORDER BY id ASC""",
-                    (int(login), since),
+                    (*login_args, since),
                 ).fetchall()
             ]
         filled = [r for r in rows if r["state"] in ("filled", "accepted", "working")]
@@ -1696,14 +1907,20 @@ class Store:
         }
 
     def journal_between(
-        self, start: int, end: int, login: int = 0, limit: int = 10000
+        self,
+        start: int,
+        end: int,
+        login: int = 0,
+        limit: int = 10000,
+        logins: list[int] | None = None,
     ) -> list[dict[str, Any]]:
+        login_sql, login_args = _login_list_filter(login, logins, "login")
         with self._lock:
             rows = self._db.execute(
-                """SELECT * FROM journal
-                   WHERE login=? AND close_time >= ? AND close_time < ?
+                f"""SELECT * FROM journal
+                   WHERE {login_sql} AND close_time >= ? AND close_time < ?
                    ORDER BY close_time ASC LIMIT ?""",
-                (int(login), int(start), int(end), int(limit)),
+                (*login_args, int(start), int(end), int(limit)),
             ).fetchall()
         return [dict(row) for row in rows]
 

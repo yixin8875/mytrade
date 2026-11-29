@@ -2,9 +2,14 @@ from __future__ import annotations
 
 from worker_base import *  # noqa: F401,F403
 from worker_base import _num  # noqa: F401
+from scope import ScopeError, resolve_scope
 
 
 class WorkerAccount:
+    # 元信息写入节流：equity 每轮都可能变，身份字段不变时不必反复写库
+    _account_meta_sig: tuple | None = None
+    _account_meta_at = 0.0
+
     def _accounts_payload(self) -> list[dict]:
         active = self._account_id
         out: list[dict] = []
@@ -155,6 +160,7 @@ class WorkerAccount:
             # 新一轮连接：持仓基线重新对齐，避免把已有持仓当成刚成交补播
             self._positions_primed = False
             self._account = self._account_payload(account)
+            self._remember_account(self._account, profile, force=True)
             self._sync_server_time()
             if not self._state_loaded:
                 self._state_loaded = True
@@ -292,6 +298,91 @@ class WorkerAccount:
             "terminalPath": str(self._profile().get("terminal_path") or ""),
         }
 
+    def _accounts_known(self, _p: dict) -> dict:
+        """账户选择器数据：库里有历史的账户 + 当前连接账户。"""
+        return {
+            "currentLogin": self._login(),
+            "accounts": self.store.account_meta_list(),
+            "modes": ["current", "all", "logins"],
+        }
+
+    def _accounts_scope(self, p: dict) -> dict:
+        """解析统计范围并回显；只做校验，不改查询。"""
+        current = self._login()
+        known = self.store.account_meta_logins()
+        # 刚连接、元信息还没落库时，当前账户也必须可选
+        if current and current not in known:
+            known.append(current)
+        try:
+            scope = resolve_scope(p.get("scope"), current, known)
+        except ScopeError as exc:
+            raise GatewayError("BAD_SCOPE", str(exc)) from exc
+        return {"scope": scope}
+
+    def _account_meta_label(self, profile: dict | None, login: int) -> str:
+        """配置里的账户用配置名；单终端 / 未配置的登录号用「登录号 xxxx」。"""
+        profile = profile or {}
+        if self.cfg.configured_accounts() and int(profile.get("login") or 0) == login:
+            label = str(profile.get("label") or "").strip()
+            if label:
+                return label
+        return f"登录号 {login}"
+
+    def _remember_account(
+        self, payload: dict, profile: dict | None, force: bool = False
+    ) -> None:
+        """把当前终端账户的名称/服务器/币种写入 account_meta。
+
+        equity 会随浮盈浮亏变化；身份字段没变时最多每分钟写一次，避免每轮轮询写库。
+        """
+        try:
+            login = int(payload.get("login") or 0)
+            if login <= 0:
+                return
+            label = self._account_meta_label(profile, login)
+            signature = (
+                login,
+                label,
+                str(payload.get("server") or ""),
+                str(payload.get("company") or ""),
+                str(payload.get("currency") or ""),
+                str((profile or {}).get("id") or ""),
+            )
+            now = time.monotonic()
+            previous = getattr(self, "_account_meta_sig", None)
+            last = float(getattr(self, "_account_meta_at", 0.0) or 0.0)
+            if not force and signature == previous and now - last < 60:
+                return
+            self._account_meta_sig = signature
+            self._account_meta_at = now
+            self.store.account_meta_upsert(
+                login,
+                label=label,
+                server=payload.get("server"),
+                company=payload.get("company"),
+                currency=payload.get("currency"),
+                account_id=str((profile or {}).get("id") or "") or None,
+                last_server_offset=self._server_offset_value(),
+                last_balance=payload.get("balance"),
+                last_equity=payload.get("equity"),
+            )
+        except Exception:  # noqa: BLE001 - 元信息只是辅助数据
+            pass
+
+    def _remember_profile(self, profile: dict | None) -> None:
+        """账户新增/改名时同步元信息；login 为 0 时 store 会忽略。"""
+        if not profile:
+            return
+        try:
+            self.store.account_meta_upsert(
+                int(profile.get("login") or 0),
+                label=profile.get("label"),
+                server=profile.get("server"),
+                account_id=profile.get("id"),
+            )
+        except Exception:  # noqa: BLE001
+            pass
+
     def _accounts_result(self) -> dict:
         return {
             "activeId": self._account_id,
@@ -309,6 +400,12 @@ class WorkerAccount:
 
         self._account_id = self.cfg.active_profile()["id"]
         self._refresh_limits()
+        self._remember_profile(
+            next(
+                (item for item in self.cfg.account_profiles() if item["id"] == created["id"]),
+                None,
+            )
+        )
         self.store.audit(
             "account.create",
             {
@@ -330,6 +427,12 @@ class WorkerAccount:
 
         self._account_id = self.cfg.active_profile()["id"]
         self._refresh_limits()
+        self._remember_profile(
+            next(
+                (item for item in self.cfg.account_profiles() if item["id"] == updated["id"]),
+                None,
+            )
+        )
         reconnected = self._account_id == updated["id"] and (
             bool(updated.get("connectionChanged")) or bool(updated.get("passwordChanged"))
         )
@@ -358,13 +461,23 @@ class WorkerAccount:
         return self._accounts_result()
 
     def _delete_account(self, p: dict) -> dict:
+        target = str(p.get("id") or "").strip()
+        profile = next(
+            (item for item in self.cfg.account_profiles() if item["id"] == target), None
+        )
         try:
-            deleted = self._account_mgr.delete(str(p.get("id") or ""))
+            deleted = self._account_mgr.delete(target)
         except AccountError as exc:
             raise GatewayError("BAD_ACCOUNT", str(exc)) from exc
         except OSError as exc:
             raise GatewayError("CONFIG_SAVE", f"删除账户失败：{exc}") from exc
 
+        # 配置里删除账户不删历史：account_meta 只标记 removed_at，选择器仍可查
+        if profile is not None:
+            try:
+                self.store.account_meta_mark_removed(int(profile.get("login") or 0))
+            except Exception:  # noqa: BLE001 - 元信息失败不影响删除
+                pass
         self.store.audit("account.delete", {"id": deleted["id"]})
         self._emit("gateway", self.health())
         return self._accounts_result()
@@ -485,8 +598,18 @@ class WorkerAccount:
         if abs(raw) > 14 * 3600:
             return
         # 券商时区都是整小时或半小时，按 15 分钟取整吸收网络延迟
-        self._server_offset = int(round(raw / 900.0)) * 900
+        offset = int(round(raw / 900.0)) * 900
+        known = bool(getattr(self, "_server_offset_known", False))
+        previous = int(getattr(self, "_server_offset", 0) or 0)
+        changed = (not known) or offset != previous
+        self._server_offset = offset
         self._server_offset_known = True
+        login = self._login()
+        if changed and login:
+            try:
+                self.store.account_meta_upsert(login, last_server_offset=offset)
+            except Exception:  # noqa: BLE001 - 元信息失败不影响行情
+                pass
 
     def _server_offset_value(self) -> int | None:
         """已知才返回偏移；未知时 None，让下游不要把 0 当成真实时区。"""
@@ -565,4 +688,5 @@ class WorkerAccount:
         payload = self._account_payload(ai)
         if payload != self._account:
             self._account = payload
+            self._remember_account(payload, self._profile())
             self._emit("account", payload)

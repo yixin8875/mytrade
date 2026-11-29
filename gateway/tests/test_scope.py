@@ -1,0 +1,49 @@
+"""统计范围解析：current / all / logins。"""
+
+import pytest
+
+from scope import ScopeError, resolve_scope
+
+
+def test_current_scope_uses_current_login():
+    assert resolve_scope(None, 111, [111, 222]) == {
+        "mode": "current",
+        "logins": [111],
+        "currentLogin": 111,
+    }
+
+
+def test_current_scope_without_login_is_empty():
+    assert resolve_scope({"mode": "current"}, 0, [111])["logins"] == []
+
+
+def test_all_scope_uses_known_accounts():
+    result = resolve_scope({"mode": "all"}, 111, [111, 222])
+    assert result["logins"] == [111, 222]
+
+
+def test_custom_scope_dedupes_and_keeps_order():
+    result = resolve_scope(
+        {"mode": "logins", "logins": [222, 111, 222]}, 111, [111, 222]
+    )
+    assert result["logins"] == [222, 111]
+
+
+def test_custom_scope_rejects_unknown_account():
+    with pytest.raises(ScopeError):
+        resolve_scope({"mode": "logins", "logins": [333]}, 111, [111])
+
+
+def test_custom_scope_requires_selection():
+    with pytest.raises(ScopeError):
+        resolve_scope({"mode": "logins", "logins": []}, 111, [111])
+
+
+def test_unknown_mode_is_rejected():
+    with pytest.raises(ScopeError):
+        resolve_scope({"mode": "everyone"}, 111, [111])
+
+
+def test_boolean_login_is_rejected():
+    with pytest.raises(ScopeError):
+        resolve_scope({"mode": "logins", "logins": [True]}, 1, [1])

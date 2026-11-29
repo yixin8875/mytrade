@@ -15,10 +15,11 @@ import {
 import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip';
 import { gateway } from '../gateway/client';
 import { RangeChips } from '../components/RangeChips';
+import { StatsScopePicker } from '../components/StatsScopePicker';
 import { TradeDetailModal } from '../components/TradeDetailModal';
 import { TradeReviewDrawer } from '../components/TradeReviewDrawer';
 import { useTradeReplay } from '../replay/useTradeReplay';
-import { useApp } from '../store/useApp';
+import { statsScopeArg, statsScopeKey, useApp } from '../store/useApp';
 import { fmtPrice, fmtSigned, fmtVolume, signedClass } from '../lib/format';
 import { usePrivacyMask } from '../lib/privacy';
 import { fmtLocalTime, rowOffset } from '../lib/time';
@@ -55,6 +56,8 @@ export function JournalView() {
   const journalDays = useApp((s) => s.journalDays);
   const setJournalFilter = useApp((s) => s.setJournalFilter);
   const setJournalDays = useApp((s) => s.setJournalDays);
+  const statsScope = useApp((s) => s.statsScope);
+  const scopeKey = statsScopeKey(statsScope);
   usePrivacyMask();
 
   const [days, setDays] = useState(30);
@@ -73,9 +76,19 @@ export function JournalView() {
     setLoading(true);
     try {
       if (syncFirst) await gateway.call('journal.sync', {});
+      const scopeArg = statsScopeArg(statsScope);
       const [nextStats, nextRecords] = await Promise.all([
-        gateway.call<JournalStats>('journal.stats', { days, filters: filter }),
-        gateway.call<JournalRecord[]>('journal.list', { days, limit: 300, filters: filter }),
+        gateway.call<JournalStats>('journal.stats', {
+          days,
+          filters: filter,
+          ...scopeArg,
+        }),
+        gateway.call<JournalRecord[]>('journal.list', {
+          days,
+          limit: 300,
+          filters: filter,
+          ...scopeArg,
+        }),
       ]);
       setStats(nextStats);
       setRecords(nextRecords);
@@ -91,7 +104,7 @@ export function JournalView() {
     void load();
     // load 每次渲染都是新函数，只在区间、筛选或账户变化时重新拉
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [days, filter, activeLogin]);
+  }, [days, filter, activeLogin, scopeKey]);
 
   // 从报表 / 执行质量下钻进来时带上筛选与区间；消费后清空，避免下次进页重复套用
   useEffect(() => {
@@ -141,7 +154,11 @@ export function JournalView() {
       );
       // 按标签的统计也要跟着刷新（保持当前筛选口径）
       gateway
-        .call<JournalStats>('journal.stats', { days, filters: filter })
+        .call<JournalStats>('journal.stats', {
+          days,
+          filters: filter,
+          ...statsScopeArg(statsScope),
+        })
         .then(setStats)
         .catch(() => {});
     } catch (err) {
@@ -157,10 +174,18 @@ export function JournalView() {
             <h1 className="text-[24px] font-medium tracking-[-0.01em]">交易日志</h1>
             <p className="mt-1.5 text-[13px] text-muted-foreground">
               已平仓交易自动记录
-              {activeLogin ? ` · 账户 ${activeLogin}` : ''} · 点击标签可修改策略
+              {statsScope.mode === 'all'
+                ? ' · 全部账户'
+                : statsScope.mode === 'logins'
+                  ? ` · ${statsScope.logins.length} 个账户`
+                  : activeLogin
+                    ? ` · 账户 ${activeLogin}`
+                    : ''}{' '}
+              · 点击标签可修改策略
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <StatsScopePicker />
             <RangeChips value={days} onChange={setDays} />
             <Button onClick={() => void load(true)} disabled={loading} variant="outline">
               <RefreshCw size={14} strokeWidth={1.5} className={cn(loading && 'animate-spin')} />
@@ -204,6 +229,29 @@ export function JournalView() {
 
         <Card className="mt-4 flex flex-row flex-wrap items-center gap-2 px-3 py-2">
           <span className="text-[11px] text-muted-foreground/60">筛选</span>
+          <select
+            value={filter.account ?? ''}
+            onChange={(event) =>
+              setFilter((prev) => ({
+                ...prev,
+                account: event.target.value ? Number(event.target.value) : undefined,
+              }))
+            }
+            className="h-7 w-[140px] rounded-md border border-input bg-background px-2 text-[12px] text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+            aria-label="按账户筛选"
+          >
+            <option value="">全部账户</option>
+            {(stats?.accounts ?? []).map((item) => (
+              <option key={item.login} value={item.login}>
+                {item.label} · {item.login}
+                {item.removed ? ' · 已移除' : ''}
+              </option>
+            ))}
+            {filter.account != null &&
+              !(stats?.accounts ?? []).some((item) => item.login === filter.account) && (
+                <option value={filter.account}>{filter.account}</option>
+              )}
+          </select>
           <select
             value={filter.symbol ?? ''}
             onChange={(event) =>
@@ -292,10 +340,11 @@ export function JournalView() {
 
         <Card className="mt-2 min-w-0 overflow-hidden">
           <div className="max-h-[calc(100vh-320px)] min-h-[240px] overflow-auto">
-            <Table className="w-full min-w-[760px] border-collapse text-[12px]">
+            <Table className="w-full min-w-[880px] border-collapse text-[12px]">
               <TableHeader className="sticky top-0 z-10 bg-card">
                 <TableRow className="border-0 text-left text-[11px] text-muted-foreground/60 shadow-[inset_0_-1px_0_var(--border)] hover:bg-transparent">
                   <TableHead className="h-auto w-[116px] px-4 py-2 font-normal">平仓时间</TableHead>
+                  <TableHead className="h-auto w-[118px] px-2 py-2 font-normal">账户</TableHead>
                   <TableHead className="h-auto w-[96px] px-2 py-2 font-normal">品种 / 方向</TableHead>
                   <TableHead className="h-auto w-[48px] px-2 py-2 text-right font-normal">手数</TableHead>
                   <TableHead className="h-auto w-[150px] px-3 py-2 text-right font-normal">开 → 平</TableHead>
@@ -308,7 +357,7 @@ export function JournalView() {
               <TableBody>
                 {records.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={8} className="px-4 py-14 text-center text-[12px] text-muted-foreground/60">
+                    <TableCell colSpan={9} className="px-4 py-14 text-center text-[12px] text-muted-foreground/60">
                       {loading
                         ? '读取中…'
                         : filterActive
@@ -320,11 +369,19 @@ export function JournalView() {
                 {shown.map((record) => {
                   const rMultiple = record.risk && record.risk > 0 ? record.profit / record.risk : null;
                   const closedBy = CLOSED_BY[String(record.closed_by)] ?? null;
+                  // 图表、复盘与标签都依赖当前连接账户；别的账户先切过去再操作
+                  const foreign = !!activeLogin && record.login !== activeLogin;
                   return (
                     <TableRow
                       key={`${record.login}-${record.position_id}`}
-                      onClick={() => setShot({ record, tab: 'chart' })}
-                      className="cursor-pointer border-t border-border/70 transition-colors hover:bg-accent/50"
+                      onClick={() => {
+                        if (!foreign) setShot({ record, tab: 'chart' });
+                      }}
+                      className={cn(
+                        'border-t border-border/70 transition-colors hover:bg-accent/50',
+                        foreign ? 'cursor-default' : 'cursor-pointer',
+                      )}
+                      title={foreign ? '切换到该账户后可查看图表与复盘' : undefined}
                     >
                       <TableCell
                         className="num whitespace-nowrap px-4 py-1.5 font-mono text-[11px] text-muted-foreground"
@@ -339,6 +396,21 @@ export function JournalView() {
                             · 待复盘
                           </span>
                         )}
+                      </TableCell>
+                      <TableCell className="px-2 py-1.5">
+                        <span
+                          className="block max-w-[110px] truncate text-[11px] text-foreground/80"
+                          title={`${record.account_label || `登录号 ${record.login}`} · ${record.login}${
+                            record.account_currency ? ` · ${record.account_currency}` : ''
+                          }${record.account_removed ? ' · 已移除' : ''}`}
+                        >
+                          {record.account_label || `登录号 ${record.login}`}
+                          {record.account_removed && (
+                            <span className="ml-1 text-[10px] text-muted-foreground/60">
+                              已移除
+                            </span>
+                          )}
+                        </span>
                       </TableCell>
                       <TableCell className="whitespace-nowrap px-2 py-1.5">
                         <span className="font-medium text-foreground">{record.symbol}</span>
@@ -402,10 +474,11 @@ export function JournalView() {
                             onClick={() =>
                               setEditing({ id: record.position_id, value: record.tag ?? '' })
                             }
+                            disabled={foreign}
                             variant="ghost"
                             size="xs"
                             className="h-6 max-w-[104px] justify-start px-1.5 text-[12px] text-foreground/80"
-                            title="点击修改策略标签"
+                            title={foreign ? '切换到该账户后可修改标签' : '点击修改策略标签'}
                           >
                             <span className="truncate">
                               {record.tag || <span className="text-muted-foreground/60">未标记</span>}
@@ -424,14 +497,16 @@ export function JournalView() {
                             </RowAction>
                           )}
                           <RowAction
-                            label="复盘"
+                            label={foreign ? '切到该账户后复盘' : '复盘'}
                             onClick={() => setReviewing(record.position_id)}
+                            disabled={foreign}
                           >
                             <NotebookPen size={13} strokeWidth={1.6} />
                           </RowAction>
                           <RowAction
-                            label="回放"
+                            label={foreign ? '切到该账户后回放' : '回放'}
                             onClick={() => replay.start(record)}
+                            disabled={foreign}
                           >
                             <Play size={13} strokeWidth={1.6} />
                           </RowAction>
@@ -482,10 +557,12 @@ export function JournalView() {
 function RowAction({
   label,
   onClick,
+  disabled,
   children,
 }: {
   label: string;
   onClick: () => void;
+  disabled?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -497,6 +574,7 @@ function RowAction({
               event.stopPropagation();
               onClick();
             }}
+            disabled={disabled}
             title={label}
             aria-label={label}
             size="icon-sm"

@@ -10,7 +10,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { gateway } from '../gateway/client';
-import { useApp } from '../store/useApp';
+import { statsScopeArg, statsScopeKey, useApp } from '../store/useApp';
 import { fmtPrice, fmtVolume } from '../lib/format';
 import type { ExecutionRow, ExecutionStats } from '../gateway/types';
 
@@ -44,6 +44,8 @@ export function ExecutionsSection({ days }: { days: number }) {
   const setPage = useApp((s) => s.setPage);
   const setJournalFilter = useApp((s) => s.setJournalFilter);
   const setJournalDays = useApp((s) => s.setJournalDays);
+  const statsScope = useApp((s) => s.statsScope);
+  const scopeKey = statsScopeKey(statsScope);
 
   const [stats, setStats] = useState<ExecutionStats | null>(null);
   const [loading, setLoading] = useState(false);
@@ -54,7 +56,10 @@ export function ExecutionsSection({ days }: { days: number }) {
     let alive = true;
     setLoading(true);
     gateway
-      .call<ExecutionStats>('executions.stats', { days })
+      .call<ExecutionStats>('executions.stats', {
+        days,
+        ...statsScopeArg(statsScope),
+      })
       .then((result) => {
         if (!alive) return;
         setStats(result);
@@ -69,7 +74,9 @@ export function ExecutionsSection({ days }: { days: number }) {
     return () => {
       alive = false;
     };
-  }, [conn, days, activeLogin]);
+    // statsScope 由 scopeKey 代表
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conn, days, activeLogin, scopeKey]);
 
   const summary = stats?.summary;
   const digitsFor = (symbol: string) =>
@@ -82,7 +89,13 @@ export function ExecutionsSection({ days }: { days: number }) {
           <h2 className="text-[16px] font-medium tracking-[-0.01em]">执行质量</h2>
           <p className="mt-1.5 text-[13px] text-muted-foreground">
             只统计实际发往 MT5 的下单请求
-            {activeLogin ? ` · 当前账户 ${activeLogin}` : ''}
+            {statsScope.mode === 'all'
+              ? ' · 全部账户'
+              : statsScope.mode === 'logins'
+                ? ` · ${statsScope.logins.length} 个账户`
+                : activeLogin
+                  ? ` · 当前账户 ${activeLogin}`
+                  : ''}
           </p>
         </div>
         {loading && <span className="text-[12px] text-muted-foreground/60">读取中…</span>}

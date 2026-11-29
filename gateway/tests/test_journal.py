@@ -163,7 +163,9 @@ class _StatsStore:
         self.since = None
         self.execution_since = None
 
-    def journal_list(self, limit=200, since=0, login=0, filters=None):
+    def journal_list(
+        self, limit=200, since=0, login=0, filters=None, logins=None
+    ):
         self.since = since
         self.filters = filters
         return list(self.rows[:limit])
