@@ -158,7 +158,7 @@ describe('useApp 启动读取 localStorage', () => {
     );
     window.localStorage.setItem(
       'mytrade.alertPrefs',
-      JSON.stringify({ sound: false, desktop: true }),
+      JSON.stringify({ sound: false, desktop: true, tradeSound: false }),
     );
     window.localStorage.setItem('mytrade.watchlist', JSON.stringify(['XAUUSD', 'EURUSD', 42]));
 
@@ -172,6 +172,7 @@ describe('useApp 启动读取 localStorage', () => {
     expect(state.layoutSync.crosshair).toBe(false);
     expect(state.alertSound).toBe(false);
     expect(state.alertDesktop).toBe(true);
+    expect(state.tradeSound).toBe(false);
     expect(state.watchlist).toEqual(['XAUUSD', 'EURUSD']);
   });
 });

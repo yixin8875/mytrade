@@ -243,6 +243,8 @@ interface AppStore {
   accentColor: string;
   alertSound: boolean;
   alertDesktop: boolean;
+  /** 成交/平仓提示音：价格告警之外单独开关 */
+  tradeSound: boolean;
   /** 图表十字线最新价格（用于快速建告警） */
   crosshairPrice: number | null;
   /** 图表快捷操作预填的告警；面板应用后清空 */
@@ -311,7 +313,9 @@ interface AppStore {
   setPrivacy: (privacy: boolean) => void;
   /** 传非法值时回到默认强调色 */
   setAccentColor: (hex: string) => void;
-  setAlertPrefs: (patch: Partial<Pick<AppStore, 'alertSound' | 'alertDesktop'>>) => void;
+  setAlertPrefs: (
+    patch: Partial<Pick<AppStore, 'alertSound' | 'alertDesktop' | 'tradeSound'>>,
+  ) => void;
   setCrosshairPrice: (price: number | null) => void;
   setWatchlist: (watchlist: string[]) => void;
   setWatchRows: (rows: WatchlistRow[]) => void;
@@ -578,11 +582,16 @@ function loadResolution(): string {
 interface AlertPrefs {
   sound: boolean;
   desktop: boolean;
+  tradeSound: boolean;
 }
 
 function loadPrefs(): AlertPrefs {
   const raw = readJson<Partial<AlertPrefs> | null>(PREFS_KEY, null);
-  return { sound: raw?.sound !== false, desktop: raw?.desktop === true };
+  return {
+    sound: raw?.sound !== false,
+    desktop: raw?.desktop === true,
+    tradeSound: raw?.tradeSound !== false,
+  };
 }
 
 const CALENDAR_OVERLAY_KEY = 'mytrade.calendarOverlay';
@@ -692,6 +701,7 @@ export const useApp = create<AppStore>((set, get) => ({
   accentColor: normalizeHex(readJson<unknown>(ACCENT_KEY, DEFAULT_ACCENT)) ?? DEFAULT_ACCENT,
   alertSound: loadPrefs().sound,
   alertDesktop: loadPrefs().desktop,
+  tradeSound: loadPrefs().tradeSound,
   crosshairPrice: null,
   alertPrefill: null,
   watchlist: loadWatchlist(),
@@ -935,9 +945,14 @@ export const useApp = create<AppStore>((set, get) => ({
       const prefs = {
         sound: patch.alertSound ?? state.alertSound,
         desktop: patch.alertDesktop ?? state.alertDesktop,
+        tradeSound: patch.tradeSound ?? state.tradeSound,
       };
       writeJson(PREFS_KEY, prefs);
-      return { alertSound: prefs.sound, alertDesktop: prefs.desktop };
+      return {
+        alertSound: prefs.sound,
+        alertDesktop: prefs.desktop,
+        tradeSound: prefs.tradeSound,
+      };
     }),
   setCrosshairPrice: (crosshairPrice) => set({ crosshairPrice }),
   setWatchlist: (watchlist) => {

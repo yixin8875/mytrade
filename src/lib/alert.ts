@@ -17,26 +17,61 @@ function inTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
-/** 两声短促提示音；没有音频设备或被浏览器策略限制时静默 */
-export function beep(): void {
+/** 不同事件用不同音型，光靠听也能分出成交、止盈、止损 */
+export type BeepKind = 'alert' | 'fill' | 'tp' | 'sl' | 'close';
+
+type Tone = { frequency: number; offset: number; duration: number; gain: number };
+
+const TONES: Record<BeepKind, Tone[]> = {
+  // 价格告警：沿用原来的两声上行
+  alert: [
+    { frequency: 880, offset: 0, duration: 0.14, gain: 0.18 },
+    { frequency: 1180, offset: 0.18, duration: 0.14, gain: 0.18 },
+  ],
+  // 成交：短促两声，确认单子进了市场
+  fill: [
+    { frequency: 784, offset: 0, duration: 0.09, gain: 0.16 },
+    { frequency: 1046, offset: 0.1, duration: 0.1, gain: 0.14 },
+  ],
+  // 止盈：三声上行，偏明亮
+  tp: [
+    { frequency: 784, offset: 0, duration: 0.1, gain: 0.14 },
+    { frequency: 988, offset: 0.12, duration: 0.1, gain: 0.16 },
+    { frequency: 1319, offset: 0.24, duration: 0.16, gain: 0.18 },
+  ],
+  // 止损：三声下行，明显偏低
+  sl: [
+    { frequency: 988, offset: 0, duration: 0.1, gain: 0.16 },
+    { frequency: 740, offset: 0.12, duration: 0.12, gain: 0.18 },
+    { frequency: 523, offset: 0.26, duration: 0.2, gain: 0.2 },
+  ],
+  // 手动/其它平仓：两声同音，只表示仓位没了
+  close: [
+    { frequency: 698, offset: 0, duration: 0.1, gain: 0.14 },
+    { frequency: 698, offset: 0.14, duration: 0.12, gain: 0.12 },
+  ],
+};
+
+/** 提示音；没有音频设备或被浏览器策略限制时静默。不传参数等于价格告警音。 */
+export function beep(kind: BeepKind = 'alert'): void {
   try {
     audio ??= new AudioContext();
     void audio.resume();
     const start = audio.currentTime;
-    [880, 1180].forEach((frequency, index) => {
-      const at = start + index * 0.18;
+    for (const tone of TONES[kind] ?? TONES.alert) {
+      const at = start + tone.offset;
       const osc = audio!.createOscillator();
       const gain = audio!.createGain();
       osc.type = 'sine';
-      osc.frequency.value = frequency;
+      osc.frequency.value = tone.frequency;
       gain.gain.setValueAtTime(0.0001, at);
-      gain.gain.exponentialRampToValueAtTime(0.18, at + 0.01);
-      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.14);
+      gain.gain.exponentialRampToValueAtTime(tone.gain, at + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + tone.duration);
       osc.connect(gain);
       gain.connect(audio!.destination);
       osc.start(at);
-      osc.stop(at + 0.15);
-    });
+      osc.stop(at + tone.duration + 0.01);
+    }
   } catch {
     /* 静默失败，不影响告警本身 */
   }

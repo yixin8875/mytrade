@@ -1846,13 +1846,23 @@ function RiskSection() {
 function AlertsSection() {
   const sound = useApp((s) => s.alertSound);
   const desktop = useApp((s) => s.alertDesktop);
+  const tradeSound = useApp((s) => s.tradeSound);
   const setAlertPrefs = useApp((s) => s.setAlertPrefs);
 
   return (
     <>
-      <Card title="提醒方式" description="告警触发时在本机播放声音或弹桌面通知。">
-        <Row label="声音提示">
+      <Card
+        title="提醒方式"
+        description="价格告警、成交与平仓时在本机播放声音或弹桌面通知。"
+      >
+        <Row label="价格告警声音">
           <Toggle checked={sound} onChange={(value) => setAlertPrefs({ alertSound: value })} />
+        </Row>
+        <Row label="成交/平仓提示音">
+          <Toggle
+            checked={tradeSound}
+            onChange={(value) => setAlertPrefs({ tradeSound: value })}
+          />
         </Row>
         <Row label="桌面通知">
           <Toggle

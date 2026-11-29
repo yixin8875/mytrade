@@ -208,12 +208,158 @@ class WorkerRisk:
         next_positions = [self._position_payload(p) for p in positions] if positions else []
         next_orders = [self._order_payload(o) for o in orders] if orders else []
         if next_positions != self._positions:
+            previous = self._positions
+            primed = bool(getattr(self, "_positions_primed", False))
             self._positions = next_positions
             self._emit("positions", next_positions)
+            # 第一份快照只对齐基线；否则重连/切账户时会把手里的持仓当成新成交补播
+            if primed:
+                self._emit_position_events(previous, next_positions)
+        self._positions_primed = True
         if next_orders != self._orders:
             self._orders = next_orders
             self._emit("orders", next_orders)
         self._capture_position_risks(positions)
+
+    def _emit_position_events(self, previous: list[dict], current: list[dict]) -> None:
+        """持仓快照差异 → 成交/平仓事件，供前端播放可区分的声音。
+
+        MT5 没有「持仓已平」推送，只能靠快照差异推断；平仓原因再去成交历史里认。
+        """
+        prev_by = {int(item.get("ticket") or 0): item for item in previous}
+        current_by = {int(item.get("ticket") or 0): item for item in current}
+        for ticket, position in current_by.items():
+            old = prev_by.get(ticket)
+            if old is None:
+                self._emit_position_event(
+                    "opened",
+                    ticket,
+                    position,
+                    volume=float(position.get("volume") or 0),
+                    price=position.get("openPrice"),
+                    partial=False,
+                )
+                continue
+            delta = float(position.get("volume") or 0) - float(old.get("volume") or 0)
+            if abs(delta) <= 1e-9:
+                continue
+            if delta > 0:
+                self._emit_position_event(
+                    "opened",
+                    ticket,
+                    position,
+                    volume=delta,
+                    price=position.get("openPrice"),
+                    partial=True,
+                )
+            else:
+                self._emit_position_event(
+                    "closed",
+                    ticket,
+                    old,
+                    volume=-delta,
+                    partial=True,
+                )
+        for ticket, old in prev_by.items():
+            if ticket in current_by:
+                continue
+            self._emit_position_event(
+                "closed",
+                ticket,
+                old,
+                volume=float(old.get("volume") or 0),
+                partial=False,
+            )
+
+    def _emit_position_event(
+        self,
+        kind: str,
+        ticket: int,
+        position: dict,
+        *,
+        volume: float,
+        price: float | None = None,
+        partial: bool,
+    ) -> None:
+        payload = {
+            "type": kind,
+            "ticket": ticket,
+            "symbol": position.get("symbol"),
+            "side": position.get("side"),
+            "volume": volume,
+            "price": price,
+            "partial": partial,
+            "at": int(time.time()),
+        }
+        if kind == "closed":
+            info = self._close_deal_info(ticket, partial=partial)
+            payload.update(
+                {
+                    "price": info["price"],
+                    "reason": info["reason"],
+                    "profit": info["profit"],
+                    "deal": info["deal"],
+                }
+            )
+        self._emit("positionEvent", payload)
+
+    def _close_deal_info(self, ticket: int, *, partial: bool) -> dict:
+        """从成交历史里认出平仓原因与成交价。
+
+        持仓快照不含平仓原因，只有 deal.reason 能区分止盈、止损、强平和手动平仓。
+        历史读不到时按「其它」返回，声音仍会响，只是分不出类型。
+        """
+        getter = getattr(mt5, "history_deals_get", None)
+        closes: list[Any] = []
+        if callable(getter):
+            try:
+                deals = getter(position=ticket) or ()
+            except Exception:  # noqa: BLE001 - 历史不可用不能影响持仓轮询
+                deals = ()
+            closes = [
+                deal
+                for deal in deals
+                if int(getattr(deal, "entry", 0)) in (1, 3)
+                and int(getattr(deal, "type", 2)) < 2
+            ]
+        if not closes:
+            return {"reason": "other", "price": None, "profit": None, "deal": None}
+        # 部分平仓只看最近一笔；整仓平掉时把该持仓所有平仓成交的净额加总
+        chosen = closes[-1:] if partial else closes
+        last = max(
+            chosen,
+            key=lambda item: (
+                int(getattr(item, "time", 0)),
+                int(getattr(item, "ticket", 0)),
+            ),
+        )
+        profit = 0.0
+        for deal in chosen:
+            profit += float(getattr(deal, "profit", 0) or 0)
+            profit += float(getattr(deal, "swap", 0) or 0)
+            profit += float(getattr(deal, "commission", 0) or 0)
+            profit += float(getattr(deal, "fee", 0) or 0)
+        return {
+            "reason": self._close_reason(getattr(last, "reason", -1)),
+            "price": float(getattr(last, "price", 0) or 0) or None,
+            "profit": round(profit, 2),
+            "deal": int(getattr(last, "ticket", 0) or 0) or None,
+        }
+
+    @staticmethod
+    def _close_reason(code: Any) -> str:
+        value = _num(code, -1)
+        if value == int(getattr(mt5, "DEAL_REASON_SL", 4)):
+            return "sl"
+        if value == int(getattr(mt5, "DEAL_REASON_TP", 5)):
+            return "tp"
+        if value == int(getattr(mt5, "DEAL_REASON_SO", 6)):
+            return "so"
+        if value in (0, 1, 2):
+            return "manual"
+        if value == 3:
+            return "auto"
+        return "other"
 
     def _risk_for(
         self, symbol: str, side: str, volume: float, entry: float, sl: float

@@ -30,6 +30,8 @@ class Mt5Worker(
     _last_command: dict | None = None
     _last_iteration_ms = 0
     _busy_since: float | None = None
+    # 持仓快照基线是否已对齐：重连/切账户后的第一份快照只记基线，不补播成交/平仓事件
+    _positions_primed = False
     _busy_method: str | None = None
     _needs_reconcile = False
     _reconcile_reason: str | None = None
@@ -77,6 +79,7 @@ class Mt5Worker(
         )
         self._account: dict | None = None
         self._positions: list[dict] = []
+        self._positions_primed = False
         self._orders: list[dict] = []
         self._subs: dict[str, int] = {}
         self._bar_subs: dict[tuple[str, str], dict] = {}

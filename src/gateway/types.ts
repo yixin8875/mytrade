@@ -737,6 +737,24 @@ export interface TradeEvent {
   side: Side;
 }
 
+/** 平仓原因，来自 MT5 成交的 deal.reason */
+export type CloseReason = 'tp' | 'sl' | 'so' | 'manual' | 'auto' | 'other';
+
+/** 网关按持仓快照差异发布的成交/平仓事件（用于提示音） */
+export interface PositionEvent {
+  type: 'opened' | 'closed';
+  ticket: number;
+  symbol: string;
+  side: Side;
+  volume: number;
+  price: number | null;
+  partial: boolean;
+  at: number;
+  reason?: CloseReason;
+  profit?: number | null;
+  deal?: number | null;
+}
+
 export interface ExecutionRow {
   id: number;
   login?: number;

@@ -152,6 +152,8 @@ class WorkerAccount:
             self._connect_blocked = False
             self._auth_failures = 0
             self._last_error = None
+            # 新一轮连接：持仓基线重新对齐，避免把已有持仓当成刚成交补播
+            self._positions_primed = False
             self._account = self._account_payload(account)
             self._sync_server_time()
             if not self._state_loaded:
@@ -203,6 +205,7 @@ class WorkerAccount:
         self._auth_failures = 0
         self._account = None
         self._positions = []
+        self._positions_primed = False
         self._orders = []
         self._risk = None
         self._last_error = None
@@ -554,6 +557,7 @@ class WorkerAccount:
                 self._connected = False
                 self._account = None
                 self._positions = []
+                self._positions_primed = False
                 self._orders = []
                 self._last_error = {"code": -1, "message": "与 MT5 终端的连接已断开"}
                 self._emit("gateway", self.health())

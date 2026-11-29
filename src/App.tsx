@@ -29,6 +29,12 @@ import { gateway } from './gateway/client';
 import { applyAccent } from './lib/accent';
 import { beep, desktopNotify } from './lib/alert';
 import { mountBootProgress } from './lib/boot';
+import { privacyMasked } from './lib/privacy';
+import {
+  createPositionEventGate,
+  tradeEventText,
+  tradeSoundKind,
+} from './lib/tradeEvents';
 import { handleGlobalShortcut, syncPageFromHash, useApp } from './store/useApp';
 import type {
   Account,
@@ -37,6 +43,7 @@ import type {
   GatewayHealth,
   Order,
   Position,
+  PositionEvent,
   PriceAlert,
   Quote,
   RiskStatus,
@@ -129,6 +136,9 @@ export default function App() {
       if (state === 'open') void refresh();
     });
 
+    const acceptPositionEvent = createPositionEventGate();
+    // 批量平仓会在同一轮里连发多条事件，声音只放第一条，避免叠成一片；toast 仍逐条提示
+    let lastTradeSoundAt = 0;
     const offs = [
       gateway.on('gateway', (data) => {
         const health = data as GatewayHealth;
@@ -157,6 +167,20 @@ export default function App() {
             `已提交：${trade.side === 'buy' ? '买入' : '卖出'} ${trade.volume} ${trade.symbol}`,
           );
         void captureTradeShot(trade.order);
+      }),
+      // 成交/平仓由网关按持仓快照差异发布；重连或切账户后的第一份快照已在网关侧对齐基线，不会补播
+      gateway.on('positionEvent', (data) => {
+        const event = data as PositionEvent;
+        if (!acceptPositionEvent(event)) return;
+        const state = useApp.getState();
+        const kind = tradeSoundKind(event);
+        const now = Date.now();
+        if (kind && state.tradeSound && now - lastTradeSoundAt >= 400) {
+          lastTradeSoundAt = now;
+          beep(kind);
+        }
+        const failed = event.type === 'closed' && (event.reason === 'sl' || event.reason === 'so');
+        state.notify(failed ? 'error' : 'success', tradeEventText(event, privacyMasked()));
       }),
       gateway.on('autoBreakeven', (data) => {
         const event = data as { ticket: number; sl: number; symbol: string; r?: number };

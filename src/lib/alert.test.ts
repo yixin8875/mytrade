@@ -99,4 +99,51 @@ describe('beep', () => {
   it('没有音频设备时静默失败', () => {
     expect(() => beep()).not.toThrow();
   });
+
+  it('成交/止盈/止损/平仓与价格告警音型不同', () => {
+    const played: number[] = [];
+    class FakeOscillator {
+      type = '';
+      frequency = { value: 0 };
+      connect() {}
+      start() {
+        played.push(this.frequency.value);
+      }
+      stop() {}
+    }
+    class FakeAudioContext {
+      currentTime = 0;
+      destination = {};
+      resume = vi.fn(async () => {});
+      createOscillator() {
+        return new FakeOscillator();
+      }
+      createGain() {
+        return {
+          gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
+          connect() {},
+        };
+      }
+    }
+    vi.stubGlobal('AudioContext', FakeAudioContext);
+
+    beep();
+    expect(played).toEqual([880, 1180]);
+
+    played.length = 0;
+    beep('fill');
+    expect(played).toEqual([784, 1046]);
+
+    played.length = 0;
+    beep('tp');
+    expect(played).toEqual([784, 988, 1319]);
+
+    played.length = 0;
+    beep('sl');
+    expect(played).toEqual([988, 740, 523]);
+
+    played.length = 0;
+    beep('close');
+    expect(played).toEqual([698, 698]);
+  });
 });
