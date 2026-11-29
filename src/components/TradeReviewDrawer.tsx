@@ -5,6 +5,7 @@ import { gateway } from '../gateway/client';
 import { fmtSigned, fmtVolume, signedClass } from '../lib/format';
 import { fmtR, fmtReviewTime } from '../lib/review';
 import { useApp } from '../store/useApp';
+import { AiReviewPanel } from './AiReviewPanel';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import {
@@ -427,6 +428,8 @@ export function TradeReviewDrawer({
                 maxLength={200}
               />
             </section>
+
+            <AiReviewPanel target={{ kind: 'trade', positionId }} />
 
             <section>
               <div className="mb-2 text-[11px] font-medium text-muted-foreground">复盘笔记</div>

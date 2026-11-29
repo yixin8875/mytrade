@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { clsx } from 'clsx';
-import { CalendarDays } from 'lucide-react';
+import { CalendarDays, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { gateway } from '../gateway/client';
 import { useApp } from '../store/useApp';
@@ -46,6 +46,8 @@ export function TopBar() {
   const riskStatus = useApp((s) => s.riskStatus);
   const calendarOpen = useApp((s) => s.calendarOpen);
   const setCalendarOpen = useApp((s) => s.setCalendarOpen);
+  const aiOpen = useApp((s) => s.aiOpen);
+  const setAiOpen = useApp((s) => s.setAiOpen);
   const notify = useApp((s) => s.notify);
   const [confirmKill, setConfirmKill] = useState(false);
   const [confirmLive, setConfirmLive] = useState(false);
@@ -163,6 +165,18 @@ export function TopBar() {
       >
         <CalendarDays size={14} strokeWidth={1.5} />
         日历
+      </Button>
+
+      <Button
+        variant={aiOpen ? 'secondary' : 'ghost'}
+        size="sm"
+        onClick={() => setAiOpen(!aiOpen)}
+        aria-pressed={aiOpen}
+        title="AI 盘面 / 行情研判"
+        className="gap-1.5 px-2 font-normal text-[12px]"
+      >
+        <Sparkles size={14} strokeWidth={1.5} />
+        AI 盘面
       </Button>
 
       <AccountSwitcher />

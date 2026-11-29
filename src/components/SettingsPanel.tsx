@@ -73,7 +73,15 @@ import {
   settingsSnapshot,
 } from '../lib/dataExport';
 import type {
+  AiGeneration,
+  AiKind,
+  AiModel,
+  AiModelList,
+  AiProfile,
+  AiPromptSettings,
   AiStatus,
+  AiTask,
+  AiTestResult,
   BackupInfo,
   DataPaths,
   DisciplineMode,
@@ -1863,23 +1871,98 @@ function AlertsSection() {
   );
 }
 
+const AI_GENERATION_DEFAULT: AiGeneration = {
+  temperature: 0.4,
+  maxTokens: 900,
+  timeoutSeconds: 60,
+  retries: 2,
+};
+
+const AI_KIND_OPTIONS: { value: AiKind; label: string }[] = [
+  { value: 'day', label: '当日' },
+  { value: 'week', label: '本周' },
+  { value: 'month', label: '本月' },
+  { value: 'quarter', label: '本季' },
+  { value: 'trade', label: '单笔' },
+  { value: 'replay', label: '回放' },
+];
+
+const AI_TASK_LABELS: Record<AiTask, string> = {
+  review: '复盘 / 点评',
+  chat: '复盘追问',
+  rules: '规则候选',
+  market: '盘面解读',
+  precheck: '下单前检查',
+  position: '持仓体检',
+  alert: '告警解释',
+  view: '行情研判',
+  query: '自然语言查询',
+  tag: '自动标签',
+};
+
+const AI_TASKS = Object.keys(AI_TASK_LABELS) as AiTask[];
+
+function emptyAiPrompts(): AiPromptSettings {
+  const empty = (): Record<AiKind, string> => ({
+    day: '',
+    week: '',
+    month: '',
+    quarter: '',
+    trade: '',
+    replay: '',
+  });
+  return { mode: 'append', extra: empty(), override: empty() };
+}
+
+function emptyAiRouting(): Record<AiTask, string> {
+  return AI_TASKS.reduce(
+    (acc, task) => ({ ...acc, [task]: 'default' }),
+    {} as Record<AiTask, string>,
+  );
+}
+
+function fmtAiTokens(value: number): string {
+  return value >= 1000 ? `${(value / 1000).toFixed(1)}k` : String(value);
+}
+
 function AiSection() {
   const [status, setStatus] = useState<AiStatus | null>(null);
+  const [enabled, setEnabled] = useState(false);
   const [provider, setProvider] = useState('anthropic');
   const [model, setModel] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
-  const [enabled, setEnabled] = useState(false);
+  const [generation, setGeneration] = useState<AiGeneration>(AI_GENERATION_DEFAULT);
+  const [profiles, setProfiles] = useState<AiProfile[]>([]);
+  const [routing, setRouting] = useState<Record<AiTask, string>>(emptyAiRouting);
+  const [prompts, setPrompts] = useState<AiPromptSettings>(emptyAiPrompts);
+  const [promptKind, setPromptKind] = useState<AiKind>('day');
+  const [includeNotes, setIncludeNotes] = useState(false);
+  const [dailyTokens, setDailyTokens] = useState(0);
+  const [profileName, setProfileName] = useState('');
+  const [models, setModels] = useState<AiModel[]>([]);
+  const [modelsMeta, setModelsMeta] = useState<{ fetchedAt: number; cached: boolean } | null>(
+    null,
+  );
+  const [modelBusy, setModelBusy] = useState(false);
+  const [modelNotice, setModelNotice] = useState<string | null>(null);
+  const [testResult, setTestResult] = useState<AiTestResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const apply = (next: AiStatus) => {
     setStatus(next);
+    setEnabled(next.enabled);
     setProvider(next.provider);
     setModel(next.model);
     setBaseUrl(next.baseUrl);
-    setEnabled(next.enabled);
+    setGeneration(next.generation ?? AI_GENERATION_DEFAULT);
+    setProfiles(next.profiles ?? []);
+    setRouting({ ...emptyAiRouting(), ...(next.routing ?? {}) });
+    setPrompts(next.prompts ?? emptyAiPrompts());
+    setIncludeNotes(next.defaults?.includeNotes ?? false);
+    setDailyTokens(next.budget?.dailyTokens ?? 0);
   };
 
   useEffect(() => {
@@ -1901,12 +1984,28 @@ function AiSection() {
     setBusy(true);
     setError(null);
     setMessage(null);
+    const profileMap: Record<string, Omit<AiProfile, 'name'>> = {};
+    for (const item of profiles) {
+      if (!item.name) continue;
+      profileMap[item.name] = {
+        provider: item.provider,
+        model: item.model,
+        baseUrl: item.baseUrl,
+        generation: item.generation,
+      };
+    }
     try {
       const next = await gateway.call<AiStatus>('ai.settings.save', {
+        enabled,
         provider,
         model,
         baseUrl,
-        enabled,
+        generation,
+        profiles: profileMap,
+        routing,
+        prompts,
+        defaults: { includeNotes },
+        budget: { dailyTokens },
         ...extra,
       });
       apply(next);
@@ -1924,13 +2023,128 @@ function AiSection() {
     const found = status?.providers.find((item) => item.id === id);
     setModel(found?.defaultModel ?? '');
     setBaseUrl('');
+    setModels([]);
+    setModelsMeta(null);
+    setTestResult(null);
+    setModelNotice(
+      status?.keys?.[id] || id === 'compatible'
+        ? '点「刷新列表」加载可用模型'
+        : '先保存该提供方的 Key，再刷新模型列表',
+    );
   };
+
+  const loadModels = async (refresh = false) => {
+    setModelBusy(true);
+    setModelNotice(null);
+    try {
+      const list = await gateway.call<AiModelList>('ai.models', {
+        provider,
+        baseUrl,
+        refresh,
+      });
+      setModels(list.models);
+      setModelsMeta({ fetchedAt: list.fetchedAt, cached: list.cached });
+      if (list.models.length === 0) setModelNotice('列表为空，可手动输入模型名');
+    } catch (err) {
+      setModelNotice((err as Error).message);
+    } finally {
+      setModelBusy(false);
+    }
+  };
+
+  const testConnection = async () => {
+    setModelBusy(true);
+    setError(null);
+    try {
+      const result = await gateway.call<AiTestResult>('ai.test', { provider, baseUrl });
+      setTestResult(result);
+    } catch (err) {
+      setTestResult({
+        ok: false,
+        latencyMs: 0,
+        count: 0,
+        notice: (err as Error).message,
+      });
+    } finally {
+      setModelBusy(false);
+    }
+  };
+
+  const clearModels = async () => {
+    try {
+      await gateway.call('ai.modelsClear');
+      setModels([]);
+      setModelsMeta(null);
+      setMessage('模型列表缓存已清除');
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  const addProfile = () => {
+    const name = profileName.trim();
+    if (!name || name === 'default') {
+      setError('档位名不能为空，也不能叫 default');
+      return;
+    }
+    if (profiles.some((item) => item.name === name)) {
+      setError('档位名已存在');
+      return;
+    }
+    setProfiles([
+      ...profiles,
+      {
+        name,
+        provider,
+        model,
+        baseUrl,
+        generation: { ...generation },
+      },
+    ]);
+    setProfileName('');
+    setError(null);
+  };
+
+  const updateProfile = (name: string, patch: Partial<AiProfile>) => {
+    setProfiles(profiles.map((item) => (item.name === name ? { ...item, ...patch } : item)));
+  };
+
+  const removeProfile = (name: string) => {
+    setProfiles(profiles.filter((item) => item.name !== name));
+    setRouting((current) => {
+      const next = { ...current };
+      for (const task of AI_TASKS) {
+        if (next[task] === name) next[task] = 'default';
+      }
+      return next;
+    });
+  };
+
+  const promptMode = prompts.mode;
+  const promptText = promptMode === 'append' ? prompts.extra[promptKind] : prompts.override[promptKind];
+  const setPromptText = (value: string) => {
+    const section = promptMode === 'append' ? 'extra' : 'override';
+    setPrompts({
+      ...prompts,
+      [section]: { ...prompts[section], [promptKind]: value },
+    });
+  };
+
+  const providerKeys = status?.keys ?? {};
+  const hasKeyForProvider =
+    providerKeys[provider] ?? (provider === status?.provider ? Boolean(status?.hasKey) : false);
+  const modelOptions = models.length
+    ? models
+    : (status?.providers.find((item) => item.id === provider)?.defaultModel
+        ? [{ id: status?.providers.find((item) => item.id === provider)?.defaultModel ?? '', label: '默认模型' }]
+        : []);
+  const usage = status?.usage;
 
   return (
     <>
       <Card
-        title="AI 复盘（可选）"
-        description="用你自己的 Key 生成日/周复盘。默认关闭，关闭或没有 Key 时功能完全不可见；只发送聚合统计和你在面板里勾选的笔记，不含账户号、服务器、密码、截图。"
+        title="AI 连接与模型"
+        description="用你自己的 Key。默认关闭，关闭或没有 Key 时功能完全不可见；只发送聚合统计和你在面板里勾选的笔记，不含账户号、服务器、密码、截图。"
       >
         <Row label="启用" hint="关闭时交易数据完全不出本机">
           <Toggle checked={enabled} onChange={setEnabled} />
@@ -1944,21 +2158,53 @@ function AiSection() {
             onChange={changeProvider}
           />
         </Row>
-        <Row label="模型" hint="换成你账号可用的模型名，例如 claude-sonnet-5-5">
-          <Input
-            value={model}
-            onChange={(event) => setModel(event.target.value)}
-            spellCheck={false}
-            className="w-56 font-mono text-[12px]"
-            aria-label="模型名"
-          />
+        <Row
+          label="模型"
+          hint={
+            modelsMeta
+              ? `${models.length} 个可选模型 · ${modelsMeta.cached ? '来自缓存' : '刚刚获取'}`
+              : '可从列表选择，也可以直接输入模型名'
+          }
+        >
+          <div className="flex items-center gap-1.5">
+            <Input
+              value={model}
+              onChange={(event) => setModel(event.target.value)}
+              spellCheck={false}
+              list="ai-model-options"
+              className="w-56 font-mono text-[12px]"
+              aria-label="模型名"
+            />
+            <datalist id="ai-model-options">
+              {modelOptions.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </datalist>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void loadModels(true)}
+              disabled={modelBusy}
+              aria-label="刷新模型列表"
+            >
+              <RefreshCw size={14} strokeWidth={1.5} className={cn(modelBusy && 'animate-spin')} />
+              刷新
+            </Button>
+          </div>
         </Row>
+        {modelNotice && (
+          <div className="mb-2 rounded-lg border border-border bg-muted px-3 py-2 text-[11px] text-muted-foreground">
+            {modelNotice}
+          </div>
+        )}
         <Row
           label="Base URL"
           hint={
             provider === 'compatible'
-              ? 'OpenAI 兼容服务必填，例如 https://your-host/v1'
-              : '留空使用官方地址；只有走代理时才需要改'
+              ? 'OpenAI 兼容服务必填，例如 https://your-host/v1（仅本机可用 http://）'
+              : '留空使用官方地址；只有走代理时才需要改（必须是 https://）'
           }
         >
           <Input
@@ -1973,9 +2219,9 @@ function AiSection() {
         <Row
           label="API Key"
           hint={
-            status?.hasKey
-              ? '已保存。留空表示不修改；Key 用 Windows DPAPI 加密，只有本机当前用户能解密，前端永远拿不到明文。'
-              : '还没有保存。Key 用 Windows DPAPI 加密，只有本机当前用户能解密。'
+            hasKeyForProvider
+              ? '这个提供方已保存 Key。留空表示不修改；Key 用 Windows DPAPI 加密，前端永远拿不到明文。'
+              : '这个提供方还没有 Key。Key 用 Windows DPAPI 加密，只有本机当前用户能解密。'
           }
         >
           <div className="flex items-center gap-1.5">
@@ -1983,7 +2229,7 @@ function AiSection() {
               type="password"
               value={apiKey}
               onChange={(event) => setApiKey(event.target.value)}
-              placeholder={status?.hasKey ? '已保存' : '粘贴 Key'}
+              placeholder={hasKeyForProvider ? '已保存' : '粘贴 Key'}
               spellCheck={false}
               autoComplete="off"
               className="w-56 font-mono text-[12px]"
@@ -1992,34 +2238,376 @@ function AiSection() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => void save(apiKey ? { apiKey } : {})}
-              disabled={busy}
+              onClick={() => void save({ apiKey, keyProvider: provider })}
+              disabled={busy || !apiKey}
             >
               <KeyRound size={14} strokeWidth={1.5} />
               保存 Key
             </Button>
           </div>
         </Row>
+        <Row label="测试连接" hint="只请求模型列表接口，不产生推理费用">
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void testConnection()}
+              disabled={modelBusy}
+            >
+              <RefreshCw size={14} strokeWidth={1.5} />
+              测试
+            </Button>
+            {testResult && (
+              <span
+                className={cn(
+                  'text-[11px]',
+                  testResult.ok ? 'text-success-foreground' : 'text-warning-foreground',
+                )}
+              >
+                {testResult.ok
+                  ? `连接正常 · ${testResult.count} 个模型 · ${testResult.latencyMs}ms`
+                  : testResult.notice}
+              </span>
+            )}
+          </div>
+        </Row>
       </Card>
 
       <Card
-        title="保存"
-        description="切换提供方或模型后需要保存；勾选启用前必须先保存 Key。"
+        title="生成参数"
+        description="这些参数会随内容一起参与缓存判断；改动后旧复盘不会命中。"
       >
+        <Row label="温度" hint="0–1，越低越稳定；复盘建议 0.3–0.5">
+          <Input
+            type="number"
+            min={0}
+            max={1}
+            step={0.05}
+            value={generation.temperature}
+            onChange={(event) =>
+              setGeneration({ ...generation, temperature: Number(event.target.value) })
+            }
+            className="w-24 font-mono text-[12px]"
+            aria-label="温度"
+          />
+        </Row>
+        <Row label="最大输出 tokens" hint="200–2000">
+          <Input
+            type="number"
+            min={200}
+            max={2000}
+            step={50}
+            value={generation.maxTokens}
+            onChange={(event) =>
+              setGeneration({ ...generation, maxTokens: Number(event.target.value) })
+            }
+            className="w-24 font-mono text-[12px]"
+            aria-label="最大输出 tokens"
+          />
+        </Row>
+        <Row label="超时（秒）" hint="15–120；网关命令超时会同步放宽">
+          <Input
+            type="number"
+            min={15}
+            max={120}
+            step={5}
+            value={generation.timeoutSeconds}
+            onChange={(event) =>
+              setGeneration({ ...generation, timeoutSeconds: Number(event.target.value) })
+            }
+            className="w-24 font-mono text-[12px]"
+            aria-label="超时秒数"
+          />
+        </Row>
+        <Row label="失败重试" hint="0–3；只对 429 / 5xx 重试">
+          <Input
+            type="number"
+            min={0}
+            max={3}
+            value={generation.retries}
+            onChange={(event) =>
+              setGeneration({ ...generation, retries: Number(event.target.value) })
+            }
+            className="w-24 font-mono text-[12px]"
+            aria-label="失败重试次数"
+          />
+        </Row>
+        <Row label="默认附带笔记" hint="复盘面板里仍可逐次关闭；笔记会截断到 500 字/条">
+          <Toggle checked={includeNotes} onChange={setIncludeNotes} />
+        </Row>
+        <Row label="每日 token 上限" hint="0 表示不限；超过后当天不再生成，但缓存仍可查看">
+          <Input
+            type="number"
+            min={0}
+            step={1000}
+            value={dailyTokens}
+            onChange={(event) => setDailyTokens(Number(event.target.value))}
+            className="w-32 font-mono text-[12px]"
+            aria-label="每日 token 上限"
+          />
+        </Row>
+      </Card>
+
+      <Card
+        title="模型档位与任务路由"
+        description="复盘用强模型，实时检查用快速模型；每个档位可以换提供方，Key 按提供方分别保存。"
+      >
+        <div className="space-y-3">
+          {profiles.length === 0 && (
+            <div className="text-[11px] text-muted-foreground/60">
+              还没有独立档位。下面所有任务都使用默认档。
+            </div>
+          )}
+          {profiles.map((item) => (
+            <div key={item.name} className="rounded-lg border border-border p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="min-w-16 text-[12px] font-medium">{item.name}</span>
+                <Select
+                  value={item.provider}
+                  onValueChange={(value) => {
+                    if (value) updateProfile(item.name, { provider: value });
+                  }}
+                >
+                  <SelectTrigger className="w-36 text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectPopup>
+                    {(status?.providers ?? []).map((option) => (
+                      <SelectItem key={option.id} value={option.id}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectPopup>
+                </Select>
+                <Input
+                  value={item.model}
+                  onChange={(event) => updateProfile(item.name, { model: event.target.value })}
+                  className="w-48 font-mono text-[11px]"
+                  aria-label={`${item.name} 模型`}
+                />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => removeProfile(item.name)}
+                  aria-label={`删除档位 ${item.name}`}
+                >
+                  <Trash2 size={13} strokeWidth={1.5} />
+                </Button>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                <span>温度</span>
+                <Input
+                  type="number"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={item.generation.temperature}
+                  onChange={(event) =>
+                    updateProfile(item.name, {
+                      generation: { ...item.generation, temperature: Number(event.target.value) },
+                    })
+                  }
+                  className="w-16 font-mono text-[11px]"
+                />
+                <span>最大输出</span>
+                <Input
+                  type="number"
+                  min={200}
+                  max={2000}
+                  step={50}
+                  value={item.generation.maxTokens}
+                  onChange={(event) =>
+                    updateProfile(item.name, {
+                      generation: { ...item.generation, maxTokens: Number(event.target.value) },
+                    })
+                  }
+                  className="w-20 font-mono text-[11px]"
+                />
+                <span>超时</span>
+                <Input
+                  type="number"
+                  min={15}
+                  max={120}
+                  step={5}
+                  value={item.generation.timeoutSeconds}
+                  onChange={(event) =>
+                    updateProfile(item.name, {
+                      generation: {
+                        ...item.generation,
+                        timeoutSeconds: Number(event.target.value),
+                      },
+                    })
+                  }
+                  className="w-16 font-mono text-[11px]"
+                />
+                <span>重试</span>
+                <Input
+                  type="number"
+                  min={0}
+                  max={3}
+                  value={item.generation.retries}
+                  onChange={(event) =>
+                    updateProfile(item.name, {
+                      generation: { ...item.generation, retries: Number(event.target.value) },
+                    })
+                  }
+                  className="w-14 font-mono text-[11px]"
+                />
+              </div>
+            </div>
+          ))}
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              value={profileName}
+              onChange={(event) => setProfileName(event.target.value)}
+              placeholder="新档位名，例如 fast"
+              className="w-40 text-[11px]"
+              aria-label="新档位名"
+            />
+            <Button variant="outline" size="sm" onClick={addProfile}>
+              添加档位
+            </Button>
+          </div>
+        </div>
+        <div className="mt-4 space-y-2">
+          {AI_TASKS.map((task) => (
+            <div key={task} className="flex items-center justify-between gap-3">
+              <span className="text-[12px] text-foreground">{AI_TASK_LABELS[task]}</span>
+              <Select
+                value={routing[task]}
+                onValueChange={(value) => {
+                  if (value) setRouting({ ...routing, [task]: value });
+                }}
+              >
+                <SelectTrigger className="w-36 text-[11px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectPopup>
+                  <SelectItem value="default">默认档</SelectItem>
+                  {profiles.map((item) => (
+                    <SelectItem key={item.name} value={item.name}>
+                      {item.name}
+                    </SelectItem>
+                  ))}
+                </SelectPopup>
+              </Select>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <Card
+        title="提示词"
+        description="默认模板保证三节结构与安全边界；你可以追加要求，高级模式才替换正文。改成空值即恢复默认。"
+      >
+        <Row label="复盘类型">
+          <Segmented value={promptKind} options={AI_KIND_OPTIONS} onChange={setPromptKind} />
+        </Row>
+        <Row
+          label="编辑方式"
+          hint="追加：保留默认模板，只在末尾加要求；替换：用你的文字替换默认正文，安全前缀仍保留"
+        >
+          <Segmented
+            value={promptMode}
+            options={[
+              { value: 'append', label: '追加要求' },
+              { value: 'replace', label: '完全替换' },
+            ]}
+            onChange={(value) => setPrompts({ ...prompts, mode: value })}
+          />
+        </Row>
+        <div className="border-t border-border/70 pt-3.5">
+          <Textarea
+            value={promptText}
+            onChange={(event) => setPromptText(event.target.value)}
+            rows={5}
+            maxLength={2000}
+            placeholder="例如：多引用规则名；语气直接，不要客套；重点讲仓位与止损。"
+            className="text-[12px] [&_textarea]:min-h-24 [&_textarea]:resize-y [&_textarea]:leading-relaxed"
+            aria-label="提示词"
+          />
+          <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground/60">
+            <span>{promptText.length} / 2000 字</span>
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() => setPromptText('')}
+              className="text-[11px] font-normal"
+            >
+              恢复默认
+            </Button>
+          </div>
+          <details className="mt-2 text-[11px] text-muted-foreground">
+            <summary className="cursor-pointer select-none hover:text-foreground">
+              查看默认模板
+            </summary>
+            <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap rounded-md border border-border/60 bg-muted/50 p-2 font-mono text-[10px] leading-relaxed">
+              {status?.promptTemplates?.[promptKind] ?? ''}
+            </pre>
+          </details>
+        </div>
+      </Card>
+
+      <Card title="用量与诊断" description="只统计本机实际调用；缓存命中不产生费用。">
+        <div className="grid grid-cols-2 gap-3">
+          <div className="rounded-lg border border-border px-3 py-2">
+            <div className="text-[10px] text-muted-foreground">本月</div>
+            <div className="num mt-1 font-mono text-[16px]">
+              {fmtAiTokens(usage?.month.tokens ?? 0)}
+            </div>
+            <div className="mt-1 text-[10px] text-muted-foreground/60">
+              入 {fmtAiTokens(usage?.month.input ?? 0)} / 出 {fmtAiTokens(usage?.month.output ?? 0)} ·{' '}
+              {usage?.month.calls ?? 0} 次
+            </div>
+          </div>
+          <div className="rounded-lg border border-border px-3 py-2">
+            <div className="text-[10px] text-muted-foreground">今日</div>
+            <div className="num mt-1 font-mono text-[16px]">
+              {fmtAiTokens(usage?.today.tokens ?? 0)}
+            </div>
+            <div className="mt-1 text-[10px] text-muted-foreground/60">
+              {usage?.today.calls ?? 0} 次 · 上限 {dailyTokens > 0 ? fmtAiTokens(dailyTokens) : '不限'}
+            </div>
+          </div>
+        </div>
+        {usage && usage.tasks.length > 0 && (
+          <div className="mt-3 space-y-1 text-[11px] text-muted-foreground">
+            {usage.tasks.map((item) => (
+              <div key={item.task} className="flex items-center justify-between">
+                <span>{AI_TASK_LABELS[item.task as AiTask] ?? item.task}</span>
+                <span className="num font-mono">
+                  {fmtAiTokens(item.input + item.output)} · {item.calls} 次
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => void clearModels()}>
+            <Trash2 size={14} strokeWidth={1.5} />
+            清除模型列表缓存
+          </Button>
+          <span className="text-[11px] text-muted-foreground/60">
+            复盘缓存可在复盘面板的「清除缓存」逐条清理。
+          </span>
+        </div>
+      </Card>
+
+      <Card title="保存" description="切换提供方、模型或提示词后需要保存；勾选启用前必须先保存 Key。">
         <div className="flex flex-wrap items-center gap-2">
           <Button onClick={() => void save()} disabled={busy} size="sm">
             <Save size={14} strokeWidth={1.5} />
             {busy ? '保存中…' : '保存设置'}
           </Button>
-          {status?.hasKey && (
+          {hasKeyForProvider && (
             <Button
               variant="outline"
               size="sm"
-              onClick={() => void save({ apiKey: '', enabled: false })}
+              onClick={() => void save({ apiKey: '', keyProvider: provider, enabled: false })}
               disabled={busy}
             >
               <Trash2 size={14} strokeWidth={1.5} />
-              清除 Key
+              清除该提供方 Key
             </Button>
           )}
           {message && <span className="text-[11px] text-success-foreground">{message}</span>}

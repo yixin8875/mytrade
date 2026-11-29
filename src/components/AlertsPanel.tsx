@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, Pause, Pencil, Play, Trash2, X } from 'lucide-react';
+import { Bell, Pause, Pencil, Play, Sparkles, Trash2, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { gateway } from '../gateway/client';
 import { chartHost, currentSlot } from '../chart/tv/registry';
@@ -9,6 +9,7 @@ import { beep, desktopNotify, desktopPermission, requestDesktopPermission } from
 import { fmtPrice } from '../lib/format';
 import { Button } from './ui/button';
 import { Checkbox } from './ui/checkbox';
+import { AiCoachInline } from './ai/AiCoachInline';
 import { Empty, EmptyDescription } from './ui/empty';
 import type { PriceAlert } from '../gateway/types';
 
@@ -43,6 +44,7 @@ export function AlertsPanel() {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<PriceAlert | null>(null);
   const [confirmId, setConfirmId] = useState<number | null>(null);
+  const [aiAlert, setAiAlert] = useState<PriceAlert | null>(null);
   const prefSymbol = useRef(symbol);
 
   const digitsFor = (name: string) => symbols.find((item) => item.name === name)?.digits ?? 5;
@@ -448,6 +450,18 @@ export function AlertsPanel() {
                 {alert.trigger_count > 0 ? ` · 触发 ${alert.trigger_count} 次` : ''}
               </div>
             </div>
+            {alert.trigger_count > 0 && (
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                onClick={() => setAiAlert(alert)}
+                title="AI 解释这条告警"
+                aria-label="AI 解释告警"
+                className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
+              >
+                <Sparkles size={13} strokeWidth={1.5} />
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="icon-xs"
@@ -495,6 +509,29 @@ export function AlertsPanel() {
           </div>
         ))}
       </div>
+
+      {aiAlert && (
+        <div className="shrink-0 border-t border-border px-3 py-1.5">
+          <AiCoachInline
+            key={aiAlert.id}
+            method="ai.alert"
+            title={`${aiAlert.symbol} 告警解释`}
+            buttonLabel="AI 解释"
+            params={{
+              alert: {
+                symbol: aiAlert.symbol,
+                condition: `${aiAlert.kind === 'above' ? '上穿' : '下穿'} ${aiAlert.price}`,
+                triggerPrice: aiAlert.price,
+                direction: aiAlert.kind,
+                note: aiAlert.note ?? undefined,
+                triggeredAt: aiAlert.triggered_at
+                  ? new Date(aiAlert.triggered_at * 1000).toISOString()
+                  : undefined,
+              },
+            }}
+          />
+        </div>
+      )}
 
       <div className="shrink-0 border-t border-border px-4 py-2.5 text-[11px] leading-relaxed text-muted-foreground/60">
         第三方推送：{channels.length > 0 ? channels.join(' / ') : '未配置（设置 → 告警）'}。

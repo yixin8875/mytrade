@@ -20,6 +20,7 @@ import {
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
 import { Input } from '../ui/input';
+import { AiPrecheck } from '../ai/AiPrecheck';
 import { ConfirmRow, RuleButton, inputClass } from './primitives';
 
 /** 下单确认弹窗：订单摘要 + 开仓清单门禁 */
@@ -257,6 +258,14 @@ export function ConfirmDialog({
               )}
             </div>
           )}
+
+          <AiPrecheck
+            symbol={symbol}
+            draft={draft}
+            preview={preview}
+            rules={gateRules.map((item) => item.rule)}
+            tag={orderTag}
+          />
         </div>
 
         <AlertDialogFooter>

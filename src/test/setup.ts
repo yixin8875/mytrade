@@ -21,3 +21,12 @@ if (!('ResizeObserver' in globalThis)) {
     value: ResizeObserverStub,
   });
 }
+
+// jsdom 也没有 getAnimations；coss Dialog/ScrollArea 关闭动画会调用它
+if (typeof Element !== 'undefined' && !('getAnimations' in Element.prototype)) {
+  Object.defineProperty(Element.prototype, 'getAnimations', {
+    writable: true,
+    configurable: true,
+    value: () => [],
+  });
+}

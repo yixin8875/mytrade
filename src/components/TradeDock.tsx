@@ -28,6 +28,7 @@ import type {
   Position,
   PositionPlanStep,
 } from '../gateway/types';
+import { AiCoachInline } from './ai/AiCoachInline';
 import { Button } from './ui/button';
 import { Tabs, TabsList, TabsTab } from './ui/tabs';
 
@@ -658,6 +659,15 @@ export function TradeDock() {
                 const digits = info?.digits ?? 5;
                 const current = priceOf(position);
                 const expanded = detailFor === position.ticket;
+                const aiPrice = current ?? position.openPrice;
+                const aiRisk =
+                  position.sl != null ? Math.abs(position.openPrice - position.sl) : 0;
+                const aiR =
+                  aiRisk > 0
+                    ? (position.side === 'buy'
+                        ? aiPrice - position.openPrice
+                        : position.openPrice - aiPrice) / aiRisk
+                    : null;
                 return (
                   <div key={position.ticket} className="border-b border-border/60">
                     <div
@@ -885,6 +895,41 @@ export function TradeDock() {
                               </span>
                             ))}
                           </div>
+                        </div>
+
+                        <div className="col-span-3">
+                          <AiCoachInline
+                            method="ai.position"
+                            title="持仓体检"
+                            buttonLabel="AI 体检"
+                            params={{
+                              position: {
+                                symbol: position.symbol,
+                                side: position.side,
+                                volume: position.volume,
+                                entry: position.openPrice,
+                                sl: position.sl ?? undefined,
+                                tp: position.tp ?? undefined,
+                                current: aiPrice,
+                                r: aiR != null ? Number(aiR.toFixed(2)) : undefined,
+                                durationMin: Math.max(
+                                  0,
+                                  Math.floor((Date.now() / 1000 - position.openTime) / 60),
+                                ),
+                              },
+                              plan: position.plan
+                                ? {
+                                    symbol: position.symbol,
+                                    side: position.side,
+                                    volume: position.plan.initialVolume ?? position.volume,
+                                    entry: position.plan.entry,
+                                    sl: position.sl ?? undefined,
+                                    tp: position.tp ?? undefined,
+                                    template: position.plan.templateName ?? undefined,
+                                  }
+                                : undefined,
+                            }}
+                          />
                         </div>
                       </div>
                     )}

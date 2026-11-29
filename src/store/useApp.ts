@@ -199,6 +199,8 @@ interface AppStore {
   alertsAnchor: { left: number; top: number; width: number } | null;
   /** 交易台右侧的财经日历面板是否展开 */
   calendarOpen: boolean;
+  /** 交易台右侧的 AI 盘面 / 研判面板是否展开 */
+  aiOpen: boolean;
   /** 是否在图表上标注财经事件（存 localStorage） */
   calendarOverlay: boolean;
   /** Ctrl+K 命令面板 */
@@ -285,6 +287,7 @@ interface AppStore {
   setAlerts: (alerts: PriceAlert[]) => void;
   setAlertsOpen: (open: boolean) => void;
   setCalendarOpen: (open: boolean) => void;
+  setAiOpen: (open: boolean) => void;
   setCalendarOverlay: (enabled: boolean) => void;
   setPaletteOpen: (open: boolean) => void;
   setActiveTemplate: (id: string) => void;
@@ -668,6 +671,7 @@ export const useApp = create<AppStore>((set, get) => ({
   alertsOpen: false,
   alertsAnchor: null,
   calendarOpen: false,
+  aiOpen: false,
   calendarOverlay: loadCalendarOverlay(),
   paletteOpen: false,
   ...loadTemplates(),
@@ -787,7 +791,13 @@ export const useApp = create<AppStore>((set, get) => ({
   setAlertsAnchor: (alertsAnchor) => set({ alertsAnchor }),
   setAlertsOpen: (open) => set(open ? { alertsOpen: true, calendarOpen: false } : { alertsOpen: false }),
   setCalendarOpen: (open) =>
-    set(open ? { calendarOpen: true, alertsOpen: false } : { calendarOpen: false }),
+    set(
+      open
+        ? { calendarOpen: true, alertsOpen: false, aiOpen: false }
+        : { calendarOpen: false },
+    ),
+  setAiOpen: (open) =>
+    set(open ? { aiOpen: true, alertsOpen: false, calendarOpen: false } : { aiOpen: false }),
   setCalendarOverlay: (calendarOverlay) => {
     try {
       window.localStorage.setItem(CALENDAR_OVERLAY_KEY, calendarOverlay ? '1' : '0');
@@ -1172,6 +1182,7 @@ export function handleGlobalShortcut(event: KeyboardEvent): void {
   if (event.key === 'Escape') {
     state.setAlertsOpen(false);
     state.setCalendarOpen(false);
+    state.setAiOpen(false);
     state.setPaletteOpen(false);
     if (state.draft.active || state.draft.sl || state.draft.tp) state.resetDraft();
     if (state.templateArmed) state.setTemplateArmed(false);

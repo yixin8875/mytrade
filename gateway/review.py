@@ -105,6 +105,16 @@ class Review:
         local = time.time() + self.timezone_offset_min() * 60
         return datetime.fromtimestamp(local, timezone.utc).strftime(DAY_FMT)
 
+    def _anchor_date(self, raw: Any) -> date:
+        """区间截止日；缺省是今天。AI 复盘补看旧日期时，遵守率必须按那一天算。"""
+        text = _clean_text(raw, 10)
+        if not text:
+            return datetime.strptime(self._today(), DAY_FMT).date()
+        try:
+            return datetime.strptime(text, DAY_FMT).date()
+        except ValueError as exc:
+            raise ReviewError("BAD_DATE", "日期格式应为 YYYY-MM-DD") from exc
+
     # ---------- 汇总 ----------
 
     @staticmethod
@@ -600,11 +610,11 @@ class Review:
     ) -> dict[str, Any]:
         days = _int_or_none(params.get("days")) or 90
         days = max(1, min(3650, days))
-        # 与 Review.trades / Score 一致：最近 N 个本地自然日（含今天）
-        today = datetime.strptime(self._today(), DAY_FMT).date()
-        start = today - timedelta(days=days - 1)
+        # 与 Review.trades / Score 一致：最近 N 个本地自然日（含截止日）
+        anchor = self._anchor_date(params.get("date"))
+        start = anchor - timedelta(days=days - 1)
         since_raw, until_raw = self._raw_range(
-            start, today + timedelta(days=1), server_offset
+            start, anchor + timedelta(days=1), server_offset
         )
         rows = self._rows(since_raw, until_raw, login)
         notes = self.store.trade_notes_all(login, since_raw)

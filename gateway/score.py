@@ -90,7 +90,12 @@ class Score:
     def get(self, params: dict[str, Any], login: int, server_offset: int) -> dict[str, Any]:
         days = int(params.get("days") or 90)
         days = max(7, min(3650, days))
-        today = datetime.strptime(self.review._today(), "%Y-%m-%d").date()
+        raw_date = str(params.get("date") or "").strip()[:10]
+        try:
+            anchor = datetime.strptime(raw_date, "%Y-%m-%d").date() if raw_date else None
+        except ValueError:
+            anchor = None
+        today = anchor or datetime.strptime(self.review._today(), "%Y-%m-%d").date()
         start = today - timedelta(days=days - 1)
         raw_start, raw_end = self.review._raw_range(
             start, today + timedelta(days=1), server_offset

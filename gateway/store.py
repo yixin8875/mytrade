@@ -428,9 +428,62 @@ class Store:
                     model TEXT NOT NULL,
                     created_at INTEGER NOT NULL,
                     text TEXT NOT NULL,
+                    payload_hash TEXT,
+                    payload TEXT,
+                    input_tokens INTEGER,
+                    output_tokens INTEGER,
                     UNIQUE(login, kind, day, provider, model)
                 )
                 """
+            )
+            self._db.execute(
+                """
+                CREATE TABLE IF NOT EXISTS ai_usage (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    login INTEGER NOT NULL DEFAULT 0,
+                    task TEXT NOT NULL,
+                    profile TEXT NOT NULL,
+                    provider TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    at INTEGER NOT NULL,
+                    input_tokens INTEGER,
+                    output_tokens INTEGER,
+                    cached INTEGER NOT NULL DEFAULT 0
+                )
+                """
+            )
+            self._db.execute(
+                "CREATE INDEX IF NOT EXISTS idx_ai_usage_login_at ON ai_usage(login, at)"
+            )
+            self._db.execute(
+                """
+                CREATE TABLE IF NOT EXISTS ai_views (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    login INTEGER NOT NULL DEFAULT 0,
+                    symbol TEXT NOT NULL,
+                    timeframe TEXT NOT NULL,
+                    as_of TEXT NOT NULL,
+                    snapshot_hash TEXT NOT NULL,
+                    provider TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    direction TEXT NOT NULL,
+                    confidence TEXT NOT NULL,
+                    horizon_bars INTEGER NOT NULL,
+                    price_at_call REAL,
+                    atr_at_call REAL,
+                    text TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    evaluated_at INTEGER,
+                    outcome TEXT,
+                    realized_move REAL
+                )
+                """
+            )
+            self._db.execute(
+                "CREATE INDEX IF NOT EXISTS idx_ai_views_login ON ai_views(login, created_at)"
+            )
+            self._db.execute(
+                "CREATE INDEX IF NOT EXISTS idx_ai_views_pending ON ai_views(login, evaluated_at)"
             )
             self._migrate()
 
@@ -481,6 +534,18 @@ class Store:
         self._db.execute(
             "CREATE INDEX IF NOT EXISTS idx_intents_login ON intents(login, created_at)"
         )
+        # AI 复盘缓存要跟实际发送内容绑定：数据或勾选的笔记变了，旧文本不能再命中
+        if "payload_hash" not in self._columns("ai_reviews"):
+            self._db.execute("ALTER TABLE ai_reviews ADD COLUMN payload_hash TEXT")
+        # 追问要用生成复盘时那份快照，避免之后新增交易改变上下文
+        if "payload" not in self._columns("ai_reviews"):
+            self._db.execute("ALTER TABLE ai_reviews ADD COLUMN payload TEXT")
+        # token 用量只做展示，失败或旧记录允许为空
+        ai_columns = self._columns("ai_reviews")
+        if "input_tokens" not in ai_columns:
+            self._db.execute("ALTER TABLE ai_reviews ADD COLUMN input_tokens INTEGER")
+        if "output_tokens" not in ai_columns:
+            self._db.execute("ALTER TABLE ai_reviews ADD COLUMN output_tokens INTEGER")
         self._db.commit()
 
     def _rebuild_journal(self) -> None:
@@ -1262,19 +1327,31 @@ class Store:
     # ---------- AI 复盘缓存 ----------
 
     def ai_review_get(
-        self, login: int, kind: str, day: str, provider: str, model: str
+        self,
+        login: int,
+        kind: str,
+        day: str,
+        provider: str,
+        model: str,
+        payload_hash: str,
     ) -> dict[str, Any] | None:
         with self._lock:
             row = self._db.execute(
                 """
-                SELECT text, created_at FROM ai_reviews
+                SELECT text, created_at, input_tokens, output_tokens FROM ai_reviews
                 WHERE login=? AND kind=? AND day=? AND provider=? AND model=?
+                  AND payload_hash=?
                 """,
-                (login, kind, day, provider, model),
+                (login, kind, day, provider, model, payload_hash),
             ).fetchone()
         if row is None:
             return None
-        return {"text": row["text"], "createdAt": int(row["created_at"])}
+        return {
+            "text": row["text"],
+            "createdAt": int(row["created_at"]),
+            "inputTokens": row["input_tokens"],
+            "outputTokens": row["output_tokens"],
+        }
 
     def ai_review_save(
         self,
@@ -1285,16 +1362,38 @@ class Store:
         model: str,
         text: str,
         created_at: int,
+        payload_hash: str,
+        input_tokens: int | None = None,
+        output_tokens: int | None = None,
+        payload: str | None = None,
     ) -> None:
         with self._lock:
             self._db.execute(
                 """
-                INSERT INTO ai_reviews (login, kind, day, provider, model, created_at, text)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO ai_reviews
+                    (login, kind, day, provider, model, created_at, text, payload_hash,
+                     input_tokens, output_tokens, payload)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(login, kind, day, provider, model)
-                DO UPDATE SET created_at=excluded.created_at, text=excluded.text
+                DO UPDATE SET created_at=excluded.created_at, text=excluded.text,
+                              payload_hash=excluded.payload_hash,
+                              input_tokens=excluded.input_tokens,
+                              output_tokens=excluded.output_tokens,
+                              payload=excluded.payload
                 """,
-                (login, kind, day, provider, model, created_at, text),
+                (
+                    login,
+                    kind,
+                    day,
+                    provider,
+                    model,
+                    created_at,
+                    text,
+                    payload_hash,
+                    input_tokens,
+                    output_tokens,
+                    payload,
+                ),
             )
             self._db.commit()
 
@@ -1306,6 +1405,295 @@ class Store:
             )
             self._db.commit()
             return cursor.rowcount
+
+    def ai_review_latest(
+        self, login: int, kind: str, day: str
+    ) -> dict[str, Any] | None:
+        """取该锚点最近一次生成的复盘，追问只基于用户实际看到过的正文。"""
+        with self._lock:
+            row = self._db.execute(
+                """
+                SELECT text, provider, model, created_at, payload, input_tokens, output_tokens
+                FROM ai_reviews
+                WHERE login=? AND kind=? AND day=?
+                ORDER BY created_at DESC, id DESC LIMIT 1
+                """,
+                (login, kind, day),
+            ).fetchone()
+        if row is None:
+            return None
+        payload = None
+        if row["payload"]:
+            try:
+                parsed = json.loads(row["payload"])
+            except ValueError:
+                parsed = None
+            if isinstance(parsed, dict):
+                payload = parsed
+        return {
+            "text": row["text"],
+            "provider": row["provider"],
+            "model": row["model"],
+            "createdAt": int(row["created_at"]),
+            "payload": payload,
+            "inputTokens": row["input_tokens"],
+            "outputTokens": row["output_tokens"],
+        }
+
+    def ai_reviews_recent(
+        self, login: int = 0, since: int = 0, limit: int = 12
+    ) -> list[dict[str, Any]]:
+        """最近生成过的复盘正文，供规则候选提取「问题」与「下次怎么做」。"""
+        with self._lock:
+            rows = self._db.execute(
+                """
+                SELECT kind, day, text, provider, model, created_at
+                FROM ai_reviews
+                WHERE login=? AND created_at>=?
+                ORDER BY created_at DESC, id DESC LIMIT ?
+                """,
+                (int(login), int(since), int(limit)),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def ai_review_exists_between(
+        self, login: int, kind: str, start_day: str, end_day: str
+    ) -> bool:
+        """本地日期字符串区间内是否已经生成过该类复盘；用于到期提醒，不出网。"""
+        with self._lock:
+            row = self._db.execute(
+                """
+                SELECT 1 FROM ai_reviews
+                WHERE login=? AND kind=? AND day>=? AND day<=?
+                LIMIT 1
+                """,
+                (int(login), kind, start_day, end_day),
+            ).fetchone()
+        return row is not None
+
+    # ---------- AI 研判记录 ----------
+
+    def ai_views_add(
+        self,
+        login: int,
+        symbol: str,
+        timeframe: str,
+        as_of: str,
+        snapshot_hash: str,
+        provider: str,
+        model: str,
+        direction: str,
+        confidence: str,
+        horizon_bars: int,
+        price_at_call: float | None,
+        atr_at_call: float | None,
+        text: str,
+        created_at: int,
+    ) -> int:
+        with self._lock:
+            cursor = self._db.execute(
+                """
+                INSERT INTO ai_views
+                    (login, symbol, timeframe, as_of, snapshot_hash, provider, model,
+                     direction, confidence, horizon_bars, price_at_call, atr_at_call,
+                     text, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    int(login),
+                    symbol,
+                    timeframe,
+                    as_of,
+                    snapshot_hash,
+                    provider,
+                    model,
+                    direction,
+                    confidence,
+                    int(horizon_bars),
+                    price_at_call,
+                    atr_at_call,
+                    text,
+                    int(created_at),
+                ),
+            )
+            self._db.commit()
+            return int(cursor.lastrowid)
+
+    def ai_views_cache(
+        self,
+        login: int,
+        symbol: str,
+        timeframe: str,
+        snapshot_hash: str,
+        provider: str,
+        model: str,
+        since: int,
+    ) -> dict[str, Any] | None:
+        """同一快照 + 周期 + 模型在 TTL 内只计费一次。"""
+        with self._lock:
+            row = self._db.execute(
+                """
+                SELECT * FROM ai_views
+                WHERE login=? AND symbol=? AND timeframe=? AND snapshot_hash=?
+                  AND provider=? AND model=? AND created_at>=?
+                ORDER BY created_at DESC, id DESC LIMIT 1
+                """,
+                (int(login), symbol, timeframe, snapshot_hash, provider, model, int(since)),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def ai_view_get(self, view_id: int, login: int) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT * FROM ai_views WHERE id=? AND login=?",
+                (int(view_id), int(login)),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def ai_views_pending(self, login: int, limit: int = 30) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._db.execute(
+                """
+                SELECT * FROM ai_views
+                WHERE login=? AND evaluated_at IS NULL
+                ORDER BY created_at ASC, id ASC LIMIT ?
+                """,
+                (int(login), int(limit)),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def ai_view_update(
+        self,
+        view_id: int,
+        outcome: str,
+        realized_move: float | None,
+        evaluated_at: int,
+    ) -> None:
+        with self._lock:
+            self._db.execute(
+                """
+                UPDATE ai_views SET outcome=?, realized_move=?, evaluated_at=?
+                WHERE id=? AND evaluated_at IS NULL
+                """,
+                (outcome, realized_move, int(evaluated_at), int(view_id)),
+            )
+            self._db.commit()
+
+    def ai_views_recent(self, login: int, limit: int = 100) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._db.execute(
+                """
+                SELECT * FROM ai_views WHERE login=?
+                ORDER BY created_at DESC, id DESC LIMIT ?
+                """,
+                (int(login), int(limit)),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    # ---------- AI 用量 ----------
+
+    def ai_usage_add(
+        self,
+        login: int,
+        task: str,
+        profile: str,
+        provider: str,
+        model: str,
+        at: int,
+        input_tokens: int | None = None,
+        output_tokens: int | None = None,
+        cached: bool = False,
+    ) -> None:
+        with self._lock:
+            self._db.execute(
+                """
+                INSERT INTO ai_usage
+                    (login, task, profile, provider, model, at,
+                     input_tokens, output_tokens, cached)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    int(login),
+                    task,
+                    profile,
+                    provider,
+                    model,
+                    int(at),
+                    input_tokens,
+                    output_tokens,
+                    1 if cached else 0,
+                ),
+            )
+            self._db.commit()
+
+    @staticmethod
+    def _usage_bounds() -> tuple[int, int]:
+        now = datetime.now()
+        today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        month_start = today_start.replace(day=1)
+        return int(today_start.timestamp()), int(month_start.timestamp())
+
+    def ai_usage_today(self, login: int) -> int:
+        today_start, _ = self._usage_bounds()
+        with self._lock:
+            row = self._db.execute(
+                """
+                SELECT COALESCE(SUM(COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)), 0)
+                    AS total
+                FROM ai_usage WHERE login=? AND at >= ?
+                """,
+                (int(login), today_start),
+            ).fetchone()
+        return int(row["total"] or 0)
+
+    def ai_usage_summary(self, login: int) -> dict[str, Any]:
+        today_start, month_start = self._usage_bounds()
+
+        def totals(since: int) -> dict[str, int]:
+            row = self._db.execute(
+                """
+                SELECT COUNT(*) AS calls,
+                       COALESCE(SUM(input_tokens), 0) AS input,
+                       COALESCE(SUM(output_tokens), 0) AS output
+                FROM ai_usage WHERE login=? AND at >= ? AND cached=0
+                """,
+                (int(login), since),
+            ).fetchone()
+            return {
+                "calls": int(row["calls"] or 0),
+                "input": int(row["input"] or 0),
+                "output": int(row["output"] or 0),
+            }
+
+        with self._lock:
+            month = totals(month_start)
+            today = totals(today_start)
+            rows = self._db.execute(
+                """
+                SELECT task,
+                       COUNT(*) AS calls,
+                       COALESCE(SUM(input_tokens), 0) AS input,
+                       COALESCE(SUM(output_tokens), 0) AS output
+                FROM ai_usage WHERE login=? AND at >= ? AND cached=0
+                GROUP BY task ORDER BY calls DESC
+                """,
+                (int(login), month_start),
+            ).fetchall()
+        month["tokens"] = month["input"] + month["output"]
+        today["tokens"] = today["input"] + today["output"]
+        return {
+            "month": month,
+            "today": today,
+            "tasks": [
+                {
+                    "task": row["task"],
+                    "calls": int(row["calls"] or 0),
+                    "input": int(row["input"] or 0),
+                    "output": int(row["output"] or 0),
+                }
+                for row in rows
+            ],
+        }
 
     def journal_between(
         self, start: int, end: int, login: int = 0, limit: int = 10000

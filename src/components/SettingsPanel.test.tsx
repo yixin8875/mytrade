@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { gateway } from '../gateway/client';
+import type { AiProfile, AiStatus } from '../gateway/types';
 import { useApp } from '../store/useApp';
 import { SettingsPanel } from './SettingsPanel';
 
@@ -170,6 +171,228 @@ describe('SettingsPanel', () => {
         'data.export',
         expect.objectContaining({ kind: 'journal', days: 7 }),
         30_000,
+      ),
+    );
+  });
+});
+
+const AI_STATUS: AiStatus = {
+  version: 4,
+  enabled: true,
+  hasKey: true,
+  provider: 'anthropic',
+  model: 'claude-sonnet-5-5',
+  baseUrl: '',
+  generation: { temperature: 0.4, maxTokens: 900, timeoutSeconds: 60, retries: 2 },
+  profiles: [],
+  routing: {
+    review: 'default',
+    chat: 'default',
+    rules: 'default',
+    market: 'default',
+    precheck: 'default',
+    position: 'default',
+    alert: 'default',
+    view: 'default',
+    query: 'default',
+    tag: 'default',
+  },
+  prompts: {
+    mode: 'append',
+    extra: { day: '', week: '', month: '', quarter: '', trade: '', replay: '' },
+    override: { day: '', week: '', month: '', quarter: '', trade: '', replay: '' },
+  },
+  promptTemplates: { day: '# 默认模板', week: '# 默认模板', month: '# 默认模板', quarter: '# 默认模板', trade: '# 默认模板', replay: '# 默认模板' },
+  defaults: { includeNotes: false },
+  budget: { dailyTokens: 0 },
+  keys: { anthropic: true, openai: false, compatible: false },
+  providers: [
+    { id: 'anthropic', label: 'Anthropic（Claude）', defaultModel: 'claude-sonnet-5-5' },
+    { id: 'openai', label: 'OpenAI', defaultModel: 'gpt-5.1' },
+    { id: 'compatible', label: 'OpenAI 兼容', defaultModel: '' },
+  ],
+  usage: {
+    month: { calls: 14, input: 9000, output: 3000, tokens: 12000 },
+    today: { calls: 2, input: 400, output: 100, tokens: 500 },
+    tasks: [{ task: 'review', calls: 12, input: 8000, output: 2800 }],
+  },
+  modelsCache: { fetchedAt: 0, count: 0 },
+  notice: '',
+};
+
+function mockAiGateway() {
+  const responses: Record<string, (params: Record<string, unknown>) => unknown> = {
+    'ai.status': () => AI_STATUS,
+    'ai.models': () => ({
+      models: [
+        { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
+        { id: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
+      ],
+      fetchedAt: 1795867200,
+      cached: false,
+      source: 'anthropic',
+      notice: null,
+    }),
+    'ai.test': () => ({ ok: true, latencyMs: 42, count: 2, notice: null }),
+    'ai.modelsClear': () => ({ ok: true }),
+    'ai.settings.save': (params) => {
+      const profiles = Object.entries(
+        (params.profiles as Record<string, Omit<AiProfile, 'name'>> | undefined) ?? {},
+      ).map(([name, item]) => ({ name, ...item }));
+      return {
+        ...AI_STATUS,
+        enabled: Boolean(params.enabled),
+        provider: String(params.provider ?? AI_STATUS.provider),
+        model: String(params.model ?? AI_STATUS.model),
+        baseUrl: String(params.baseUrl ?? ''),
+        generation: (params.generation as AiStatus['generation']) ?? AI_STATUS.generation,
+        profiles,
+        routing: (params.routing as AiStatus['routing']) ?? AI_STATUS.routing,
+        prompts: (params.prompts as AiStatus['prompts']) ?? AI_STATUS.prompts,
+        defaults: (params.defaults as AiStatus['defaults']) ?? AI_STATUS.defaults,
+        budget: (params.budget as AiStatus['budget']) ?? AI_STATUS.budget,
+      };
+    },
+  };
+  return vi.spyOn(gateway, 'call').mockImplementation(((method: string, params: Record<string, unknown> = {}) => {
+    const handler = responses[method];
+    return handler
+      ? Promise.resolve(handler(params))
+      : Promise.reject(new Error(`unexpected ${method}`));
+  }) as typeof gateway.call);
+}
+
+describe('SettingsPanel AI 设置', () => {
+  beforeEach(() => {
+    resetApp();
+    useApp.setState({ settingsSection: 'ai' });
+  });
+
+  it('显示五张 AI 设置卡、已保存模型与用量摘要', async () => {
+    mockAiGateway();
+    render(<SettingsPanel />);
+
+    for (const title of [
+      'AI 连接与模型',
+      '生成参数',
+      '模型档位与任务路由',
+      '提示词',
+      '用量与诊断',
+    ]) {
+      expect(await screen.findByText(title)).toBeInTheDocument();
+    }
+    expect(await screen.findByDisplayValue('claude-sonnet-5-5')).toBeInTheDocument();
+    expect(await screen.findByText('12.0k')).toBeInTheDocument();
+    expect(await screen.findByText(/入 9\.0k \/ 出 3\.0k/)).toBeInTheDocument();
+    expect(await screen.findByText(/10\.8k · 12 次/)).toBeInTheDocument();
+  });
+
+  it('刷新模型列表调用 ai.models，测试连接显示结果', async () => {
+    const call = mockAiGateway();
+    const user = userEvent.setup();
+    render(<SettingsPanel />);
+    await screen.findByDisplayValue('claude-sonnet-5-5');
+
+    await user.click(screen.getByRole('button', { name: '刷新模型列表' }));
+    await waitFor(() =>
+      expect(call).toHaveBeenCalledWith('ai.models', {
+        provider: 'anthropic',
+        baseUrl: '',
+        refresh: true,
+      }),
+    );
+    expect(await screen.findByText('2 个可选模型 · 刚刚获取')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '测试' }));
+    await waitFor(() =>
+      expect(call).toHaveBeenCalledWith('ai.test', { provider: 'anthropic', baseUrl: '' }),
+    );
+    expect(await screen.findByText('连接正常 · 2 个模型 · 42ms')).toBeInTheDocument();
+  });
+
+  it('编辑提示词、生成参数、档位与每日上限后保存完整 v2 载荷', async () => {
+    const call = mockAiGateway();
+    const user = userEvent.setup();
+    render(<SettingsPanel />);
+    await screen.findByDisplayValue('claude-sonnet-5-5');
+
+    const temperature = screen.getByLabelText('温度');
+    await user.clear(temperature);
+    await user.type(temperature, '0.3');
+    await user.type(screen.getByLabelText('提示词'), '请更直接');
+
+    await user.type(screen.getByLabelText('新档位名'), 'fast');
+    await user.click(screen.getByRole('button', { name: '添加档位' }));
+    expect(screen.getByText('fast')).toBeInTheDocument();
+
+    const daily = screen.getByLabelText('每日 token 上限');
+    await user.clear(daily);
+    await user.type(daily, '50000');
+
+    await user.click(screen.getByRole('button', { name: '保存设置' }));
+
+    await waitFor(() =>
+      expect(call).toHaveBeenCalledWith(
+        'ai.settings.save',
+        expect.objectContaining({
+          enabled: true,
+          provider: 'anthropic',
+          model: 'claude-sonnet-5-5',
+          generation: { temperature: 0.3, maxTokens: 900, timeoutSeconds: 60, retries: 2 },
+          profiles: {
+            fast: {
+              provider: 'anthropic',
+              model: 'claude-sonnet-5-5',
+              baseUrl: '',
+              generation: { temperature: 0.3, maxTokens: 900, timeoutSeconds: 60, retries: 2 },
+            },
+          },
+          routing: expect.objectContaining({ review: 'default', view: 'default' }),
+          prompts: expect.objectContaining({
+            mode: 'append',
+            extra: expect.objectContaining({ day: '请更直接' }),
+          }),
+          defaults: { includeNotes: false },
+          budget: { dailyTokens: 50000 },
+        }),
+      ),
+    );
+    expect(await screen.findByText('已保存')).toBeInTheDocument();
+  });
+
+  it('保存提供方 Key 与清除模型缓存使用对应命令', async () => {
+    const call = mockAiGateway();
+    const user = userEvent.setup();
+    render(<SettingsPanel />);
+    await screen.findByDisplayValue('claude-sonnet-5-5');
+
+    await user.type(screen.getByLabelText('API Key'), 'sk-test-123');
+    await user.click(screen.getByRole('button', { name: '保存 Key' }));
+
+    await waitFor(() =>
+      expect(call).toHaveBeenCalledWith(
+        'ai.settings.save',
+        expect.objectContaining({ apiKey: 'sk-test-123', keyProvider: 'anthropic' }),
+      ),
+    );
+
+    await user.click(screen.getByRole('button', { name: '清除模型列表缓存' }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('ai.modelsClear'));
+    expect(await screen.findByText('模型列表缓存已清除')).toBeInTheDocument();
+  });
+
+  it('清除当前提供方 Key 时同时提交关闭启用', async () => {
+    const call = mockAiGateway();
+    const user = userEvent.setup();
+    render(<SettingsPanel />);
+    await screen.findByDisplayValue('claude-sonnet-5-5');
+
+    await user.click(screen.getByRole('button', { name: '清除该提供方 Key' }));
+
+    await waitFor(() =>
+      expect(call).toHaveBeenCalledWith(
+        'ai.settings.save',
+        expect.objectContaining({ apiKey: '', keyProvider: 'anthropic', enabled: false }),
       ),
     );
   });

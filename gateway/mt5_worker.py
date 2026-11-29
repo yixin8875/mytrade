@@ -564,15 +564,59 @@ class Mt5Worker(
             "replay.list": self._replay_list,
             "replay.save": self._replay_save,
             "replay.delete": self._replay_delete,
-            "ai.status": lambda _: self._ai_call(lambda: self._ai.status()),
+            "ai.status": lambda _: self._ai_call(lambda: self._ai.status(self._login())),
             "ai.payload": lambda p: self._ai_call(
                 lambda: self._ai.preview(p, self._login(), self._server_offset)
             ),
             "ai.settings.save": lambda p: self._ai_call(
                 lambda: self._ai.settings_save(p)
             ),
+            "ai.models": lambda p: self._ai_call(lambda: self._ai.models(p)),
+            "ai.test": lambda p: self._ai_call(lambda: self._ai.test_connection(p)),
+            "ai.modelsClear": lambda _: self._ai_call(lambda: self._ai.models_clear()),
             "ai.review": lambda p: self._ai_call(
                 lambda: self._ai.review(p, self._login(), self._server_offset)
+            ),
+            "ai.cached": lambda p: self._ai_call(
+                lambda: self._ai.cached(p, self._login(), self._server_offset)
+            ),
+            "ai.cacheClear": lambda p: self._ai_call(
+                lambda: self._ai.cache_clear(p, self._login(), self._server_offset)
+            ),
+            "ai.chat": lambda p: self._ai_call(
+                lambda: self._ai.chat(p, self._login(), self._server_offset)
+            ),
+            "ai.rules": lambda p: self._ai_call(
+                lambda: self._ai.rules(p, self._login(), self._server_offset)
+            ),
+            "ai.due": lambda _: self._ai_call(
+                lambda: self._ai.due(self._login(), self._server_offset)
+            ),
+            "ai.market": lambda p: self._ai_call(
+                lambda: self._ai.market(
+                    self._ai_market_input(p), self._login(), self._server_offset
+                )
+            ),
+            "ai.view": lambda p: self._ai_call(
+                lambda: self._ai.view(
+                    self._ai_view_input(p), self._login(), self._server_offset
+                )
+            ),
+            "ai.views": lambda p: self._ai_call(lambda: self._ai_views(p)),
+            "ai.precheck": lambda p: self._ai_call(
+                lambda: self._ai.precheck(
+                    self._ai_market_input(p), self._login(), self._server_offset
+                )
+            ),
+            "ai.position": lambda p: self._ai_call(
+                lambda: self._ai.position(
+                    self._ai_market_input(p), self._login(), self._server_offset
+                )
+            ),
+            "ai.alert": lambda p: self._ai_call(
+                lambda: self._ai.alert(
+                    self._ai_market_input(p), self._login(), self._server_offset
+                )
             ),
             "calendar.week": lambda _: week_payload(),
             "data.export": self._data_export,
@@ -626,6 +670,219 @@ class Mt5Worker(
         except AIError as exc:
             raise GatewayError(exc.code, exc.message) from exc
 
+    # ---------- AI 快照：只在本地聚合，不把原始 K 线交给模型 ----------
+
+    def _ai_positions_snapshot(self) -> tuple[list[dict], float]:
+        now = int(time.time())
+        out: list[dict] = []
+        total_risk = 0.0
+        for position in self._positions:
+            symbol = str(position.get("symbol") or "")
+            side = str(position.get("side") or "")
+            if not symbol or side not in ("buy", "sell"):
+                continue
+            entry = float(position.get("openPrice") or 0)
+            tick = mt5.symbol_info_tick(symbol)
+            current = entry
+            if tick is not None:
+                current = float(tick.bid if side == "buy" else tick.ask)
+            sl = position.get("sl")
+            risk = None
+            if sl:
+                distance = abs(entry - float(sl))
+                if distance > 0:
+                    risk = (
+                        (current - entry) / distance
+                        if side == "buy"
+                        else (entry - current) / distance
+                    )
+                    total_risk += abs(risk)
+            open_time = int(position.get("openTime") or now)
+            out.append(
+                {
+                    "symbol": symbol,
+                    "side": side,
+                    "volume": float(position.get("volume") or 0),
+                    "entry": entry,
+                    "sl": float(sl) if sl else None,
+                    "tp": float(position.get("tp"))
+                    if position.get("tp")
+                    else None,
+                    "current": current,
+                    "r": risk,
+                    "durationMin": max(0, (now - open_time) // 60),
+                }
+            )
+        return out, round(total_risk, 2)
+
+    def _ai_recent(self, symbol: str) -> dict | None:
+        rows = [
+            row
+            for row in self.store.journal_list(120, 0, self._login(), {"symbol": symbol})
+            if row.get("symbol") == symbol
+        ][:20]
+        if not rows:
+            return None
+        wins = 0
+        net_r = 0.0
+        tags: dict[str, float] = {}
+        for row in rows:
+            profit = float(row.get("profit") or 0)
+            if profit > 0:
+                wins += 1
+            risk = float(row.get("risk") or 0)
+            if risk <= 0:
+                continue
+            value = profit / risk
+            net_r += value
+            tag = str(row.get("tag") or "").strip()
+            if tag:
+                tags[tag] = round(tags.get(tag, 0.0) + value, 2)
+        return {
+            "symbolTrades": len(rows),
+            "symbolWinRate": round(wins / len(rows), 2),
+            "symbolNetR": round(net_r, 2),
+            "topTags": [
+                {"tag": tag, "netR": value}
+                for tag, value in sorted(tags.items(), key=lambda item: -item[1])[:3]
+            ],
+        }
+
+    @staticmethod
+    def _ai_symbol(p: dict) -> str:
+        symbol = str(p.get("symbol") or "").strip()
+        if symbol:
+            return symbol
+        for key in ("plan", "position", "alert"):
+            item = p.get(key)
+            if isinstance(item, dict) and item.get("symbol"):
+                return str(item["symbol"]).strip()
+        return ""
+
+    def _ai_market_input(self, p: dict) -> dict:
+        symbol = self._ai_symbol(p)
+        if not symbol:
+            raise GatewayError("BAD_SYMBOL", "AI 分析缺少品种")
+        info = self._ensure_symbol(symbol)
+        timeframe = str(p.get("timeframe") or "15")
+        replay = p.get("replayAsOf")
+        try:
+            replay_as_of = int(replay) if replay is not None else None
+        except (TypeError, ValueError):
+            raise GatewayError("BAD_REPLAY", "回放时间戳无效") from None
+        history_params: dict = {"symbol": symbol, "resolution": timeframe, "count": 120}
+        if replay_as_of:
+            history_params["to"] = replay_as_of
+        history = self._history(history_params)
+        bars = history["bars"]
+        if not bars:
+            raise GatewayError("NO_DATA", f"{symbol} 没有可用的 K 线")
+        positions, total_risk = ([], 0.0) if replay_as_of else self._ai_positions_snapshot()
+        payload = dict(p)
+        payload.update(
+            {
+                "symbol": symbol,
+                "timeframe": timeframe,
+                "bars": bars,
+                "digits": int(history["digits"]),
+                "point": float(info.point),
+                "positions": [item for item in positions if item["symbol"] == symbol],
+                "totalOpenRiskR": total_risk,
+                "asOf": replay_as_of or int(time.time()),
+                "timezoneOffsetMin": int(self._server_offset or 0),
+                "replayAsOf": replay_as_of,
+                "recent": None if replay_as_of else self._ai_recent(symbol),
+            }
+        )
+        tick = None if replay_as_of else mt5.symbol_info_tick(symbol)
+        if replay_as_of:
+            close = float(bars[-1]["close"])
+            payload["tick"] = {"bid": close, "ask": close}
+        elif tick is not None:
+            payload["tick"] = {"bid": float(tick.bid), "ask": float(tick.ask)}
+        return payload
+
+    def _ai_view_input(self, p: dict) -> dict:
+        symbol = self._ai_symbol(p)
+        if not symbol:
+            raise GatewayError("BAD_SYMBOL", "AI 研判缺少品种")
+        info = self._ensure_symbol(symbol)
+        replay = p.get("replayAsOf")
+        try:
+            replay_as_of = int(replay) if replay is not None else None
+        except (TypeError, ValueError):
+            raise GatewayError("BAD_REPLAY", "回放时间戳无效") from None
+        bars_by_tf: dict[str, list[dict]] = {}
+        digits = int(info.digits)
+        for resolution in ("5", "15", "60", "240"):
+            history_params: dict = {
+                "symbol": symbol,
+                "resolution": resolution,
+                "count": 120,
+            }
+            if replay_as_of:
+                history_params["to"] = replay_as_of
+            history = self._history(history_params)
+            if history.get("bars"):
+                bars_by_tf[resolution] = history["bars"]
+                digits = int(history["digits"])
+        if not bars_by_tf:
+            raise GatewayError("NO_DATA", f"{symbol} 没有可用的多周期 K 线")
+        payload = dict(p)
+        payload.update(
+            {
+                "symbol": symbol,
+                "timeframe": str(p.get("timeframe") or "15"),
+                "bars": bars_by_tf,
+                "digits": digits,
+                "point": float(info.point),
+                "asOf": replay_as_of or int(time.time()),
+                "timezoneOffsetMin": int(self._server_offset or 0),
+                "replayAsOf": replay_as_of,
+            }
+        )
+        if replay_as_of:
+            primary = bars_by_tf.get("15") or next(iter(bars_by_tf.values()))
+            close = float(primary[-1]["close"])
+            payload["tick"] = {"bid": close, "ask": close}
+        else:
+            tick = mt5.symbol_info_tick(symbol)
+            if tick is not None:
+                payload["tick"] = {"bid": float(tick.bid), "ask": float(tick.ask)}
+        return payload
+
+    def _ai_views(self, p: dict) -> Any:
+        now = int(time.time())
+        quotes: list[dict] = []
+        for item in self.store.ai_views_pending(self._login(), 30):
+            seconds = {
+                "1": 60,
+                "5": 300,
+                "15": 900,
+                "30": 1800,
+                "60": 3600,
+                "240": 14400,
+                "D1": 86400,
+            }.get(str(item.get("timeframe")), 900)
+            due_at = int(item["created_at"]) + seconds * int(item["horizon_bars"])
+            if now < due_at:
+                continue
+            try:
+                history = self._history(
+                    {
+                        "symbol": item["symbol"],
+                        "resolution": item["timeframe"],
+                        "count": 2,
+                    }
+                )
+            except Exception:  # noqa: BLE001 - 单个品种取不到就留到下次
+                continue
+            bars = history.get("bars") or []
+            if bars:
+                quotes.append({"id": int(item["id"]), "close": float(bars[-1]["close"])})
+        return self._ai.views(
+            p, self._login(), self._server_offset, quotes=quotes
+        )
 
     # ---------- system ----------
 

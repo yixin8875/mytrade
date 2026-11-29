@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { clsx } from 'clsx';
+import { AiMarketPanel } from './components/AiMarketPanel';
 import { AlertsPanel } from './components/AlertsPanel';
 import { CalendarPanel } from './components/CalendarPanel';
 import { ChartGrid } from './components/ChartGrid';
@@ -293,6 +294,7 @@ export default function App() {
   const activeLogin = useApp((s) => s.account?.login ?? 0);
   const alertsOpen = useApp((s) => s.alertsOpen);
   const calendarOpen = useApp((s) => s.calendarOpen);
+  const aiOpen = useApp((s) => s.aiOpen);
   const showWatch = watchColumnOpen && viewportWidth >= 1360;
 
   useEffect(() => {
@@ -365,6 +367,7 @@ export default function App() {
                 {/* 价格告警 / 财经日历覆盖在图表右侧，不挤压图表也不另开弹窗 */}
                 {alertsOpen && <AlertsPanel />}
                 {calendarOpen && <CalendarPanel />}
+                {aiOpen && <AiMarketPanel />}
               </div>
               <TradeDock />
             </main>

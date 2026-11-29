@@ -1219,12 +1219,125 @@ export interface ProcessScore {
 
 // ---------- AI 复盘（自带 Key，默认关闭） ----------
 
-export type AiKind = 'day' | 'week';
+export type AiKind = 'day' | 'week' | 'month' | 'quarter' | 'trade' | 'replay';
+
+export interface AiUsage {
+  input: number;
+  output: number;
+}
 
 export interface AiProvider {
   id: string;
   label: string;
   defaultModel: string;
+  hasKey?: boolean;
+}
+
+export type AiTask =
+  | 'review'
+  | 'chat'
+  | 'rules'
+  | 'market'
+  | 'precheck'
+  | 'position'
+  | 'alert'
+  | 'view'
+  | 'query'
+  | 'tag';
+
+export interface AiGeneration {
+  temperature: number;
+  maxTokens: number;
+  timeoutSeconds: number;
+  retries: number;
+}
+
+export interface AiProfile {
+  name: string;
+  provider: string;
+  model: string;
+  baseUrl: string;
+  generation: AiGeneration;
+}
+
+export interface AiPromptSettings {
+  mode: 'append' | 'replace';
+  extra: Record<AiKind, string>;
+  override: Record<AiKind, string>;
+}
+
+export interface AiUsageSummary {
+  month: { calls: number; input: number; output: number; tokens: number };
+  today: { calls: number; input: number; output: number; tokens: number };
+  tasks: { task: string; calls: number; input: number; output: number }[];
+}
+
+export interface AiModel {
+  id: string;
+  label: string;
+}
+
+export interface AiModelList {
+  models: AiModel[];
+  fetchedAt: number;
+  cached: boolean;
+  source: string;
+  notice: string | null;
+}
+
+export interface AiTestResult {
+  ok: boolean;
+  latencyMs: number;
+  count: number;
+  notice: string | null;
+}
+
+/** 复盘追问的一轮消息；只保存在当前面板，不写库。 */
+export interface AiChatMessage {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+export interface AiChatResult {
+  kind: string;
+  anchor: string;
+  provider: string;
+  model: string;
+  profile: string;
+  text: string;
+  usage: { input: number; output: number } | null;
+  rounds: number;
+  remaining: number;
+}
+
+export interface AiRuleCandidate {
+  text: string;
+  reason: string;
+  sources: string[];
+}
+
+export interface AiRulesResult {
+  candidates: AiRuleCandidate[];
+  sourceCount: number;
+  days: number;
+  provider: string;
+  model: string;
+  profile: string;
+  usage: { input: number; output: number } | null;
+}
+
+export interface AiDueItem {
+  kind: 'week' | 'month';
+  label: string;
+  start: string;
+  end: string;
+  date: string;
+  trades: number;
+}
+
+export interface AiDueResult {
+  items: AiDueItem[];
+  checkedAt: number;
 }
 
 export interface AiStatus {
@@ -1234,7 +1347,17 @@ export interface AiStatus {
   provider: string;
   model: string;
   baseUrl: string;
+  generation: AiGeneration;
+  profiles: AiProfile[];
+  routing: Record<AiTask, string>;
+  prompts: AiPromptSettings;
+  promptTemplates: Record<AiKind, string>;
+  defaults: { includeNotes: boolean };
+  budget: { dailyTokens: number };
+  keys: Record<string, boolean>;
   providers: AiProvider[];
+  usage: AiUsageSummary;
+  modelsCache: { fetchedAt: number; count: number };
   notice: string;
 }
 
@@ -1258,8 +1381,137 @@ export interface AiReviewResult {
   date: string;
   provider: string;
   model: string;
+  task?: string;
+  profile?: string;
   text: string;
   generatedAt: number;
   cached: boolean;
+  usage: AiUsage | null;
   fields: AiPayloadField[];
+}
+
+/** ai.cached：只读本地缓存，未命中时 text / generatedAt 为 null */
+export interface AiCachedResult {
+  kind: AiKind;
+  date: string;
+  provider: string;
+  model: string;
+  task?: string;
+  profile?: string;
+  text: string | null;
+  generatedAt: number | null;
+  cached: boolean;
+  usage: AiUsage | null;
+  fields: AiPayloadField[];
+}
+
+/** M3 执行教练：盘面 / 下单前 / 持仓 / 告警共用三节输出 */
+export interface AiCoachResult {
+  kind: 'market' | 'precheck' | 'position' | 'alert';
+  symbol?: string;
+  timeframe?: string;
+  asOf?: string;
+  text: string;
+  fields: AiPayloadField[];
+  bytes: number;
+  provider: string;
+  model: string;
+  profile: string;
+  usage: AiUsage | null;
+  generatedAt: number;
+  cached: boolean;
+  disclaimer: string;
+}
+
+/** preview=true 时只返回将发送的字段，不出网 */
+export interface AiPreviewResult {
+  preview: true;
+  kind: 'market' | 'view' | 'precheck' | 'position' | 'alert';
+  symbol?: string;
+  timeframe?: string;
+  timeframeLabel?: string;
+  fields: AiPayloadField[];
+  payload: Record<string, unknown>;
+  bytes: number;
+}
+
+export interface AiViewResult {
+  kind: 'view';
+  symbol: string;
+  timeframe: string;
+  timeframeLabel: string;
+  asOf: string;
+  direction: '偏多' | '中性' | '偏空' | string;
+  confidence: '低' | '中' | '高' | string;
+  horizon: '日内' | '数日' | string;
+  horizonBars: number;
+  priceAtCall: number | null;
+  text: string;
+  fields: AiPayloadField[];
+  bytes: number;
+  provider: string;
+  model: string;
+  profile: string;
+  usage: AiUsage | null;
+  generatedAt: number;
+  viewId: number;
+  cached: boolean;
+  disclaimer: string;
+}
+
+export interface AiViewHistoryItem {
+  id: number;
+  symbol: string;
+  timeframe: string;
+  asOf: string;
+  direction: string;
+  confidence: string;
+  horizonBars: number;
+  priceAtCall: number | null;
+  text: string;
+  provider: string;
+  model: string;
+  createdAt: number;
+  evaluatedAt: number | null;
+  outcome: 'hit' | 'miss' | 'range' | null;
+  realizedMove: number | null;
+}
+
+export interface AiViewStats {
+  sample: number;
+  hits: number;
+  misses: number;
+  ranges: number;
+  hitRate: number | null;
+  shown: boolean;
+  evaluated: number;
+  minSample: number;
+  bySymbol: Record<string, Omit<AiViewStats, 'evaluated' | 'minSample' | 'bySymbol' | 'byTimeframe' | 'byModel'>>;
+  byTimeframe: Record<
+    string,
+    Omit<AiViewStats, 'evaluated' | 'minSample' | 'bySymbol' | 'byTimeframe' | 'byModel'>
+  >;
+  byModel: Record<
+    string,
+    Omit<AiViewStats, 'evaluated' | 'minSample' | 'bySymbol' | 'byTimeframe' | 'byModel'>
+  >;
+}
+
+export interface AiViewPendingItem {
+  id: number;
+  symbol: string;
+  timeframe: string;
+  asOf: string;
+  direction: string;
+  dueAt: number;
+  due: boolean;
+}
+
+export interface AiViewsResult {
+  history: AiViewHistoryItem[];
+  pending: AiViewPendingItem[];
+  stats: AiViewStats;
+  evaluated: number;
+  checkedAt: number;
+  disclaimer: string;
 }

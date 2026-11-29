@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { gateway } from '../gateway/client';
+import { AiRulesButton } from '../components/AiRulesButton';
 import { fmtPct, fmtR, sampleHint } from '../lib/review';
 import { usePrivacyMask } from '../lib/privacy';
 import { fmtSigned, signedClass } from '../lib/format';
@@ -166,6 +167,7 @@ export function StrategyView() {
               <RefreshCw size={14} strokeWidth={1.5} className={cn(loading && 'animate-spin')} />
               {loading ? '读取中…' : '刷新'}
             </Button>
+            <AiRulesButton books={books} defaultBookId={selectedId} onSaved={load} />
             <Button onClick={startCreate}>
               <Plus size={14} strokeWidth={1.8} />
               新建策略

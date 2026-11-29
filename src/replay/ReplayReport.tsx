@@ -17,6 +17,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip';
+import { AiReviewPanel } from '@/components/AiReviewPanel';
 import { cn } from '@/lib/utils';
 import { fmtMoney, fmtPrice, fmtSigned, fmtVolume } from '../lib/format';
 import { usePrivacyMask } from '../lib/privacy';
@@ -522,6 +523,8 @@ export function ReplayReport({ sessionId }: { sessionId: string }) {
             </div>
           ))}
         </section>
+
+        <AiReviewPanel target={{ kind: 'replay', sessionId: session.id }} />
 
         {session.reference && <ReferenceCompare session={session} />}
 

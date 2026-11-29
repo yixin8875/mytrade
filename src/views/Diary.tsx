@@ -556,7 +556,7 @@ export function DiaryView() {
             </Table>
           </Card>
 
-          {selected && <AiReviewPanel date={selected} />}
+          {selected && <AiReviewPanel date={selected} onSelectDate={setSelected} />}
 
           <Card className="flex min-h-[320px] flex-col overflow-hidden">
             <div className="flex items-center justify-between border-b border-border px-4 py-3">
