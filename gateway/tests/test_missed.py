@@ -145,6 +145,58 @@ def test_list_combines_accounts_with_account_labels(store: Store):
     assert by_login[2]["serverOffset"] == 7200
 
 
+def test_simulate_rejects_invalid_side_and_empty_bars():
+    with pytest.raises(MissedError) as exc:
+        simulate([], "hold", 1793701800, None, None, None)
+    assert exc.value.code == "BAD_SIDE"
+
+    empty = simulate([], "buy", 1793701800, None, None, None)
+    assert empty["status"] == "no_data"
+
+    bars = [bar(1, 100.0, 100.2, 99.8, 100.1)]
+    invalid = simulate(bars, "buy", 1793701800, None, 90.0, 98.0, market=True)
+    assert invalid["status"] == "invalid"
+
+    over_stop = simulate(bars, "buy", 1793701800, None, 101.0, None, market=True)
+    assert over_stop["status"] == "invalid"
+
+
+def test_save_and_delete_validation_edges(store: Store):
+    missed = Missed(store)
+    with pytest.raises(MissedError) as exc:
+        missed.save({"symbol": " ", "side": "buy", "observedAt": 1793701800}, 1)
+    assert exc.value.code == "BAD_SYMBOL"
+    with pytest.raises(MissedError) as exc:
+        missed.save({"symbol": "EURUSD", "side": "buy", "observedAt": "abc"}, 1)
+    assert exc.value.code == "BAD_TIME"
+    with pytest.raises(MissedError) as exc:
+        missed.save(
+            {
+                "symbol": "EURUSD",
+                "side": "buy",
+                "observedAt": 1793701800,
+                "entryPrice": "abc",
+                "id": 999,
+            },
+            1,
+        )
+    assert exc.value.code == "NOT_FOUND"
+    with pytest.raises(MissedError) as exc:
+        missed.delete({}, 1)
+    assert exc.value.code == "NOT_FOUND"
+
+
+def test_simulate_requires_existing_record(store: Store):
+    missed = Missed(store)
+    fetch = lambda *args: []  # noqa: E731 - 不会被调用
+    with pytest.raises(MissedError) as exc:
+        missed.simulate({}, 1, fetch)
+    assert exc.value.code == "BAD_ID"
+    with pytest.raises(MissedError) as exc:
+        missed.simulate({"id": 999}, 1, fetch)
+    assert exc.value.code == "NOT_FOUND"
+
+
 def test_validation(store: Store):
     missed = Missed(store)
     with pytest.raises(MissedError):

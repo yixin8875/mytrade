@@ -47,3 +47,8 @@ def test_unknown_mode_is_rejected():
 def test_boolean_login_is_rejected():
     with pytest.raises(ScopeError):
         resolve_scope({"mode": "logins", "logins": [True]}, 1, [1])
+
+
+def test_non_numeric_login_is_rejected():
+    with pytest.raises(ScopeError):
+        resolve_scope({"mode": "logins", "logins": ["abc"]}, 1, [1])

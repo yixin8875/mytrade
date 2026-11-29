@@ -280,6 +280,171 @@ def test_changing_playbook_clears_rule_checks(store: Store):
     assert store.playbook_checks_get(1, 1) == {}
 
 
+def test_timezone_offset_falls_back_to_local(tmp_path):
+    instance = Store(tmp_path)
+    value = Review(instance).timezone_offset_min()
+    assert -12 * 60 <= value <= 14 * 60
+
+
+def test_r_returns_none_for_non_numeric_risk(store: Store):
+    assert Review(store)._r({"risk": "oops", "profit": 10}) is None
+
+
+def test_calendar_bad_month_falls_back_to_current(store: Store):
+    out = Review(store).calendar({"month": "bad"}, 1, 0)
+    assert len(out["month"]) == 7
+
+
+def test_calendar_counts_unknown_timezone_rows(store: Store):
+    today = datetime.now(timezone.utc).date()
+    add_trade(store, 1, epoch(today.year, today.month, today.day, 12), 10.0, login=222)
+    store.account_meta_upsert(222, label="副账户")
+    out = Review(store).calendar(
+        {"month": today.strftime("%Y-%m")},
+        111,
+        0,
+        scope={"mode": "all", "logins": [111, 222], "currentLogin": 111},
+        accounts=store.account_meta_list(),
+    )
+    assert out["unknownTimezone"] == 1
+
+
+def test_day_rejects_bad_date(store: Store):
+    with pytest.raises(ReviewError) as exc:
+        Review(store).day({"date": "2026-13-01"}, 1, 0)
+    assert exc.value.code == "BAD_DATE"
+
+
+def test_day_falls_back_to_archived_playbook(store: Store):
+    add_trade(store, 1, epoch(2026, 11, 3, 12), 10.0)
+    review = Review(store)
+    book = review.strategy_save({"name": "旧策略", "rules": ["A"]}, 1)["playbook"]
+    review.trade_note_save({"positionId": 1, "playbookId": book["id"]}, 1)
+    review.strategy_delete({"id": book["id"]}, 1)
+
+    out = review.day({"date": "2026-11-03"}, 1, 0)
+
+    assert out["records"][0]["annotation"]["playbookName"] == "旧策略"
+
+
+def test_note_save_validates_mood_and_trims_tags(store: Store):
+    review = Review(store)
+    with pytest.raises(ReviewError) as exc:
+        review.note_save({"date": "2026-11-03", "mood": 9}, 1)
+    assert exc.value.code == "BAD_MOOD"
+
+    saved = review.note_save(
+        {"date": "2026-11-03", "tags": [f"t{i}" for i in range(15)]}, 1
+    )["note"]
+    assert len(saved["tags"]) == 12
+
+
+def test_template_validation(store: Store):
+    review = Review(store)
+    with pytest.raises(ReviewError) as exc:
+        review.template_save({"name": " "}, 1)
+    assert exc.value.code == "BAD_NAME"
+    with pytest.raises(ReviewError) as exc:
+        review.template_save({"name": "模板", "id": 999}, 1)
+    assert exc.value.code == "NOT_FOUND"
+    with pytest.raises(ReviewError) as exc:
+        review.template_delete({}, 1)
+    assert exc.value.code == "BAD_ID"
+    with pytest.raises(ReviewError) as exc:
+        review.template_delete({"id": 999}, 1)
+    assert exc.value.code == "NOT_FOUND"
+
+
+def test_strategy_validation(store: Store):
+    review = Review(store)
+    with pytest.raises(ReviewError) as exc:
+        review.strategy_save({"name": " "}, 1)
+    assert exc.value.code == "BAD_NAME"
+    with pytest.raises(ReviewError) as exc:
+        review.strategy_save({"name": "策略", "id": "missing"}, 1)
+    assert exc.value.code == "NOT_FOUND"
+    with pytest.raises(ReviewError) as exc:
+        review.strategy_delete({"id": "missing"}, 1)
+    assert exc.value.code == "NOT_FOUND"
+
+
+def test_trade_note_validation(store: Store):
+    add_trade(store, 1, epoch(2026, 11, 3, 12), 10.0)
+    review = Review(store)
+    with pytest.raises(ReviewError) as exc:
+        review.trade_note({"positionId": "abc"}, 1)
+    assert exc.value.code == "BAD_ID"
+    with pytest.raises(ReviewError) as exc:
+        review.trade_note_save({}, 1)
+    assert exc.value.code == "BAD_ID"
+    with pytest.raises(ReviewError) as exc:
+        review.trade_note_save({"positionId": 1, "playbookId": "missing"}, 1)
+    assert exc.value.code == "NOT_FOUND"
+
+    book = review.strategy_save({"name": "突破", "rules": ["A"]}, 1)["playbook"]
+    with pytest.raises(ReviewError) as exc:
+        review.trade_note_save(
+            {"positionId": 1, "playbookId": book["id"], "rating": 6}, 1
+        )
+    assert exc.value.code == "BAD_RATING"
+
+
+def test_check_validation(store: Store):
+    add_trade(store, 1, epoch(2026, 11, 3, 12), 10.0)
+    review = Review(store)
+    book = review.strategy_save({"name": "突破", "rules": ["A"]}, 1)["playbook"]
+
+    with pytest.raises(ReviewError) as exc:
+        review.check({}, 1)
+    assert exc.value.code == "BAD_ID"
+    with pytest.raises(ReviewError) as exc:
+        review.check({"positionId": 1, "playbookId": "missing", "rule": "A"}, 1)
+    assert exc.value.code == "NOT_FOUND"
+    with pytest.raises(ReviewError) as exc:
+        review.check({"positionId": 1, "playbookId": book["id"], "rule": "B"}, 1)
+    assert exc.value.code == "BAD_RULE"
+    with pytest.raises(ReviewError) as exc:
+        review.check(
+            {"positionId": 1, "playbookId": book["id"], "rule": "A", "followed": "yes"},
+            1,
+        )
+    assert exc.value.code == "BAD_VALUE"
+
+
+def test_adherence_skips_filtered_and_empty_archived_books(store: Store):
+    add_trade(store, 1, epoch(2026, 11, 3, 12), 10.0)
+    review = Review(store)
+    first = review.strategy_save({"name": "A", "rules": ["规则"]}, 1)["playbook"]
+    second = review.strategy_save({"name": "B", "rules": ["规则"]}, 1)["playbook"]
+    review.trade_note_save({"positionId": 1, "playbookId": second["id"]}, 1)
+
+    filtered = review.adherence(
+        {"days": 90, "playbookId": second["id"]}, 1, 0
+    )
+    assert [book["id"] for book in filtered["books"]] == [second["id"]]
+
+    review.strategy_delete({"id": first["id"]}, 1)
+    out = review.adherence({"days": 90}, 1, 0)
+    assert first["id"] not in [book["id"] for book in out["books"]]
+
+
+def test_adherence_rejects_bad_date(store: Store):
+    with pytest.raises(ReviewError) as exc:
+        Review(store).adherence({"date": "bad"}, 1, 0)
+    assert exc.value.code == "BAD_DATE"
+
+
+def test_settings_save_validates_and_persists(store: Store):
+    review = Review(store)
+    assert review.settings({}, 1)["timezoneOffsetMin"] == 0
+    with pytest.raises(ReviewError) as exc:
+        review.settings_save({"timezoneOffsetMin": 9999}, 1)
+    assert exc.value.code == "BAD_VALUE"
+
+    out = review.settings_save({"timezoneOffsetMin": 480}, 1)
+    assert out["timezoneOffsetMin"] == 480
+
+
 def test_playbook_delete_is_soft_and_keeps_notes(store: Store):
     add_trade(store, 1, epoch(2026, 11, 3, 10), 10.0)
     review = Review(store)
