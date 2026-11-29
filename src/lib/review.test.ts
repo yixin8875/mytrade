@@ -48,6 +48,15 @@ describe('toUtcSeconds / fmtReviewTime', () => {
   it('空时间显示 —', () => {
     expect(fmtReviewTime(0, 10800)).toBe('—');
   });
+
+  it('按复盘时区显示，不依赖本机时区', () => {
+    // 券商服务器 2026-11-27 16:34（UTC+2）→ 复盘时区 UTC+8 的 22:34
+    const raw = 1795797259;
+    expect(fmtReviewTime(raw, 7200, 480)).toBe('22:34');
+    expect(fmtReviewTime(raw, 7200, 480, true)).toBe('11/27 22:34');
+    // 没有行偏移时按 UTC 处理，会跨到第二天
+    expect(fmtReviewTime(raw, 0, 480, true)).toBe('11/28 00:34');
+  });
 });
 
 describe('展示文本', () => {

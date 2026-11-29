@@ -556,10 +556,14 @@ class Mt5Worker(
                 lambda: self._review.strategy_delete(p, self._login())
             ),
             "strategy.tradeNote": lambda p: self._review_call(
-                lambda: self._review.trade_note(p, self._login())
+                lambda: self._review.trade_note(
+                    p, self._login(), self._server_offset_value()
+                )
             ),
             "strategy.tradeNote.save": lambda p: self._review_call(
-                lambda: self._review.trade_note_save(p, self._login())
+                lambda: self._review.trade_note_save(
+                    p, self._login(), self._server_offset_value()
+                )
             ),
             "strategy.tradeNote.reviewed": lambda p: self._review_call(
                 lambda: self._review.trade_note_reviewed(p, self._login())

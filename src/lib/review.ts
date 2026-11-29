@@ -39,17 +39,20 @@ export function toUtcSeconds(raw: number, serverOffset: number): number {
   return raw - (Number.isFinite(serverOffset) ? serverOffset : 0);
 }
 
-/** 复盘页展示成交时间：换算成 UTC 后按本机时区显示 */
-export function fmtReviewTime(raw: number, serverOffset: number, withDate = false): string {
+/** 复盘页展示成交时间：先减服务器偏移，再换算到复盘时区（不依赖本机时区） */
+export function fmtReviewTime(
+  raw: number,
+  serverOffset: number,
+  timezoneOffsetMin = 0,
+  withDate = false,
+): string {
   if (!raw) return '—';
-  const date = new Date(toUtcSeconds(raw, serverOffset) * 1000);
-  const time = date.toLocaleTimeString('zh-CN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
+  const tz = Number.isFinite(timezoneOffsetMin) ? timezoneOffsetMin : 0;
+  const date = new Date((toUtcSeconds(raw, serverOffset) + tz * 60) * 1000);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const time = `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`;
   if (!withDate) return time;
-  return `${date.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })} ${time}`;
+  return `${pad(date.getUTCMonth() + 1)}/${pad(date.getUTCDate())} ${time}`;
 }
 
 /** 2026-11-03 → 11/03 */

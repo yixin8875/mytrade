@@ -18,6 +18,7 @@ function detail(overrides: Partial<TradeNoteDetail> = {}): TradeNoteDetail {
     rules: [],
     preTrade: null,
     playbooks: [],
+    timezoneOffsetMin: 480,
     trade: {
       positionId: 11,
       symbol: 'XAUUSD',
@@ -27,6 +28,7 @@ function detail(overrides: Partial<TradeNoteDetail> = {}): TradeNoteDetail {
       closeTime: 1_763_193_600,
       profit: 100,
       r: 1,
+      serverOffset: 7200,
     },
     ...overrides,
   };
@@ -110,5 +112,31 @@ describe('TradeReviewDrawer 复盘标记', () => {
     await screen.findByRole('dialog');
     await userEvent.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('成交时间按每笔偏移和复盘时区显示', async () => {
+    vi.spyOn(gateway, 'call').mockImplementation((async (method: string) => {
+      if (method === 'strategy.tradeNote') {
+        return detail({
+          trade: {
+            positionId: 11,
+            symbol: 'XAUUSD',
+            side: 'buy',
+            volume: 0.1,
+            openTime: 1795786967,
+            closeTime: 1795797259,
+            profit: 152.85,
+            r: null,
+            serverOffset: 7200,
+          },
+        });
+      }
+      return {};
+    }) as typeof gateway.call);
+    render(<TradeReviewDrawer positionId={11} onClose={() => {}} />);
+
+    expect(
+      await screen.findByText(/11\/27 19:42 → 11\/27 22:34/),
+    ).toBeInTheDocument();
   });
 });

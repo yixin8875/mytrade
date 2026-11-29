@@ -214,8 +214,19 @@ export function TradeReviewDrawer({
             )}
             {detail && (
               <div className="num mt-1 font-mono text-[11px] text-muted-foreground/60">
-                {fmtReviewTime(detail.trade.openTime, serverOffset, true)} →{' '}
-                {fmtReviewTime(detail.trade.closeTime, serverOffset, true)}
+                {fmtReviewTime(
+                  detail.trade.openTime,
+                  detail.trade.serverOffset ?? serverOffset,
+                  detail.timezoneOffsetMin,
+                  true,
+                )}{' '}
+                →{' '}
+                {fmtReviewTime(
+                  detail.trade.closeTime,
+                  detail.trade.serverOffset ?? serverOffset,
+                  detail.timezoneOffsetMin,
+                  true,
+                )}
               </div>
             )}
           </div>
@@ -449,7 +460,7 @@ export function TradeReviewDrawer({
           <div className="flex min-w-0 items-center gap-2 text-[11px] text-muted-foreground/60">
             <span className="truncate">
               {detail?.reviewedAt
-                ? `已复盘 ${fmtReviewTime(detail.reviewedAt, 0, true)}`
+                ? `已复盘 ${fmtReviewTime(detail.reviewedAt, 0, detail.timezoneOffsetMin, true)}`
                 : '只记事实，不改成交'}
             </span>
             {detail && (

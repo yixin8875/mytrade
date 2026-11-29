@@ -625,11 +625,15 @@ class Review:
             "violated": [item["rule"] for item in rules if item["followed"] is False],
         }
 
-    def trade_note(self, params: dict[str, Any], login: int) -> dict[str, Any]:
+    def trade_note(
+        self, params: dict[str, Any], login: int, server_offset: int | None = None
+    ) -> dict[str, Any]:
         position_id = _int_or_none(params.get("positionId"))
         if position_id is None:
             raise ReviewError("BAD_ID", "缺少 positionId")
         row = self._require_trade(position_id, login)
+        _, _, _, offsets = scope_context(None, login, server_offset, None)
+        trade_offset = self._row_offset(row, offsets)
         note = self.store.trade_note_get(position_id, login) or {
             "playbook_id": None,
             "rating": None,
@@ -658,6 +662,7 @@ class Review:
             "rules": rules,
             "preTrade": self._pre_trade_view(position_id, login),
             "playbooks": self.store.playbooks_list(login),
+            "timezoneOffsetMin": self.timezone_offset_min(),
             "trade": {
                 "positionId": position_id,
                 "symbol": row["symbol"],
@@ -667,10 +672,13 @@ class Review:
                 "closeTime": row["close_time"],
                 "profit": row["profit"],
                 "r": self._r(row),
+                "serverOffset": trade_offset,
             },
         }
 
-    def trade_note_save(self, params: dict[str, Any], login: int) -> dict[str, Any]:
+    def trade_note_save(
+        self, params: dict[str, Any], login: int, server_offset: int | None = None
+    ) -> dict[str, Any]:
         position_id = _int_or_none(params.get("positionId"))
         if position_id is None:
             raise ReviewError("BAD_ID", "缺少 positionId")
@@ -691,7 +699,10 @@ class Review:
         self.store.trade_note_save(
             position_id, playbook_id, rating, mistakes, note, login
         )
-        return {"saved": True, "note": self.trade_note({"positionId": position_id}, login)}
+        return {
+            "saved": True,
+            "note": self.trade_note({"positionId": position_id}, login, server_offset),
+        }
 
     def trade_note_reviewed(
         self, params: dict[str, Any], login: int

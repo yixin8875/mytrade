@@ -34,6 +34,7 @@ import { StatsScopeBadge } from '../components/StatsScopePicker';
 import { TradeReviewDrawer } from '../components/TradeReviewDrawer';
 import { useTradeReplay } from '../replay/useTradeReplay';
 import { fmtSigned, signedClass } from '../lib/format';
+import { rowOffset } from '../lib/time';
 import { usePrivacyMask } from '../lib/privacy';
 import { downloadReviewCard, downloadReviewCardPdf } from '../lib/reviewCard';
 import type { ReviewCardData } from '../lib/reviewCard';
@@ -551,7 +552,11 @@ export function DiaryView() {
                     className="border-t border-border/70 transition-colors hover:bg-accent/50"
                   >
                     <TableCell className="num whitespace-nowrap px-4 py-2.5 font-mono text-[11px] text-muted-foreground">
-                      {fmtReviewTime(record.close_time, serverOffset)}
+                      {fmtReviewTime(
+                        record.close_time,
+                        rowOffset(record, serverOffset),
+                        detail?.timezoneOffsetMin ?? 0,
+                      )}
                     </TableCell>
                     <TableCell className="whitespace-nowrap px-2 py-2.5">
                       <span className="font-medium">{record.symbol}</span>

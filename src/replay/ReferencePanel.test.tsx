@@ -65,6 +65,7 @@ const NOTE: TradeNoteDetail = {
   rules: [],
   preTrade: null,
   playbooks: [],
+  timezoneOffsetMin: 480,
   trade: {
     positionId: 88,
     symbol: 'XAUUSD',
@@ -74,6 +75,7 @@ const NOTE: TradeNoteDetail = {
     closeTime: START + 3900,
     profit: 100,
     r: 2,
+    serverOffset: 7200,
   },
 };
 

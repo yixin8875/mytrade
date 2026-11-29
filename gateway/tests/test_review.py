@@ -590,3 +590,18 @@ def test_calendar_meta_offset_used_when_live_unknown(store: Store):
     }
     assert days["2026-11-27"]["trades"] == 1
     assert days["2026-11-28"]["trades"] == 0
+
+
+def test_trade_note_exposes_resolved_offset_and_timezone(store: Store):
+    store.review_setting_set("timezone_offset_min", 480)
+    add_trade(store, 1, epoch(2026, 11, 27, 13, 42), 66.06, server_offset=7200)
+    add_trade(store, 2, epoch(2026, 11, 27, 16, 34), 152.85)
+    review = Review(store)
+
+    first = review.trade_note({"positionId": 1}, 1, None)
+    second = review.trade_note({"positionId": 2}, 1, None)
+
+    assert first["timezoneOffsetMin"] == 480
+    assert first["trade"]["serverOffset"] == 7200
+    # 行上没有偏移时，借用同账户最近的已知值
+    assert second["trade"]["serverOffset"] == 7200

@@ -1096,6 +1096,7 @@ export interface TradeNoteDetail {
   /** 开仓时的清单快照；门禁关闭或历史交易为 null */
   preTrade: PreTradeGateView | null;
   playbooks: Playbook[];
+  timezoneOffsetMin: number;
   trade: {
     positionId: number;
     symbol: string;
@@ -1105,6 +1106,7 @@ export interface TradeNoteDetail {
     closeTime: number;
     profit: number;
     r: number | null;
+    serverOffset: number | null;
   };
 }
 
