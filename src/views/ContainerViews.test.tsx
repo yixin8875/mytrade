@@ -38,6 +38,7 @@ function mockGateway(
     missed?: unknown[];
     adherence?: unknown;
     calendarWeeks?: unknown[];
+    dayRecords?: unknown[];
   } = {},
 ) {
   const impl: CallImpl = (method) => {
@@ -74,7 +75,7 @@ function mockGateway(
           bestDay: null,
           worstDay: null,
         },
-        records: [],
+        records: options.dayRecords ?? [],
         note: { day: '2026-11-15', note: '', mood: null, tags: [], replaySessionId: null },
         templates: [],
         playbooks: [],
@@ -183,6 +184,68 @@ describe('RecordsView', () => {
 
     expect(await screen.findByText('+46.71')).toBeInTheDocument();
     expect(screen.queryByText('+47')).not.toBeInTheDocument();
+  });
+
+  it('日明细按后端给的有效偏移显示时间', async () => {
+    mockGateway({
+      calendarWeeks: [
+        {
+          total: 0,
+          days: [
+            {
+              date: '2026-11-27',
+              net: 152.85,
+              trades: 1,
+              wins: 1,
+              losses: 0,
+              r: null,
+              rTrades: 0,
+            },
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+          ],
+        },
+      ],
+      dayRecords: [
+        {
+          position_id: 19990052,
+          login: 504084045,
+          symbol: 'USTEC',
+          side: 'buy',
+          volume: 1,
+          entry_price: 1,
+          exit_price: 2,
+          profit: 152.85,
+          swap: 0,
+          commission: 0,
+          open_time: 1795786967,
+          close_time: 1795797259,
+          duration_sec: 600,
+          mfe: 152.85,
+          mae: -1,
+          tag: null,
+          closed_by: 'manual',
+          risk: null,
+          risk_source: null,
+          server_offset: null,
+          serverOffset: 7200,
+          r: null,
+          annotation: null,
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<RecordsView />);
+
+    await user.click(screen.getByRole('tab', { name: '盈亏日历' }));
+    await user.click(await screen.findByRole('button', { name: /^27/ }));
+
+    expect(await screen.findByText('22:34')).toBeInTheDocument();
+    expect(screen.queryByText('00:34')).not.toBeInTheDocument();
   });
 });
 

@@ -554,7 +554,7 @@ export function DiaryView() {
                     <TableCell className="num whitespace-nowrap px-4 py-2.5 font-mono text-[11px] text-muted-foreground">
                       {fmtReviewTime(
                         record.close_time,
-                        rowOffset(record, serverOffset),
+                        record.serverOffset ?? rowOffset(record, serverOffset),
                         detail?.timezoneOffsetMin ?? 0,
                       )}
                     </TableCell>

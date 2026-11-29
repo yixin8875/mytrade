@@ -1072,6 +1072,8 @@ export interface TradeAnnotation {
 export interface DiaryRecord extends JournalRecord {
   r: number | null;
   annotation: TradeAnnotation | null;
+  /** 后端解析后的有效服务器偏移（行上没有时借用同账户最近的已知值） */
+  serverOffset: number | null;
 }
 
 export interface DiaryDayDetail {

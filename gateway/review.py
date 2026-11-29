@@ -443,12 +443,16 @@ class Review:
         # 先按最宽的券商时区窗口取数，再逐笔按自己的偏移归日，
         # 保证日详情与日历对同一条记录给出同一个日期
         margin = 14 * 3600
-        rows = [
-            row
-            for row in self._rows(raw_start - margin, raw_end + margin, login)
-            if (offset := self._row_offset(row, offsets)) is not None
-            and self._day_key(int(row["close_time"]), offset) == raw_day
-        ]
+        rows: list[dict[str, Any]] = []
+        row_offsets: dict[int, int] = {}
+        for row in self._rows(raw_start - margin, raw_end + margin, login):
+            offset = self._row_offset(row, offsets)
+            if offset is None:
+                continue
+            if self._day_key(int(row["close_time"]), offset) != raw_day:
+                continue
+            rows.append(row)
+            row_offsets[int(row["position_id"])] = offset
 
         books = self.store.playbooks_list(login)
         book_map = {book["id"]: book for book in books}
@@ -486,7 +490,16 @@ class Review:
                     "followed": followed,
                     "broken": broken,
                 }
-            records.append({**row, "r": self._r(row), "annotation": annotation})
+            records.append(
+                {
+                    **row,
+                    # 行上没有偏移时，把上面推断出的有效值一并给前端，
+                    # 让明细时间与日历归日使用同一个偏移
+                    "serverOffset": row_offsets.get(position_id),
+                    "r": self._r(row),
+                    "annotation": annotation,
+                }
+            )
 
         note_row = self.store.day_note_get(raw_day, login) or {
             "day": raw_day,

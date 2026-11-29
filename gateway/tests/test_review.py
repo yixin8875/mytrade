@@ -567,6 +567,9 @@ def test_day_uses_per_row_offsets_like_calendar(store: Store):
     day = review.day({"date": "2026-11-27"}, 1, None)
 
     assert [record["position_id"] for record in day["records"]] == [1, 2]
+    # 老记录行上没有偏移，返回体要带上推断出的有效值，前端时间才和归日一致
+    assert day["records"][0]["serverOffset"] == 7200
+    assert day["records"][1]["serverOffset"] == 7200
     assert review.day({"date": "2026-11-28"}, 1, None)["records"] == []
 
 
