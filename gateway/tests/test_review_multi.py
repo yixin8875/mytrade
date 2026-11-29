@@ -2,6 +2,8 @@
 
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from review import Review
 from score import Score
 from store import Store
@@ -123,6 +125,50 @@ def test_calendar_merges_accounts_and_groups_currency(tmp_path):
     assert usd_days[today.strftime("%Y-%m-%d")]["net"] == 10.0
     if (today - timedelta(days=1)).month == today.month:
         assert eur_days[(today - timedelta(days=1)).strftime("%Y-%m-%d")]["net"] == 20.0
+
+
+def test_adherence_aggregates_accounts_read_only(tmp_path):
+    store, _, _ = _store(tmp_path)
+    review = Review(store)
+    book_a = review.strategy_save({"name": "A", "rules": ["规则1"]}, 111)["playbook"]
+    book_b = review.strategy_save(
+        {"name": "B", "rules": ["规则1", "规则2"]}, 222
+    )["playbook"]
+
+    review.trade_note_save({"positionId": 1, "playbookId": book_a["id"]}, 111)
+    review.check(
+        {"positionId": 1, "playbookId": book_a["id"], "rule": "规则1", "followed": True},
+        111,
+    )
+    review.trade_note_save({"positionId": 1, "playbookId": book_b["id"]}, 222)
+    review.check(
+        {"positionId": 1, "playbookId": book_b["id"], "rule": "规则1", "followed": True},
+        222,
+    )
+    review.check(
+        {"positionId": 1, "playbookId": book_b["id"], "rule": "规则2", "followed": False},
+        222,
+    )
+
+    out = review.adherence(
+        {"days": 7},
+        111,
+        0,
+        scope=_scope([111, 222]),
+        accounts=store.account_meta_list(),
+    )
+
+    assert out["scope"]["logins"] == [111, 222]
+    # 策略明细仍只属于当前账户
+    assert [book["id"] for book in out["books"]] == [book_a["id"]]
+    by_login = {item["login"]: item for item in out["accounts"]}
+    assert by_login[111]["accountLabel"] == "主账户"
+    assert by_login[111]["rate"] == 1.0
+    assert by_login[111]["total"] == 1
+    assert by_login[222]["accountLabel"] == "副账户"
+    assert by_login[222]["rate"] == pytest.approx(0.5)
+    assert by_login[222]["books"] == 1
+    assert by_login[222]["timezoneKnown"] is True
 
 
 def test_score_reads_all_scope_trades(tmp_path):

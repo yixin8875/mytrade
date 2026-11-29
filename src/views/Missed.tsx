@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/select';
 import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip';
 import { gateway } from '../gateway/client';
+import { StatsScopeBadge } from '../components/StatsScopePicker';
 import { fmtR } from '../lib/review';
 import {
   MISSED_STATUS_LABELS,
@@ -26,7 +27,7 @@ import {
   toServerEpoch,
   toUtcEpoch,
 } from '../lib/missed';
-import { useApp } from '../store/useApp';
+import { statsScopeArg, statsScopeKey, useApp } from '../store/useApp';
 import { useTradeReplay } from '../replay/useTradeReplay';
 import type { MissedList, MissedTrade, Playbook, Side } from '../gateway/types';
 
@@ -58,6 +59,8 @@ function draftForm(symbol: string): Form {
 export function MissedView() {
   const notify = useApp((s) => s.notify);
   const activeLogin = useApp((s) => s.account?.login ?? 0);
+  const statsScope = useApp((s) => s.statsScope);
+  const scopeKey = statsScopeKey(statsScope);
   const currentSymbol = useApp((s) => s.symbol);
   const serverOffset = useApp((s) => s.health?.serverOffset ?? 0);
 
@@ -74,7 +77,7 @@ export function MissedView() {
     setLoading(true);
     try {
       const [list, strategies] = await Promise.all([
-        gateway.call<MissedList>('missed.list', {}),
+        gateway.call<MissedList>('missed.list', { ...statsScopeArg(statsScope) }),
         gateway.call<{ playbooks: Playbook[] }>('strategy.list', {}),
       ]);
       setData(list);
@@ -85,11 +88,11 @@ export function MissedView() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [statsScope]);
 
   useEffect(() => {
     void load();
-  }, [load, activeLogin]);
+  }, [load, activeLogin, scopeKey]);
 
   const openForm = () => setForm(draftForm(currentSymbol ?? ''));
 
@@ -166,10 +169,18 @@ export function MissedView() {
             <h1 className="text-[24px] font-medium tracking-[-0.01em]">错过机会</h1>
             <p className="mt-1.5 text-[13px] text-muted-foreground">
               记下看到却没做的 setup
-              {activeLogin ? ` · 账户 ${activeLogin}` : ''} · 用观察后的 M1 走一遍计划，只看理论 R
+              {statsScope.mode === 'current'
+                ? activeLogin
+                  ? ` · 账户 ${activeLogin}`
+                  : ''
+                : statsScope.mode === 'all'
+                  ? ' · 全部账户（其他账户只读）'
+                  : ` · ${statsScope.logins.length} 个账户（其他账户只读）`}{' '}
+              · 用观察后的 M1 走一遍计划，只看理论 R
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <StatsScopeBadge />
             <Button onClick={() => void load()} disabled={loading} variant="outline">
               <RefreshCw size={14} strokeWidth={1.5} className={cn(loading && 'animate-spin')} />
               {loading ? '读取中…' : '刷新'}
@@ -335,7 +346,11 @@ export function MissedView() {
           </Card>
         ) : (
           <div className="mt-4 space-y-2">
-            {(data?.missed ?? []).map((item) => (
+            {(data?.missed ?? []).map((item) => {
+              const rowOffset = item.serverOffset ?? serverOffset;
+              const offsetKnown =
+                item.serverOffset !== null && item.serverOffset !== undefined;
+              return (
               <Card key={item.id} render={<article />} className="px-4 py-3">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                   <div className="flex min-w-[150px] items-center gap-2">
@@ -355,9 +370,15 @@ export function MissedView() {
                         {books.find((book) => book.id === item.playbookId)?.name ?? '策略'}
                       </span>
                     )}
+                    {statsScope.mode !== 'current' && item.accountLabel && (
+                      <span className="rounded border border-border/60 px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                        {item.accountLabel}
+                      </span>
+                    )}
                   </div>
                   <span className="num font-mono text-[11px] text-muted-foreground">
-                    {fmtMissedTime(toUtcEpoch(item.observedAt, serverOffset))}
+                    {fmtMissedTime(toUtcEpoch(item.observedAt, rowOffset))}
+                    {!offsetKnown && ' · 时区未知'}
                   </span>
                   <span className="num font-mono text-[11px] text-muted-foreground/60">
                     计划 {fmtPrice(item.entryPrice)} → 止损 {fmtPrice(item.sl)} · 目标{' '}
@@ -388,44 +409,52 @@ export function MissedView() {
                     ) : (
                       <span className="text-[10px] text-muted-foreground/60">未模拟</span>
                     )}
-                    <Button
-                      onClick={() => void simulate(item)}
-                      disabled={simulating === item.id}
-                      variant="outline"
-                      size="sm"
-                    >
-                      <Zap size={12} strokeWidth={1.8} />
-                      {simulating === item.id ? '模拟中…' : '模拟'}
-                    </Button>
-                    <Button
-                      onClick={() =>
-                        replay.startWindow({
-                          symbol: item.symbol,
-                          anchorTs: item.observedAt,
-                          label: item.note || `#${item.id}`,
-                        })
-                      }
-                      variant="outline"
-                      size="sm"
-                      title="按观察时间前后生成一段回放"
-                    >
-                      在回放中看
-                    </Button>
-                    <Tooltip>
-                      <TooltipTrigger
-                        render={
-                          <Button
-                            onClick={() => void remove(item)}
-                            size="icon-sm"
-                            variant="ghost"
-                            aria-label="删除"
-                          />
-                        }
-                      >
-                        <Trash2 size={13} strokeWidth={1.6} />
-                      </TooltipTrigger>
-                      <TooltipPopup>删除</TooltipPopup>
-                    </Tooltip>
+                    {item.accountCurrent === false ? (
+                      <span className="text-[10px] text-muted-foreground/60">
+                        其他账户只读
+                      </span>
+                    ) : (
+                      <>
+                        <Button
+                          onClick={() => void simulate(item)}
+                          disabled={simulating === item.id}
+                          variant="outline"
+                          size="sm"
+                        >
+                          <Zap size={12} strokeWidth={1.8} />
+                          {simulating === item.id ? '模拟中…' : '模拟'}
+                        </Button>
+                        <Button
+                          onClick={() =>
+                            replay.startWindow({
+                              symbol: item.symbol,
+                              anchorTs: item.observedAt,
+                              label: item.note || `#${item.id}`,
+                            })
+                          }
+                          variant="outline"
+                          size="sm"
+                          title="按观察时间前后生成一段回放"
+                        >
+                          在回放中看
+                        </Button>
+                        <Tooltip>
+                          <TooltipTrigger
+                            render={
+                              <Button
+                                onClick={() => void remove(item)}
+                                size="icon-sm"
+                                variant="ghost"
+                                aria-label="删除"
+                              />
+                            }
+                          >
+                            <Trash2 size={13} strokeWidth={1.6} />
+                          </TooltipTrigger>
+                          <TooltipPopup>删除</TooltipPopup>
+                        </Tooltip>
+                      </>
+                    )}
                   </div>
                 </div>
                 {(item.note || item.sim?.note) && (
@@ -440,7 +469,7 @@ export function MissedView() {
                     {item.sim.entryPrice != null && item.sim.entryAt != null && (
                       <span>
                         入场 {fmtPrice(item.sim.entryPrice)} ·{' '}
-                        {fmtMissedTime(toUtcEpoch(item.sim.entryAt, serverOffset))}
+                        {fmtMissedTime(toUtcEpoch(item.sim.entryAt, rowOffset))}
                       </span>
                     )}
                     {item.sim.mfeR != null && <span>最大有利 {fmtR(item.sim.mfeR)}</span>}
@@ -449,7 +478,8 @@ export function MissedView() {
                   </div>
                 )}
               </Card>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

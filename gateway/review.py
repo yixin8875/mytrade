@@ -711,15 +711,14 @@ class Review:
         return "unassessed"
 
     @staticmethod
-    def _pre_trade_stats(gates: list[dict[str, Any]], playbook_id: str) -> dict[str, Any]:
+    def _gate_stats(gates: list[dict[str, Any]]) -> dict[str, Any]:
         """开仓前门禁的完成情况；跳过（无规则）与未完成（取消）不计入分母。"""
-        mine = [gate for gate in gates if str(gate.get("playbook_id") or "") == playbook_id]
-        states = [str(gate.get("state") or "") for gate in mine]
+        states = [str(gate.get("state") or "") for gate in gates]
         passed = states.count("passed")
         overridden = states.count("overridden")
         decided = passed + overridden
         return {
-            "total": len(mine),
+            "total": len(gates),
             "passed": passed,
             "overridden": overridden,
             "skipped": states.count("skipped"),
@@ -728,25 +727,37 @@ class Review:
             "overrideRate": (overridden / decided) if decided else None,
         }
 
-    def adherence(
-        self, params: dict[str, Any], login: int, server_offset: int
+    @classmethod
+    def _pre_trade_stats(
+        cls, gates: list[dict[str, Any]], playbook_id: str
     ) -> dict[str, Any]:
-        days = _int_or_none(params.get("days")) or 90
-        days = max(1, min(3650, days))
-        # 与 Review.trades / Score 一致：最近 N 个本地自然日（含截止日）
-        anchor = self._anchor_date(params.get("date"))
+        mine = [gate for gate in gates if str(gate.get("playbook_id") or "") == playbook_id]
+        return cls._gate_stats(mine)
+
+    def _adherence_account(
+        self,
+        login: int,
+        offset: int | None,
+        days: int,
+        anchor: date,
+        playbook_filter: str,
+    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        """单个账户的遵守度；时区未知时回退 0 并在账户汇总里标出来。"""
         start = anchor - timedelta(days=days - 1)
         since_raw, until_raw = self._raw_range(
-            start, anchor + timedelta(days=1), server_offset
+            start, anchor + timedelta(days=1), offset or 0
         )
         rows = self._rows(since_raw, until_raw, login)
         notes = self.store.trade_notes_all(login, since_raw)
         checks = self.store.playbook_checks_all(login, since_raw)
         gates = self.store.pre_trade_gates_between(login, since_raw, until_raw)
         books = self.store.playbooks_list(login, include_archived=True)
-        playbook_filter = _clean_text(params.get("playbookId"), 40)
 
         result: list[dict[str, Any]] = []
+        followed_all: list[dict[str, Any]] = []
+        broken_all: list[dict[str, Any]] = []
+        linked_total = evaluated_total = possible_total = unassessed_total = 0
+        assessed_checks_total = followed_checks_total = 0
         for book in books:
             if playbook_filter and book["id"] != playbook_filter:
                 continue
@@ -819,11 +830,84 @@ class Review:
                     "preTrade": self._pre_trade_stats(gates, book["id"]),
                 }
             )
+            followed_all.extend(followed_rows)
+            broken_all.extend(broken_rows)
+            linked_total += len(linked)
+            evaluated_total += assessed_trades
+            possible_total += len(linked) * len(rules)
+            unassessed_total += len(linked) - assessed_trades
+            assessed_checks_total += assessed_checks
+            followed_checks_total += followed_checks
+
         result.sort(key=lambda item: item["total"], reverse=True)
+        account = {
+            "books": len(result),
+            "total": linked_total,
+            "evaluated": evaluated_total,
+            "possible": possible_total,
+            "rate": (
+                followed_checks_total / assessed_checks_total
+                if assessed_checks_total
+                else None
+            ),
+            "followed": self._summary(followed_all),
+            "broken": self._summary(broken_all),
+            "unassessed": unassessed_total,
+            "preTrade": self._gate_stats(gates),
+        }
+        return result, account
+
+    def adherence(
+        self,
+        params: dict[str, Any],
+        login: int,
+        server_offset: int,
+        scope: dict[str, Any] | None = None,
+        accounts: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """按统计范围汇总遵守度；策略本身仍按账户隔离，只合并只读统计。"""
+        days = _int_or_none(params.get("days")) or 90
+        days = max(1, min(3650, days))
+        # 与 Review.trades / Score 一致：最近 N 个本地自然日（含截止日）
+        anchor = self._anchor_date(params.get("date"))
+        current, logins, meta, offsets = scope_context(
+            scope, login, server_offset, accounts
+        )
+        playbook_filter = _clean_text(params.get("playbookId"), 40)
+
+        books: list[dict[str, Any]] = []
+        account_rows: list[dict[str, Any]] = []
+        for item in logins:
+            item_books, summary = self._adherence_account(
+                item,
+                offsets.get(item),
+                days,
+                anchor,
+                playbook_filter if item == current else "",
+            )
+            if item == current:
+                books = item_books
+            info = meta.get(item) or {}
+            account_rows.append(
+                {
+                    "login": item,
+                    "accountLabel": str(info.get("label") or f"登录号 {item}"),
+                    "currency": str(info.get("currency") or "").strip().upper() or None,
+                    "timezoneKnown": offsets.get(item) is not None,
+                    **summary,
+                }
+            )
+        account_rows.sort(key=lambda item: item["total"], reverse=True)
         return {
             "days": days,
             "timezoneOffsetMin": self.timezone_offset_min(),
-            "books": result,
+            "books": books,
+            "accounts": account_rows,
+            "scope": {
+                "mode": str((scope or {}).get("mode") or "current"),
+                "logins": logins,
+                "currentLogin": current,
+            },
         }
 
     # ---------- 复盘设置 ----------

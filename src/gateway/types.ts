@@ -1165,10 +1165,29 @@ export interface AdherencePreTrade {
   overrideRate: number | null;
 }
 
+/** 跨账户只读汇总：策略本身仍按账户隔离 */
+export interface AdherenceAccount {
+  login: number;
+  accountLabel: string;
+  currency: string | null;
+  timezoneKnown: boolean;
+  books: number;
+  total: number;
+  evaluated: number;
+  possible: number;
+  rate: number | null;
+  followed: AdherenceBucket;
+  broken: AdherenceBucket;
+  unassessed: number;
+  preTrade: AdherencePreTrade;
+}
+
 export interface AdherenceResult {
   days: number;
   timezoneOffsetMin: number;
   books: AdherenceBook[];
+  accounts?: AdherenceAccount[];
+  scope?: StatsScopeEcho;
 }
 
 export interface ReviewSettings {
@@ -1276,6 +1295,13 @@ export interface MissedTrade {
   sim: MissedSim | null;
   createdAt: number;
   updatedAt: number;
+  /** 跨账户列表补充：记录归属账户 */
+  login?: number;
+  accountLabel?: string;
+  /** 该账户的服务器偏移（秒）；null 表示时区未知 */
+  serverOffset?: number | null;
+  /** 只有当前连接账户的记录可以模拟/删除 */
+  accountCurrent?: boolean;
 }
 
 export interface MissedList {
@@ -1287,6 +1313,7 @@ export interface MissedList {
     stops: number;
     totalR: number | null;
   };
+  scope?: StatsScopeEcho;
 }
 
 // ---------- 绩效趋势与散点（P1） ----------

@@ -566,7 +566,13 @@ class Mt5Worker(
                 lambda: self._review.check(p, self._login())
             ),
             "strategy.adherence": lambda p: self._review_call(
-                lambda: self._review.adherence(p, self._login(), self._server_offset)
+                lambda: self._review.adherence(
+                    p,
+                    self._login(),
+                    self._server_offset,
+                    scope=self._accounts_scope(p)["scope"],
+                    accounts=self.store.account_meta_list(),
+                )
             ),
             "routine.list": lambda p: self._routine_call(
                 lambda: self._routines.list(p, self._login())
@@ -590,7 +596,13 @@ class Mt5Worker(
                 lambda: self._routines.heatmap(p, self._login())
             ),
             "missed.list": lambda p: self._missed_call(
-                lambda: self._missed.list(p, self._login())
+                lambda: self._missed.list(
+                    p,
+                    self._login(),
+                    self._server_offset,
+                    scope=self._accounts_scope(p)["scope"],
+                    accounts=self.store.account_meta_list(),
+                )
             ),
             "missed.save": lambda p: self._missed_call(
                 lambda: self._missed.save(p, self._login())

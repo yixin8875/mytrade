@@ -113,6 +113,38 @@ def test_service_saves_lists_and_simulates(store: Store):
     assert missed.list({}, 1)["missed"] == []
 
 
+def test_list_combines_accounts_with_account_labels(store: Store):
+    store.account_meta_upsert(1, label="主账户", currency="USD", last_server_offset=0)
+    store.account_meta_upsert(2, label="副账户", currency="EUR", last_server_offset=7200)
+    missed = Missed(store)
+    for login, observed_at, note in ((1, 1793701800, "主"), (2, 1793701860, "副")):
+        missed.save(
+            {
+                "symbol": "EURUSD",
+                "side": "buy",
+                "observedAt": observed_at,
+                "note": note,
+            },
+            login,
+        )
+
+    out = missed.list(
+        {},
+        1,
+        0,
+        scope={"mode": "all", "logins": [1, 2], "currentLogin": 1},
+        accounts=store.account_meta_list(),
+    )
+
+    assert out["summary"]["total"] == 2
+    assert [item["login"] for item in out["missed"]] == [2, 1]
+    by_login = {item["login"]: item for item in out["missed"]}
+    assert by_login[1]["accountCurrent"] is True
+    assert by_login[2]["accountCurrent"] is False
+    assert by_login[2]["accountLabel"] == "副账户"
+    assert by_login[2]["serverOffset"] == 7200
+
+
 def test_validation(store: Store):
     missed = Missed(store)
     with pytest.raises(MissedError):

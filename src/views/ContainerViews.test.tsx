@@ -33,7 +33,7 @@ function resetApp() {
   });
 }
 
-function mockGateway() {
+function mockGateway(options: { missed?: unknown[]; adherence?: unknown } = {}) {
   const impl: CallImpl = (method) => {
     if (method === 'journal.stats') return Promise.resolve({});
     if (method === 'journal.list') return Promise.resolve([]);
@@ -85,8 +85,12 @@ function mockGateway() {
       });
     }
     if (method === 'strategy.list') return Promise.resolve({ playbooks: [] });
-    if (method === 'strategy.adherence') return Promise.resolve({ books: [] });
-    if (method === 'missed.list') return Promise.resolve({ missed: [], summary: null });
+    if (method === 'strategy.adherence') {
+      return Promise.resolve(options.adherence ?? { books: [] });
+    }
+    if (method === 'missed.list') {
+      return Promise.resolve({ missed: options.missed ?? [], summary: null });
+    }
     if (method === 'routine.day') {
       return Promise.resolve({ date: '2026-11-15', items: [], total: 0, done: 0 });
     }
@@ -186,5 +190,92 @@ describe('DisciplineView', () => {
     expect(useApp.getState().disciplineTab).toBe('missed');
     expect(screen.getByRole('heading', { name: '错过机会' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '策略手册' })).toBeInTheDocument();
+  });
+
+  it('全部账户时遵守度请求携带 scope 并显示范围标记', async () => {
+    useApp.setState({ statsScope: { mode: 'all', logins: [] } });
+    const call = mockGateway();
+    render(<DisciplineView />);
+
+    await waitFor(() => {
+      expect(call).toHaveBeenCalledWith('strategy.adherence', {
+        days: 90,
+        scope: { mode: 'all', logins: [] },
+      });
+    });
+    expect(
+      screen.getByRole('button', { name: /统计范围：全部账户/ }),
+    ).toBeInTheDocument();
+  });
+
+  it('全部账户时显示按账户遵守度只读卡片', async () => {
+    useApp.setState({ statsScope: { mode: 'all', logins: [] } });
+    mockGateway({
+      adherence: {
+        days: 90,
+        timezoneOffsetMin: 480,
+        books: [],
+        accounts: [
+          {
+            login: 111,
+            accountLabel: '主账户',
+            currency: 'USD',
+            timezoneKnown: true,
+            books: 1,
+            total: 3,
+            evaluated: 2,
+            possible: 4,
+            rate: 0.5,
+            followed: {},
+            broken: {},
+            unassessed: 1,
+            preTrade: {},
+          },
+        ],
+      },
+    });
+    render(<DisciplineView />);
+
+    expect(await screen.findByText('按账户遵守度')).toBeInTheDocument();
+    expect(screen.getByText('主账户')).toBeInTheDocument();
+    expect(screen.getByText(/3 笔关联 · 已评估 2 笔/)).toBeInTheDocument();
+  });
+
+  it('全部账户时错过机会携带 scope，其他账户记录只读', async () => {
+    useApp.setState({ statsScope: { mode: 'all', logins: [] } });
+    const call = mockGateway({
+      missed: [
+        {
+          id: 7,
+          symbol: 'EURUSD',
+          side: 'buy',
+          observedAt: 1793701800,
+          entryPrice: null,
+          sl: null,
+          tp: null,
+          playbookId: null,
+          note: '',
+          sim: null,
+          createdAt: 1793701800,
+          updatedAt: 1793701800,
+          login: 222,
+          accountLabel: '副账户',
+          serverOffset: null,
+          accountCurrent: false,
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<DisciplineView />);
+
+    await user.click(screen.getByRole('tab', { name: '错过机会' }));
+
+    await waitFor(() => {
+      expect(call).toHaveBeenCalledWith('missed.list', {
+        scope: { mode: 'all', logins: [] },
+      });
+    });
+    expect(await screen.findByText('副账户')).toBeInTheDocument();
+    expect(screen.getByText('其他账户只读')).toBeInTheDocument();
   });
 });

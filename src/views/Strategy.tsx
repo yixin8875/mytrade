@@ -24,10 +24,11 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { gateway } from '../gateway/client';
 import { AiRulesButton } from '../components/AiRulesButton';
+import { StatsScopeBadge } from '../components/StatsScopePicker';
 import { fmtPct, fmtR, sampleHint } from '../lib/review';
 import { usePrivacyMask } from '../lib/privacy';
 import { fmtSigned, signedClass } from '../lib/format';
-import { useApp } from '../store/useApp';
+import { statsScopeArg, statsScopeKey, useApp } from '../store/useApp';
 import type { AdherenceBook, AdherenceResult, Playbook } from '../gateway/types';
 
 const RANGES = [90, 365];
@@ -45,6 +46,8 @@ const EMPTY_FORM: BookForm = { name: '', description: '', rules: '' };
 export function StrategyView() {
   const notify = useApp((s) => s.notify);
   const activeLogin = useApp((s) => s.account?.login ?? 0);
+  const statsScope = useApp((s) => s.statsScope);
+  const scopeKey = statsScopeKey(statsScope);
   const strategyNew = useApp((s) => s.strategyNew);
   usePrivacyMask();
 
@@ -62,7 +65,10 @@ export function StrategyView() {
     try {
       const [list, stats] = await Promise.all([
         gateway.call<{ playbooks: Playbook[] }>('strategy.list', {}),
-        gateway.call<AdherenceResult>('strategy.adherence', { days }),
+        gateway.call<AdherenceResult>('strategy.adherence', {
+          days,
+          ...statsScopeArg(statsScope),
+        }),
       ]);
       setBooks(list.playbooks);
       setAdherence(stats);
@@ -76,11 +82,11 @@ export function StrategyView() {
     } finally {
       setLoading(false);
     }
-  }, [days]);
+  }, [days, statsScope]);
 
   useEffect(() => {
     void load();
-  }, [load, activeLogin]);
+  }, [load, activeLogin, scopeKey]);
 
   // 从交易复盘/下单票的「新建策略」入口进来时，直接打开空白表单
   useEffect(() => {
@@ -147,10 +153,18 @@ export function StrategyView() {
             <h1 className="text-[24px] font-medium tracking-[-0.01em]">策略手册</h1>
             <p className="mt-1.5 text-[13px] text-muted-foreground">
               把进出场条件写成固定规则
-              {activeLogin ? ` · 账户 ${activeLogin}` : ''} · 复盘时逐条勾遵守 / 违反
+              {statsScope.mode === 'current'
+                ? activeLogin
+                  ? ` · 账户 ${activeLogin}`
+                  : ''
+                : statsScope.mode === 'all'
+                  ? ' · 全部账户（只读汇总）'
+                  : ` · ${statsScope.logins.length} 个账户（只读汇总）`}{' '}
+              · 复盘时逐条勾遵守 / 违反
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <StatsScopeBadge />
             <div className="flex items-center gap-1">
               {RANGES.map((value) => (
                 <Button
@@ -180,6 +194,49 @@ export function StrategyView() {
             读取失败：{error}
           </div>
         )}
+
+        {statsScope.mode !== 'current' &&
+          adherence?.accounts &&
+          adherence.accounts.length > 0 && (
+            <Card className="mt-4 px-4 py-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="text-[13px] font-medium">按账户遵守度</h2>
+                <span className="text-[11px] text-muted-foreground/60">
+                  策略与规则勾选仍按账户隔离，这里只做只读汇总
+                </span>
+              </div>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {adherence.accounts.map((account) => (
+                  <div
+                    key={account.login}
+                    className="rounded-md border border-border/60 px-3 py-2 text-[12px]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate">{account.accountLabel}</span>
+                      <span
+                        className={cn(
+                          'num shrink-0 font-mono',
+                          account.rate == null
+                            ? 'text-muted-foreground/60'
+                            : account.rate >= 0.8
+                              ? 'text-success-foreground'
+                              : account.rate >= 0.5
+                                ? 'text-warning-foreground'
+                                : 'text-destructive-foreground',
+                        )}
+                      >
+                        {fmtPct(account.rate)}
+                      </span>
+                    </div>
+                    <div className="mt-1 text-[10px] text-muted-foreground/60">
+                      {account.total} 笔关联 · 已评估 {account.evaluated} 笔
+                      {!account.timezoneKnown && ' · 时区未知'}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
 
         {books.length === 0 && !loading ? (
           <EmptyState onCreate={startCreate} />

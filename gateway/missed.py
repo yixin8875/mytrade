@@ -9,6 +9,7 @@ from __future__ import annotations
 import time
 from typing import Any, Callable
 
+from scope import scope_context
 from store import Store
 
 MAX_BARS = 5000
@@ -196,10 +197,33 @@ class Missed:
             "updatedAt": row["updated_at"],
         }
 
-    def list(self, params: dict[str, Any], login: int) -> dict[str, Any]:
+    def list(
+        self,
+        params: dict[str, Any],
+        login: int,
+        server_offset: int = 0,
+        scope: dict[str, Any] | None = None,
+        accounts: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """跨账户只读列表；记录本身仍归属账户，模拟/删除只对当前账户开放。"""
         limit = max(1, min(500, int(params.get("limit") or 200)))
-        rows = self.store.missed_list(login, limit)
-        items = [self._payload(row) for row in rows]
+        current, logins, meta, offsets = scope_context(
+            scope, login, server_offset, accounts
+        )
+        items: list[dict[str, Any]] = []
+        for item in logins:
+            info = meta.get(item) or {}
+            for row in self.store.missed_list(item, limit):
+                payload = self._payload(row)
+                payload["login"] = item
+                payload["accountLabel"] = str(
+                    info.get("label") or f"登录号 {item}"
+                )
+                payload["serverOffset"] = offsets.get(item)
+                payload["accountCurrent"] = item == current
+                items.append(payload)
+        items.sort(key=lambda item: (int(item["observedAt"]), int(item["id"])), reverse=True)
+        items = items[:limit]
         simulated = [
             item["sim"]
             for item in items
@@ -214,6 +238,11 @@ class Missed:
                 "hits": sum(1 for sim in simulated if sim.get("status") == "tp"),
                 "stops": sum(1 for sim in simulated if sim.get("status") == "sl"),
                 "totalR": round(total_r, 2) if simulated else None,
+            },
+            "scope": {
+                "mode": str((scope or {}).get("mode") or "current"),
+                "logins": logins,
+                "currentLogin": current,
             },
         }
 
