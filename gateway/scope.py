@@ -58,13 +58,14 @@ def resolve_scope(
 def scope_context(
     scope: dict[str, Any] | None,
     current_login: int,
-    server_offset: int,
+    server_offset: int | None,
     accounts: list[dict[str, Any]] | None,
 ) -> tuple[int, list[int], dict[int, dict[str, Any]], dict[int, int | None]]:
     """把已解析的 scope 展开成查询参数。
 
-    当前账户用实时偏移；其他账户回退到 `account_meta.last_server_offset`，
-    从未记录过时返回 None，表示时区未知，调用方不能拿 0 冒充。
+    当前账户优先用实时偏移（未知时传 None），再回退到
+    `account_meta.last_server_offset`；其他账户只用元信息。
+    两者都没有时返回 None，表示时区未知，调用方不能拿 0 冒充。
     """
     current = int((scope or {}).get("currentLogin") or current_login or 0)
     raw_logins = (scope or {}).get("logins")
@@ -79,10 +80,9 @@ def scope_context(
     }
     offsets: dict[int, int | None] = {}
     for item in logins:
-        if item == current:
-            offsets[item] = int(server_offset or 0)
-            continue
-        value = (meta.get(item) or {}).get("last_server_offset")
+        value = server_offset if item == current else None
+        if value is None:
+            value = (meta.get(item) or {}).get("last_server_offset")
         offsets[item] = int(value) if value is not None else None
     return current, logins, meta, offsets
 

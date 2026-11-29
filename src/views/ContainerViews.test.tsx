@@ -33,7 +33,13 @@ function resetApp() {
   });
 }
 
-function mockGateway(options: { missed?: unknown[]; adherence?: unknown } = {}) {
+function mockGateway(
+  options: {
+    missed?: unknown[];
+    adherence?: unknown;
+    calendarWeeks?: unknown[];
+  } = {},
+) {
   const impl: CallImpl = (method) => {
     if (method === 'journal.stats') return Promise.resolve({});
     if (method === 'journal.list') return Promise.resolve([]);
@@ -42,7 +48,7 @@ function mockGateway(options: { missed?: unknown[]; adherence?: unknown } = {}) 
         month: '2026-11',
         today: '2026-11-15',
         timezoneOffsetMin: 480,
-        weeks: [],
+        weeks: options.calendarWeeks ?? [],
         summary: null,
       });
     }
@@ -143,6 +149,40 @@ describe('RecordsView', () => {
     expect(
       screen.getByRole('button', { name: /统计范围：全部账户/ }),
     ).toBeInTheDocument();
+  });
+
+  it('盈亏日历的格子保留两位小数，不做四舍五入', async () => {
+    mockGateway({
+      calendarWeeks: [
+        {
+          total: 0,
+          days: [
+            {
+              date: '2026-11-02',
+              net: 46.71,
+              trades: 3,
+              wins: 2,
+              losses: 1,
+              r: 1.2,
+              rTrades: 2,
+            },
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+          ],
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<RecordsView />);
+
+    await user.click(screen.getByRole('tab', { name: '盈亏日历' }));
+
+    expect(await screen.findByText('+46.71')).toBeInTheDocument();
+    expect(screen.queryByText('+47')).not.toBeInTheDocument();
   });
 });
 

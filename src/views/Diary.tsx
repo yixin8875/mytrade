@@ -39,7 +39,6 @@ import { downloadReviewCard, downloadReviewCardPdf } from '../lib/reviewCard';
 import type { ReviewCardData } from '../lib/reviewCard';
 import {
   WEEKDAYS,
-  compactMoney,
   currentMonth,
   dayTone,
   fmtPct,
@@ -776,7 +775,7 @@ function DayCell({
                   : 'text-muted-foreground',
             )}
           >
-            {compactMoney(day.net)}
+            {fmtSigned(day.net)}
           </span>
           {day.rTrades > 0 && (
             <span className="num font-mono text-[10px] text-muted-foreground/60">{fmtR(day.r)}</span>

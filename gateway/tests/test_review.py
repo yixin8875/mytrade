@@ -20,6 +20,7 @@ def add_trade(
     risk: float | None = None,
     login: int = 1,
     symbol: str = "EURUSD",
+    server_offset: int | None = None,
 ) -> None:
     store.upsert_journal(
         {
@@ -42,6 +43,7 @@ def add_trade(
             "closed_by": "manual",
             "risk": risk,
             "risk_source": "order" if risk else None,
+            "server_offset": server_offset,
         }
     )
 
@@ -518,3 +520,73 @@ def test_trade_note_reviewed_requires_owned_trade(store: Store):
     add_trade(store, 12, epoch(2026, 11, 3, 12), 10.0, login=2)
     with pytest.raises(ReviewError):
         review.trade_note_reviewed({"positionId": 12, "reviewed": True}, 1)
+
+
+def test_calendar_uses_nearest_known_offset_for_null_row(store: Store):
+    store.review_setting_set("timezone_offset_min", 480)
+    # 券商 UTC+2：服务器 11-27 13:42 / 16:34 → 本地 19:42 / 22:34，都属于 27 号
+    add_trade(store, 1, epoch(2026, 11, 27, 13, 42), 66.06, server_offset=7200)
+    add_trade(store, 2, epoch(2026, 11, 27, 16, 34), 152.85)
+    add_trade(store, 3, epoch(2026, 11, 27, 14, 55), -19.35, server_offset=7200)
+
+    payload = Review(store).calendar({"month": "2026-11"}, 1, None)
+
+    days = {
+        day["date"]: day
+        for week in payload["weeks"]
+        for day in week["days"]
+        if day is not None
+    }
+    assert days["2026-11-27"]["trades"] == 3
+    assert days["2026-11-27"]["net"] == pytest.approx(199.56)
+    assert days["2026-11-28"]["trades"] == 0
+    assert payload["unknownTimezone"] == 0
+
+
+def test_calendar_row_without_any_known_offset_stays_unknown(store: Store):
+    add_trade(store, 1, epoch(2026, 11, 27, 16, 34), 152.85)
+
+    payload = Review(store).calendar({"month": "2026-11"}, 1, None)
+
+    active = [
+        day
+        for week in payload["weeks"]
+        for day in week["days"]
+        if day is not None and day["trades"] > 0
+    ]
+    assert active == []
+    assert payload["unknownTimezone"] == 1
+
+
+def test_day_uses_per_row_offsets_like_calendar(store: Store):
+    store.review_setting_set("timezone_offset_min", 480)
+    add_trade(store, 1, epoch(2026, 11, 27, 13, 42), 66.06, server_offset=7200)
+    add_trade(store, 2, epoch(2026, 11, 27, 16, 34), 152.85)
+    review = Review(store)
+
+    day = review.day({"date": "2026-11-27"}, 1, None)
+
+    assert [record["position_id"] for record in day["records"]] == [1, 2]
+    assert review.day({"date": "2026-11-28"}, 1, None)["records"] == []
+
+
+def test_calendar_meta_offset_used_when_live_unknown(store: Store):
+    store.review_setting_set("timezone_offset_min", 480)
+    store.account_meta_upsert(1, last_server_offset=7200)
+    add_trade(store, 1, epoch(2026, 11, 27, 16, 34), 152.85)
+
+    payload = Review(store).calendar(
+        {"month": "2026-11"},
+        1,
+        None,
+        accounts=store.account_meta_list(),
+    )
+
+    days = {
+        day["date"]: day
+        for week in payload["weeks"]
+        for day in week["days"]
+        if day is not None
+    }
+    assert days["2026-11-27"]["trades"] == 1
+    assert days["2026-11-28"]["trades"] == 0

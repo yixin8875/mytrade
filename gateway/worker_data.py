@@ -61,12 +61,10 @@ class WorkerData:
         tz = int(resolver()) if callable(resolver) else 0
         offsets_fn = getattr(self._journal, "account_offsets", None)
         if callable(offsets_fn):
-            offsets = offsets_fn(scope, int(self._server_offset or 0), accounts)
+            offsets = offsets_fn(scope, self._server_offset_value(), accounts)
         else:
-            offsets = {
-                item: int(self._server_offset or 0) if item == login else None
-                for item in logins
-            }
+            live = self._server_offset_value()
+            offsets = {item: live if item == login else None for item in logins}
         starts = {
             item: _window_start(days, since, offsets.get(item) or 0, tz)
             for item in logins

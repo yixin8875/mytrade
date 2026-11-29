@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  compactMoney,
   currentMonth,
   dayTone,
   fmtPct,
@@ -66,13 +65,6 @@ describe('展示文本', () => {
     expect(dayTone(0)).toBe('flat');
     expect(dayTone(0.001)).toBe('flat');
     expect(dayTone(Number.NaN)).toBe('flat');
-  });
-
-  it('compactMoney 在格子里压缩大数', () => {
-    expect(compactMoney(128.6)).toBe('+129');
-    expect(compactMoney(-128.6)).toBe('-129');
-    expect(compactMoney(12345)).toBe('+12.3k');
-    expect(compactMoney(-12345)).toBe('-12.3k');
   });
 
   it('sampleHint 不在小样本上下结论', () => {

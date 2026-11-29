@@ -83,10 +83,3 @@ export function sampleHint(trades: number): string | null {
   if (trades < 20) return '样本偏少，结论仅供参考';
   return null;
 }
-
-/** 日历格子里只放得下很短的数字 */
-export function compactMoney(value: number): string {
-  const abs = Math.abs(value);
-  if (abs >= 10000) return `${value < 0 ? '-' : '+'}${(abs / 1000).toFixed(1)}k`;
-  return `${value > 0 ? '+' : ''}${Math.round(value)}`;
-}

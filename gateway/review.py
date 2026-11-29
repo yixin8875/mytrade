@@ -118,6 +118,18 @@ class Review:
             self._day_start_utc(end) + int(server_offset),
         )
 
+    def _row_offset(
+        self, row: dict[str, Any], offsets: dict[int, int | None]
+    ) -> int | None:
+        """单笔的服务器偏移；行上没有且账户未知时，用同账户最近的已知值兜底。"""
+        row_login = int(row.get("login") or 0)
+        fallback = offsets.get(row_login)
+        if fallback is None and row_login > 0:
+            fallback = self.store.journal_offset_near(
+                row_login, int(row.get("close_time") or 0)
+            )
+        return row_offset(row, fallback)
+
     def _today(self) -> str:
         local = time.time() + self.timezone_offset_min() * 60
         return datetime.fromtimestamp(local, timezone.utc).strftime(DAY_FMT)
@@ -192,7 +204,7 @@ class Review:
         self,
         params: dict[str, Any],
         login: int,
-        server_offset: int,
+        server_offset: int | None,
         scope: dict[str, Any] | None = None,
         accounts: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
@@ -214,7 +226,7 @@ class Review:
         for row in rows:
             close_time = int(row["close_time"])
             row_login = int(row.get("login") or current)
-            offset = row_offset(row, offsets.get(row_login))
+            offset = self._row_offset(row, offsets)
             info = meta.get(row_login) or {}
             trades.append(
                 {
@@ -261,7 +273,7 @@ class Review:
         self,
         params: dict[str, Any],
         login: int,
-        server_offset: int,
+        server_offset: int | None,
         scope: dict[str, Any] | None = None,
         accounts: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
@@ -282,18 +294,23 @@ class Review:
         )
         rows: list[dict[str, Any]] = []
         for item in logins:
+            offset = offsets.get(item)
             raw_start, raw_end = self._raw_range(
                 grid_start,
                 grid_end + timedelta(days=1),
-                offsets.get(item) or 0,
+                offset or 0,
             )
+            if offset is None:
+                # 时区未知：窗口向两边各放宽 14 小时，避免漏掉网格边缘的交易
+                raw_start -= 14 * 3600
+                raw_end += 14 * 3600
             rows.extend(self.store.journal_between(raw_start, raw_end, item))
 
         by_day: dict[str, list[dict[str, Any]]] = {}
         unknown = 0
         for row in rows:
             row_login = int(row.get("login") or current)
-            offset = row_offset(row, offsets.get(row_login))
+            offset = self._row_offset(row, offsets)
             if offset is None:
                 # 时区未知的行不进入日历分桶，也不拿当前账户的时区硬套
                 unknown += 1
@@ -412,15 +429,26 @@ class Review:
     # ---------- 日详情 ----------
 
     def day(
-        self, params: dict[str, Any], login: int, server_offset: int
+        self, params: dict[str, Any], login: int, server_offset: int | None
     ) -> dict[str, Any]:
         raw_day = _clean_text(params.get("date"), 10)
         try:
             anchor = datetime.strptime(raw_day, DAY_FMT).date()
         except ValueError as exc:
             raise ReviewError("BAD_DATE", "日期格式应为 YYYY-MM-DD") from exc
-        raw_start, raw_end = self._raw_range(anchor, anchor + timedelta(days=1), server_offset)
-        rows = self._rows(raw_start, raw_end, login)
+        _, _, _, offsets = scope_context(None, login, server_offset, None)
+        raw_start, raw_end = self._raw_range(
+            anchor, anchor + timedelta(days=1), offsets.get(login) or 0
+        )
+        # 先按最宽的券商时区窗口取数，再逐笔按自己的偏移归日，
+        # 保证日详情与日历对同一条记录给出同一个日期
+        margin = 14 * 3600
+        rows = [
+            row
+            for row in self._rows(raw_start - margin, raw_end + margin, login)
+            if (offset := self._row_offset(row, offsets)) is not None
+            and self._day_key(int(row["close_time"]), offset) == raw_day
+        ]
 
         books = self.store.playbooks_list(login)
         book_map = {book["id"]: book for book in books}
@@ -861,7 +889,7 @@ class Review:
         self,
         params: dict[str, Any],
         login: int,
-        server_offset: int,
+        server_offset: int | None,
         scope: dict[str, Any] | None = None,
         accounts: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:

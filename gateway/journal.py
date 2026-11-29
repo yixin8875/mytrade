@@ -573,7 +573,7 @@ class TradeJournal:
         self,
         days: int = 30,
         login: int = 0,
-        server_offset: int = 0,
+        server_offset: int | None = None,
         filters: dict | None = None,
         since: int | None = None,
         timezone_offset_min: int | None = None,
@@ -661,7 +661,13 @@ class TradeJournal:
         # 时段分桶按行上的偏移换算；账户时区未知的行不硬套当前账户时区
         hour_rows: list[dict] = []
         for row in rows:
-            offset_value = _row_offset(row, offsets.get(int(row["login"])))
+            row_login = int(row["login"])
+            fallback = offsets.get(row_login)
+            if fallback is None:
+                fallback = self.store.journal_offset_near(
+                    row_login, int(row["close_time"])
+                )
+            offset_value = _row_offset(row, fallback)
             if offset_value is None:
                 continue
             item = dict(row)
@@ -715,7 +721,7 @@ class TradeJournal:
         }
 
     def account_offsets(
-        self, scope: dict | None, server_offset: int, accounts: list[dict] | None
+        self, scope: dict | None, server_offset: int | None, accounts: list[dict] | None
     ) -> dict[int, int | None]:
         """列表等只读查询复用同一套账户时区回退规则。"""
         _, _, _, offsets = self._scope_context(
@@ -726,7 +732,7 @@ class TradeJournal:
     def _scope_context(
         self,
         login: int,
-        server_offset: int,
+        server_offset: int | None,
         scope: dict | None,
         accounts: list[dict] | None,
     ) -> tuple[int, list[int], dict[int, dict], dict[int, int | None]]:

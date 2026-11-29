@@ -201,7 +201,7 @@ class Missed:
         self,
         params: dict[str, Any],
         login: int,
-        server_offset: int = 0,
+        server_offset: int | None = None,
         scope: dict[str, Any] | None = None,
         accounts: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:

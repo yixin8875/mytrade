@@ -492,7 +492,7 @@ class Mt5Worker(
             "journal.stats": lambda p: self._journal.stats(
                 int(p.get("days") if p.get("days") is not None else 30),
                 self._login(),
-                int(self._server_offset or 0),
+                self._server_offset_value(),
                 self._journal_filters(p),
                 since=(int(p["since"]) if p.get("since") is not None else None),
                 scope=self._accounts_scope(p)["scope"],
@@ -512,7 +512,7 @@ class Mt5Worker(
                 lambda: self._score.get(
                     p,
                     self._login(),
-                    self._server_offset,
+                    self._server_offset_value(),
                     scope=self._accounts_scope(p)["scope"],
                     accounts=self.store.account_meta_list(),
                 )
@@ -521,7 +521,7 @@ class Mt5Worker(
                 lambda: self._review.trades(
                     p,
                     self._login(),
-                    self._server_offset,
+                    self._server_offset_value(),
                     scope=self._accounts_scope(p)["scope"],
                     accounts=self.store.account_meta_list(),
                 )
@@ -530,13 +530,15 @@ class Mt5Worker(
                 lambda: self._review.calendar(
                     p,
                     self._login(),
-                    self._server_offset,
+                    self._server_offset_value(),
                     scope=self._accounts_scope(p)["scope"],
                     accounts=self.store.account_meta_list(),
                 )
             ),
             "diary.day": lambda p: self._review_call(
-                lambda: self._review.day(p, self._login(), self._server_offset)
+                lambda: self._review.day(
+                    p, self._login(), self._server_offset_value()
+                )
             ),
             "diary.note.save": lambda p: self._review_call(
                 lambda: self._review.note_save(p, self._login())
@@ -569,7 +571,7 @@ class Mt5Worker(
                 lambda: self._review.adherence(
                     p,
                     self._login(),
-                    self._server_offset,
+                    self._server_offset_value(),
                     scope=self._accounts_scope(p)["scope"],
                     accounts=self.store.account_meta_list(),
                 )
@@ -599,7 +601,7 @@ class Mt5Worker(
                 lambda: self._missed.list(
                     p,
                     self._login(),
-                    self._server_offset,
+                    self._server_offset_value(),
                     scope=self._accounts_scope(p)["scope"],
                     accounts=self.store.account_meta_list(),
                 )

@@ -1071,6 +1071,19 @@ class Store:
             self._db.commit()
             return int(cursor.rowcount or 0)
 
+    def journal_offset_near(self, login: int, close_time: int) -> int | None:
+        """同一账户里离该时间最近的已知服务器偏移，用于补齐时区为空的老记录。"""
+        if int(login) <= 0:
+            return None
+        with self._lock:
+            row = self._db.execute(
+                """SELECT server_offset FROM journal
+                   WHERE login=? AND server_offset IS NOT NULL
+                   ORDER BY ABS(close_time-?) LIMIT 1""",
+                (int(login), int(close_time)),
+            ).fetchone()
+        return int(row["server_offset"]) if row else None
+
     def journal_tag_for_position(self, position_id: int, login: int = 0) -> str | None:
         with self._lock:
             row = self._db.execute(

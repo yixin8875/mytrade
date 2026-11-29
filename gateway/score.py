@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from review import Review
-from scope import row_offset, scope_context
+from scope import scope_context
 from store import Store
 
 TALLY_SCORE_VERSION = 1
@@ -92,7 +92,7 @@ class Score:
         self,
         params: dict[str, Any],
         login: int,
-        server_offset: int,
+        server_offset: int | None,
         scope: dict[str, Any] | None = None,
         accounts: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
@@ -105,7 +105,7 @@ class Score:
             anchor = None
         today = anchor or datetime.strptime(self.review._today(), "%Y-%m-%d").date()
         start = today - timedelta(days=days - 1)
-        current, logins, _meta, offsets = scope_context(
+        _current, logins, _meta, offsets = scope_context(
             scope, login, server_offset, accounts
         )
         rows: list[dict[str, Any]] = []
@@ -158,8 +158,7 @@ class Score:
         if trades:
             by_day: dict[str, float] = {}
             for row in rows:
-                row_login = int(row.get("login") or current)
-                offset = row_offset(row, offsets.get(row_login))
+                offset = self.review._row_offset(row, offsets)
                 if offset is None:
                     # 时区未知的交易不参与日集中度，避免被算到错误的日期
                     continue
@@ -224,7 +223,7 @@ class Score:
         for login in logins:
             try:
                 result = self.review.adherence(
-                    {"days": days}, login, offsets.get(login) or 0
+                    {"days": days}, login, offsets.get(login)
                 )
             except Exception:
                 continue

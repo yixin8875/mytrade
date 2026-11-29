@@ -669,6 +669,7 @@ def test_journal_filters_only_keeps_known_keys(worker):
 def test_journal_list_all_history_and_offset(worker):
     worker._journal = types.SimpleNamespace(sync=lambda *a, **k: 0)
     worker._server_offset = 3600
+    worker._server_offset_known = True
     worker.store.journal_list = lambda **kw: worker.store.calls.append(("journal_list", kw)) or []
 
     worker._journal_list({"days": 0, "limit": 50, "filters": {"symbol": "XAUUSD"}})
