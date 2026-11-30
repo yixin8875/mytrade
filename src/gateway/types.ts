@@ -1324,6 +1324,75 @@ export interface DailyReviewList {
   reviews: DailyReviewRecord[];
 }
 
+// ---------- 挑战进度与风险预算 ----------
+
+export interface ChallengeConfig {
+  enabled: boolean;
+  name: string;
+  /** 挑战起始日，YYYY-MM-DD */
+  startDay: string;
+  startBalance: number;
+  profitTargetPct: number;
+  maxDailyLossPct: number;
+  maxTotalLossPct: number;
+  minTradingDays: number;
+  durationDays: number;
+  riskPerTradePct: number;
+}
+
+export type ChallengeStatus =
+  | 'active'
+  | 'passed'
+  | 'daily_loss'
+  | 'total_loss'
+  | 'expired';
+
+export interface ChallengeProgress {
+  status: ChallengeStatus;
+  asOf: number;
+  startDay: string;
+  endDay: string;
+  startBalance: number;
+  balance: number;
+  equity: number;
+  currency: string;
+  profit: number | null;
+  profitPct: number | null;
+  targetAmount: number;
+  targetRemaining: number | null;
+  targetProgress: number | null;
+  paceDelta: number | null;
+  onPace: boolean;
+  dailyLimit: number;
+  dailyLoss: number | null;
+  dailyRemaining: number | null;
+  dailyUsed: number | null;
+  totalLimit: number;
+  totalDrawdown: number | null;
+  totalRemaining: number | null;
+  totalUsed: number | null;
+  tradingDays: number;
+  minTradingDays: number;
+  daysElapsed: number;
+  daysLeft: number;
+  durationDays: number;
+  expired: boolean;
+  riskAmount: number | null;
+  riskBudgetTrades: number | null;
+}
+
+export interface ChallengeView {
+  today: string;
+  config: ChallengeConfig | null;
+  progress: ChallengeProgress | null;
+  account: {
+    login: number;
+    currency: string;
+    balance: number;
+    equity: number;
+  };
+}
+
 // ---------- 错过机会（P1） ----------
 
 export type MissedStatus =
