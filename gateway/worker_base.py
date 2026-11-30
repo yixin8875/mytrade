@@ -117,6 +117,23 @@ log = logging.getLogger("mytrade.gateway.worker")
 # 服务端命令超时：必须略小于 src/gateway/client.ts 里同名方法的前端超时，
 # 前端才能收到明确错误码，而不是笼统的“请求超时”。
 COMMAND_TIMEOUT_DEFAULT = 7.0
+# 高频轮询/预览类只读命令：成功且不慢时不逐条写稳定性事件，避免把事件表撑大；
+# 它们的错误与慢调用仍会记录（command.error / command.slow），不影响排查。
+QUIET_COMMANDS = frozenset(
+    {
+        "ping",
+        "system.health",
+        "account.get",
+        "watchlist.get",
+        "symbols.list",
+        "positions.get",
+        "orders.get",
+        "alerts.list",
+        "risk.status",
+        "trade.size",
+        "trade.preview",
+    }
+)
 COMMAND_TIMEOUTS = {
     "history.get": 18.0,
     "ai.payload": 18.0,

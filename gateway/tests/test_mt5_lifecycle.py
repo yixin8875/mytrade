@@ -158,6 +158,48 @@ def test_慢命令写审计(monkeypatch):
     assert w._command_count == 3
 
 
+def _stability_events(w):
+    events: list[tuple] = []
+    w._stability = types.SimpleNamespace(
+        record=lambda kind, severity="info", **kw: events.append((kind, severity, kw))
+    )
+    return events
+
+
+def test_轮询命令成功时不写稳定性事件(monkeypatch):
+    w = make_worker(monkeypatch)
+    events = _stability_events(w)
+
+    w._note_command("ping", 0.001)
+    w._note_command("watchlist.get", 0.002)
+
+    assert events == []
+    assert w._command_count == 2
+    assert w._last_command["method"] == "watchlist.get"
+
+
+def test_轮询命令出错或慢仍写事件(monkeypatch):
+    w = make_worker(monkeypatch)
+    events = _stability_events(w)
+
+    w._note_command("ping", 0.001, error=("TIMEOUT", "x"))
+    assert [item[0] for item in events] == ["command", "command.error"]
+
+    events.clear()
+    w._note_command("trade.preview", 60)
+    assert [item[0] for item in events] == ["command", "command.slow"]
+
+
+def test_交易命令始终记录耗时(monkeypatch):
+    w = make_worker(monkeypatch)
+    events = _stability_events(w)
+
+    w._note_command("order.place", 0.02)
+
+    assert [item[0] for item in events] == ["command"]
+    assert events[0][2]["method"] == "order.place"
+
+
 def test_事件发送(monkeypatch):
     w = make_worker(monkeypatch)
     published = []

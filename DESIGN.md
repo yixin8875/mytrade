@@ -416,7 +416,7 @@ draft → validating → sending → accepted → working → filled
 - `system.reconcile` 可手动触发同一逻辑，返回 `{checked, found, notFound}` 并写审计。
 - `audit.query {date, kind, text, limit}` 读 UTC 日期 JSONL，kind 前缀过滤、text 整行模糊匹配，返回最新 N 条。
 - 图表右侧小块按 y 坐标分组，18px 内的多个小块围绕组中心上下错行，避免同价位持仓/挂单重叠。
-- 稳定性遥测（`gateway/stability.py`）：离散事件写入 SQLite `stability_events(ts, login, kind, severity, method, duration_ms, detail)`，覆盖网关启动/停止、应用内重启（同一 `--parent-pid` 再次启动）、MT5 连接/断开/失败、命令耗时与超时/结果未知/慢命令、对账未命中、计划步骤失败与意图恢复、风控不可用与拦截分类。`detail` 限深度与长度，写入失败静默降级。
+- 稳定性遥测（`gateway/stability.py`）：离散事件写入 SQLite `stability_events(ts, login, kind, severity, method, duration_ms, detail)`，覆盖网关启动/停止、应用内重启（同一 `--parent-pid` 再次启动）、MT5 连接/断开/失败、命令耗时与超时/结果未知/慢命令、对账未命中、计划步骤失败与意图恢复、风控不可用与拦截分类。`detail` 限深度与长度，写入失败静默降级。高频轮询/预览类只读命令（`QUIET_COMMANDS`，如 `ping`、`watchlist.get`、`trade.preview`）成功且不慢时不写 `command` 事件，错误与慢调用仍保留，避免事件表被轮询淹没；面板把不足 1 ms 的耗时显示为 `<1 ms`。
 - `system.stability {days}`（1–30，默认 7）按本机时区自然日聚合，返回进程、连接、命令 p50/p95、对账、计划、风控汇总与最近 warn/error；断线区间按日界切开计入对应日期。事件默认保留 90 天（`stability_retention_days`），启动与跨日时清理。仅观测，不自动重启、不触发告警。
 
 ### 6.11 桌面自动更新
