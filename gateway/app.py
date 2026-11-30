@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from contextlib import asynccontextmanager
 from logging.handlers import RotatingFileHandler
 from typing import Any
@@ -66,6 +67,32 @@ async def send(ws: WebSocket, payload: dict) -> None:
         return
     async with lock:
         await ws.send_json(payload)
+
+
+def record_stability(
+    kind: str,
+    severity: str = "info",
+    *,
+    method: str | None = None,
+    duration_ms: int | None = None,
+    detail: dict | None = None,
+) -> None:
+    """写一条稳定性事件；遥测失败不能影响命令处理，全部吞掉。"""
+    recorder = getattr(worker, "_stability", None)
+    if recorder is None:
+        return
+    try:
+        login = int(worker._login()) if hasattr(worker, "_login") else 0
+        recorder.record(
+            kind,
+            severity,
+            login=login,
+            method=method,
+            duration_ms=duration_ms,
+            detail=detail,
+        )
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _retrieve_exception(fut: asyncio.Future) -> None:
@@ -150,7 +177,9 @@ async def websocket_endpoint(ws: WebSocket) -> None:
         return
     await ws.accept()
     clients[ws] = asyncio.Lock()
+    connected_at = time.monotonic()
     log.info("client connected (%d total)", len(clients))
+    record_stability("ws.connect", detail={"clients": len(clients), "origin": origin})
     try:
         await send(ws, {"event": "gateway", "data": worker.health()})
         while True:
@@ -183,6 +212,12 @@ async def websocket_endpoint(ws: WebSocket) -> None:
                     # 下单类命令可能已经在券商侧生效：不能报失败，只能报结果未知
                     worker.request_reconcile(method)
                     log.warning("command %s timed out after %.1fs; result unknown", method, timeout)
+                    record_stability(
+                        "command.result_unknown",
+                        "warn",
+                        method=method,
+                        detail={"timeoutSec": timeout},
+                    )
                     await send(
                         ws,
                         {
@@ -199,6 +234,12 @@ async def websocket_endpoint(ws: WebSocket) -> None:
                     )
                 else:
                     log.warning("command %s timed out after %.1fs", method, timeout)
+                    record_stability(
+                        "command.timeout",
+                        "warn",
+                        method=method,
+                        detail={"timeoutSec": timeout},
+                    )
                     await send(
                         ws,
                         {
@@ -230,6 +271,11 @@ async def websocket_endpoint(ws: WebSocket) -> None:
         pass
     finally:
         clients.pop(ws, None)
+        record_stability(
+            "ws.disconnect",
+            duration_ms=int((time.monotonic() - connected_at) * 1000),
+            detail={"clients": len(clients)},
+        )
         log.info("client disconnected (%d total)", len(clients))
 
 

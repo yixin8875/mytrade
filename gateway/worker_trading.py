@@ -317,9 +317,24 @@ class WorkerTrading:
         try:
             risk = self._compute_risk()
         except Exception as exc:  # noqa: BLE001 - 算不出来时宁可不放行
+            self._stability_record(
+                "risk.unavailable",
+                "warn",
+                login=login,
+                detail={"reason": str(exc), "source": "place"},
+            )
             raise GatewayError("RISK_UNAVAILABLE", f"风控数据不可用：{exc}") from exc
         self._risk = risk
         if risk.get("blockReason"):
+            self._stability_record(
+                "risk.blocked",
+                login=login,
+                method="order.place",
+                detail={
+                    "category": risk.get("blockCode") or "other",
+                    "reason": risk.get("blockReason"),
+                },
+            )
             raise GatewayError("RISK_BLOCK", str(risk["blockReason"]))
         if a["freeMargin"] and a["margin"] > a["freeMargin"] * 0.9:
             raise GatewayError("NO_MARGIN", "保证金占用过高，拒绝下单")
@@ -1012,6 +1027,12 @@ class WorkerTrading:
                     "order.template_plan.intent_dropped",
                     {"clientId": client_id, "reason": "ttl"},
                 )
+                self._stability_record(
+                    "plan.intent_dropped",
+                    "warn",
+                    login=self._login(),
+                    detail={"clientId": client_id, "reason": "ttl"},
+                )
                 continue
             prefix = client_id[:20]
             # 已经迁移到挂单计划或持仓计划：说明崩溃前/恢复期间已登记，保留原进度
@@ -1032,6 +1053,11 @@ class WorkerTrading:
                 if ticket and ticket not in self._auto_be:
                     self._register_pending_plan(
                         int(record.get("orderTicket") or 0) or ticket, record, position
+                    )
+                    self._stability_record(
+                        "plan.intent_recovered",
+                        login=self._login(),
+                        detail={"clientId": client_id, "kind": "position", "ticket": ticket},
                     )
                 self._plan_intents.pop(client_id, None)
                 changed = True
@@ -1060,6 +1086,11 @@ class WorkerTrading:
                         "templateName": record.get("templateName"),
                     }
                     self._save_pending_plans()
+                    self._stability_record(
+                        "plan.intent_recovered",
+                        login=self._login(),
+                        detail={"clientId": client_id, "kind": "order", "ticket": order_ticket},
+                    )
                 self._plan_intents.pop(client_id, None)
                 changed = True
                 continue

@@ -246,6 +246,27 @@ class Store:
                 )
                 """
             )
+            # 运行稳定性遥测：只记离散事件，可按保留期清理，不影响审计原文
+            self._db.execute(
+                """
+                CREATE TABLE IF NOT EXISTS stability_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ts INTEGER NOT NULL,
+                    login INTEGER NOT NULL DEFAULT 0,
+                    kind TEXT NOT NULL,
+                    severity TEXT NOT NULL,
+                    method TEXT,
+                    duration_ms INTEGER,
+                    detail TEXT
+                )
+                """
+            )
+            self._db.execute(
+                "CREATE INDEX IF NOT EXISTS idx_stability_ts ON stability_events(ts)"
+            )
+            self._db.execute(
+                "CREATE INDEX IF NOT EXISTS idx_stability_kind ON stability_events(kind, ts)"
+            )
             # 复盘层：日笔记、策略手册、规则检查。全部与 journal 解耦，
             # journal 重建时这些注释不会跟着消失。
             self._db.execute(
@@ -2920,3 +2941,100 @@ class Store:
             )
             self._db.commit()
         return cursor.rowcount > 0
+
+    # ---------- stability telemetry ----------
+
+    def stability_record(
+        self,
+        ts: int,
+        login: int,
+        kind: str,
+        severity: str,
+        method: str | None = None,
+        duration_ms: int | None = None,
+        detail: str | None = None,
+    ) -> None:
+        """写一条稳定性事件；调用方负责截断与脱敏。"""
+        with self._lock:
+            self._db.execute(
+                """
+                INSERT INTO stability_events
+                    (ts, login, kind, severity, method, duration_ms, detail)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    int(ts),
+                    int(login),
+                    str(kind)[:80],
+                    str(severity),
+                    (str(method)[:80] if method else None),
+                    (int(duration_ms) if duration_ms is not None else None),
+                    detail,
+                ),
+            )
+            self._db.commit()
+
+    def stability_query(
+        self,
+        since: int,
+        until: int,
+        logins: list[int] | None = None,
+    ) -> list[dict[str, Any]]:
+        """按时间范围取事件（升序）；logins 为 None 表示不按账户过滤。"""
+        clauses = ["ts >= ?", "ts <= ?"]
+        args: list[Any] = [int(since), int(until)]
+        if logins is not None:
+            values = sorted({int(value) for value in logins})
+            if not values:
+                return []
+            clauses.append(f"login IN ({','.join(['?'] * len(values))})")
+            args.extend(values)
+        with self._lock:
+            rows = self._db.execute(
+                f"""
+                SELECT id, ts, login, kind, severity, method, duration_ms, detail
+                FROM stability_events
+                WHERE {' AND '.join(clauses)}
+                ORDER BY ts ASC, id ASC
+                """,
+                tuple(args),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def stability_recent(
+        self,
+        since: int,
+        until: int,
+        logins: list[int] | None = None,
+        limit: int = 20,
+    ) -> list[dict[str, Any]]:
+        """最近的 warn/error 事件，供面板直接展示。"""
+        clauses = ["ts >= ?", "ts <= ?", "severity IN ('warn', 'error')"]
+        args: list[Any] = [int(since), int(until)]
+        if logins is not None:
+            values = sorted({int(value) for value in logins})
+            if not values:
+                return []
+            clauses.append(f"login IN ({','.join(['?'] * len(values))})")
+            args.extend(values)
+        args.append(max(1, int(limit)))
+        with self._lock:
+            rows = self._db.execute(
+                f"""
+                SELECT id, ts, login, kind, severity, method, duration_ms, detail
+                FROM stability_events
+                WHERE {' AND '.join(clauses)}
+                ORDER BY ts DESC, id DESC
+                LIMIT ?
+                """,
+                tuple(args),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def stability_prune(self, before: int) -> int:
+        with self._lock:
+            cursor = self._db.execute(
+                "DELETE FROM stability_events WHERE ts < ?", (int(before),)
+            )
+            self._db.commit()
+        return int(cursor.rowcount or 0)

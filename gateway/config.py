@@ -75,6 +75,11 @@ class Config:
     # 强行跳过清单时是否必须填写理由
     discipline_require_reason: bool = False
 
+    # 稳定性事件保留天数（本机 SQLite，仅观测，不自动重启也不告警）
+    stability_retention_days: int = 90
+    # 交易轮询单轮超过该毫秒数记为一次卡顿
+    stability_stall_ms: int = 500
+
     @classmethod
     def load(cls) -> "Config":
         path = BASE_DIR / "config.json"

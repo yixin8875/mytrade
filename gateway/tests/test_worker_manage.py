@@ -1260,7 +1260,7 @@ def test_手动对账要求已连接(make):
 def test_手动对账写审计(make):
     worker, _, _ = make()
     worker.store.intents["_recent"] = []
-    worker._reconcile = lambda: {"checked": 2, "found": 1, "notFound": 1}
+    worker._reconcile = lambda *a, **k: {"checked": 2, "found": 1, "notFound": 1}
 
     assert worker._reconcile_now({}) == {"checked": 2, "found": 1, "notFound": 1}
     assert (

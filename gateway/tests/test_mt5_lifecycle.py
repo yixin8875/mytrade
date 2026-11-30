@@ -195,7 +195,7 @@ def test_手动对账(monkeypatch):
     assert code(lambda: w._reconcile_now({})) == "DISCONNECTED"
 
     w._connected = True
-    w._reconcile = lambda: {"found": 1}
+    w._reconcile = lambda *a, **k: {"found": 1}
     assert w._reconcile_now({}) == {"found": 1}
     assert any(kind == "reconcile.manual" for kind, _ in w.store.audits)
 
@@ -224,7 +224,7 @@ def test_主循环执行命令并补对账(monkeypatch):
     w._queue = queue.Queue()
     w._trail_positions = lambda: None
     w._auto_breakeven = lambda: None
-    w._reconcile = lambda: {"found": 1}
+    w._reconcile = lambda *a, **k: {"found": 1}
     w._needs_reconcile = True
     w._reconcile_reason = "order.place"
 

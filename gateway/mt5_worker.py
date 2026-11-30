@@ -4,6 +4,8 @@ import json
 
 import diagnostics
 from backfill import JournalBackfill
+from lifecycle import parent_pid
+from stability import Stability
 from worker_base import *  # noqa: F401,F403
 from worker_base import _num  # noqa: F401
 from worker_account import WorkerAccount
@@ -16,6 +18,7 @@ from worker_trading import WorkerTrading
 
 # 改单/撤单/平仓等可能已改变券商状态的命令：执行前落一条意图，超时/崩溃后可按方法核对
 COMMAND_INTENT_METHODS = frozenset(MUTATING_METHODS - {"order.place"})
+APP_VERSION = "0.9.16"
 
 
 class Mt5Worker(
@@ -139,6 +142,11 @@ class Mt5Worker(
         self._alert_last: dict[str, float] = {}
         self._watch_day: dict[str, tuple[float, float]] = {}
 
+        # 稳定性遥测：只记离散事件，写失败静默降级
+        self._stability = Stability(
+            store, getattr(cfg, "stability_retention_days", 90)
+        )
+
         # 启动自检 / 自动备份：独立守护线程，不占用行情与命令循环
         self._started_at = time.time()
         self._db_integrity = None
@@ -148,6 +156,7 @@ class Mt5Worker(
 
     def start(self, loop: asyncio.AbstractEventLoop) -> None:
         self._loop = loop
+        self._stability.start_run(APP_VERSION, parent_pid())
         self._thread.start()
         threading.Thread(
             target=self._check_database, name="db-check", daemon=True
@@ -166,6 +175,7 @@ class Mt5Worker(
             mt5.shutdown()
         except Exception:
             pass
+        self._stability.stop()
 
     def submit(self, method: str, params: dict) -> concurrent.futures.Future:
         fut: concurrent.futures.Future = concurrent.futures.Future()
@@ -247,6 +257,9 @@ class Mt5Worker(
         last_alert = 0.0
         last_journal = 0.0
         last_backfill = 0.0
+        last_connect_error = ""
+        last_connect_error_at = 0.0
+        last_stall_at = 0.0
 
         while not self._stop.is_set():
             loop_started = time.monotonic()
@@ -262,16 +275,21 @@ class Mt5Worker(
                 started = time.monotonic()
                 self._busy_since = started
                 self._busy_method = method
+                failure: tuple[str, str] | None = None
                 try:
                     fut.set_result(self._execute(method, params))
                 except GatewayError as exc:
+                    failure = (exc.code, exc.message)
                     fut.set_exception(exc)
                 except Exception as exc:  # noqa: BLE001
-                    fut.set_exception(GatewayError("INTERNAL", f"{type(exc).__name__}: {exc}"))
+                    failure = ("INTERNAL", f"{type(exc).__name__}: {exc}")
+                    fut.set_exception(GatewayError("INTERNAL", failure[1]))
                 finally:
                     self._busy_since = None
                     self._busy_method = None
-                    self._note_command(method, time.monotonic() - started)
+                    self._note_command(
+                        method, time.monotonic() - started, error=failure
+                    )
 
             # 下单类命令超时后，等工作线程恢复空闲补一次对账
             if self._needs_reconcile and self._connected:
@@ -279,7 +297,7 @@ class Mt5Worker(
                 reason = self._reconcile_reason
                 self._reconcile_reason = None
                 try:
-                    counts = self._reconcile()
+                    counts = self._reconcile("timeout")
                     self.store.audit(
                         "trade.reconcile_after_timeout",
                         {"method": reason, "counts": counts},
@@ -294,7 +312,35 @@ class Mt5Worker(
                 if not self._connected and not self._connect_blocked:
                     if now - last_init >= 3.0:
                         last_init = now
+                        connect_started = time.monotonic()
                         self._try_connect()
+                        connect_ms = int((time.monotonic() - connect_started) * 1000)
+                        if self._connected:
+                            last_connect_error = ""
+                            self._stability_record(
+                                "mt5.connect",
+                                login=self._login(),
+                                duration_ms=connect_ms,
+                                detail={"server": (self._account or {}).get("server")},
+                            )
+                        elif self._last_error and not self._connect_blocked:
+                            message = str(self._last_error.get("message") or "")
+                            if (
+                                message != last_connect_error
+                                or time.monotonic() - last_connect_error_at >= 60
+                            ):
+                                last_connect_error = message
+                                last_connect_error_at = time.monotonic()
+                                self._stability_record(
+                                    "mt5.connect_failed",
+                                    "warn",
+                                    duration_ms=connect_ms,
+                                    detail={
+                                        "code": self._last_error.get("code"),
+                                        "message": message,
+                                        "attempt": self._auth_failures,
+                                    },
+                                )
                 else:
                     if now - last_tick >= 0.10:
                         last_tick = now
@@ -330,18 +376,59 @@ class Mt5Worker(
                 self._last_error = {"code": -1, "message": str(exc)}
 
             self._last_iteration_ms = int((time.monotonic() - loop_started) * 1000)
+            stall_ms = int(getattr(self.cfg, "stability_stall_ms", 500) or 500)
+            if (
+                self._last_iteration_ms >= stall_ms
+                and time.monotonic() - last_stall_at >= 30.0
+            ):
+                # 同类卡顿最多 30 秒记一次，避免异常期间刷屏
+                last_stall_at = time.monotonic()
+                self._stability_record(
+                    "worker.stall",
+                    "warn",
+                    duration_ms=self._last_iteration_ms,
+                    detail={
+                        "queueDepth": self._queue.qsize()
+                        if self._queue is not None
+                        else 0
+                    },
+                )
             time.sleep(0.02)
 
-    def _note_command(self, method: str, seconds: float) -> None:
+    def _note_command(
+        self, method: str, seconds: float, error: tuple[str, str] | None = None
+    ) -> None:
         """记录命令耗时；超过服务端超时视为慢命令，写审计便于事后定位。"""
         self._command_count += 1
         ms = int(seconds * 1000)
         self._last_command = {"method": method, "ms": ms, "at": int(time.time())}
         self._slowest_command_ms = max(self._slowest_command_ms, ms)
+        self._stability_record(
+            "command",
+            method=method,
+            duration_ms=ms,
+            detail={"ok": error is None},
+        )
+        if error is not None:
+            code, message = error
+            self._stability_record(
+                "command.error",
+                "warn",
+                method=method,
+                duration_ms=ms,
+                detail={"code": code, "message": message},
+            )
         limit = command_timeout(method)
         if seconds < limit:
             return
         log.warning("command %s took %.1fs (limit %.1fs)", method, seconds, limit)
+        self._stability_record(
+            "command.slow",
+            "warn",
+            method=method,
+            duration_ms=ms,
+            detail={"limitMs": int(limit * 1000)},
+        )
         try:
             self.store.audit(
                 "command.slow",
@@ -349,6 +436,28 @@ class Mt5Worker(
             )
         except Exception:  # noqa: BLE001
             pass
+
+    def _stability_record(
+        self,
+        kind: str,
+        severity: str = "info",
+        *,
+        login: int = 0,
+        method: str | None = None,
+        duration_ms: int | None = None,
+        detail: dict | None = None,
+    ) -> None:
+        """统一入口：测试用 __new__ 构造的 worker 没有记录器时静默跳过。"""
+        recorder = getattr(self, "_stability", None)
+        if recorder is not None:
+            recorder.record(
+                kind,
+                severity,
+                login=login,
+                method=method,
+                duration_ms=duration_ms,
+                detail=detail,
+            )
 
     # ---------- connection ----------
 
@@ -406,7 +515,7 @@ class Mt5Worker(
             "risk": self._risk,
             "serverTime": int(time.time()),
             "serverOffset": int(self._server_offset),
-            "version": "0.9.16",
+            "version": APP_VERSION,
             # 启动时的 SQLite 完整性自检结果（后台线程执行）
             "database": self.database_status(),
             # 运行观测：队列积压、慢命令、当前正在执行的命令、事件循环上一轮耗时
@@ -420,6 +529,34 @@ class Mt5Worker(
                 "lastIterationMs": self._last_iteration_ms,
             },
         }
+
+    def _stability_summary(self, p: dict) -> dict:
+        """稳定性面板数据：进程、连接、命令、对账、计划与按天趋势。"""
+        recorder = getattr(self, "_stability", None)
+        try:
+            days = int(p.get("days") or 7)
+        except (TypeError, ValueError):
+            days = 7
+        if recorder is None:
+            return {
+                "generatedAt": int(time.time()),
+                "days": days,
+                "timezone": "local",
+                "process": {"version": APP_VERSION},
+                "connection": {"connected": self._connected},
+                "commands": {},
+                "reconcile": {},
+                "plans": {},
+                "risk": {},
+                "byDay": [],
+                "recent": [],
+            }
+        return recorder.summary(
+            days=days,
+            login=self._login(),
+            connected=self._connected,
+            version=APP_VERSION,
+        )
 
     def _reload_notifier(self) -> None:
         """通道配置变化后热替换发送队列；不 join 旧线程，避免 SMTP 超时卡住工作线程。"""
@@ -547,6 +684,7 @@ class Mt5Worker(
             "system.halt": self._halt,
             "system.resume": self._resume,
             "system.reconcile": self._reconcile_now,
+            "system.stability": self._stability_summary,
             "risk.status": lambda _: self._risk or self._compute_risk(),
             "symbols.list": self._symbols_list,
             "symbol.info": self._symbol_info,
@@ -1151,7 +1289,7 @@ class Mt5Worker(
 
     # ---------- reconciliation ----------
 
-    def _reconcile(self) -> dict[str, int]:
+    def _reconcile(self, trigger: str = "auto") -> dict[str, int]:
         """把发送中/未知的意图与 MT5 实际状态对齐。
 
         order.place 按 clientOrderId 前缀查挂单/持仓/成交；
@@ -1185,6 +1323,10 @@ class Mt5Worker(
             else:
                 result = self._reconcile_command(method, intent)
             self._apply_reconcile_result(intent, method, result, stats)
+        if stats["checked"]:
+            self._stability_record(
+                "reconcile.run", detail={"trigger": trigger, **stats}
+            )
         return stats
 
     @staticmethod
@@ -1382,8 +1524,20 @@ class Mt5Worker(
                 stats["applied"] += 1
             elif state == "not_applied":
                 stats["notApplied"] += 1
+                self._stability_record(
+                    "reconcile.not_applied",
+                    "warn",
+                    login=login,
+                    detail={"clientId": cid, "method": method},
+                )
             else:
                 stats["notFound"] += 1
+                self._stability_record(
+                    "reconcile.not_found",
+                    "warn",
+                    login=login,
+                    detail={"clientId": cid, "method": method},
+                )
             self.store.audit(
                 f"reconcile.{state}", {"clientId": cid, "method": method, **detail}
             )
@@ -1396,7 +1550,7 @@ class Mt5Worker(
     def _reconcile_now(self, _p: dict) -> dict:
         if not self._connected:
             raise GatewayError("DISCONNECTED", "MT5 终端未连接")
-        stats = self._reconcile()
+        stats = self._reconcile("manual")
         self.store.audit("reconcile.manual", stats)
         return stats
 

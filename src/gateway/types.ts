@@ -359,6 +359,8 @@ export interface RiskStatus {
   haltReason: string;
   canTrade: boolean;
   blockReason: string;
+  /** 拦截分类：halted / data_unavailable / daily_loss / cooldown / max_trades */
+  blockCode?: string;
 }
 
 export interface BreakevenResult {
@@ -1677,4 +1679,90 @@ export interface AiViewsResult {
   evaluated: number;
   checkedAt: number;
   disclaimer: string;
+}
+
+/** 稳定性事件（网关 SQLite，90 天保留，仅本机） */
+export interface StabilityEvent {
+  ts: number;
+  kind: string;
+  severity: 'info' | 'warn' | 'error';
+  method: string | null;
+  durationMs: number | null;
+  detail: Record<string, unknown>;
+}
+
+/** 按本机自然日聚合的一行 */
+export interface StabilityDay {
+  day: string;
+  starts: number;
+  restarts: number;
+  connects: number;
+  disconnects: number;
+  disconnectSec: number;
+  connectFailed: number;
+  commands: number;
+  errors: number;
+  timeouts: number;
+  unknown: number;
+  slow: number;
+  p50Ms: number;
+  p95Ms: number;
+  reconcileRuns: number;
+  reconcileNotFound: number;
+  reconcileNotApplied: number;
+  reconcileSkipped: number;
+  planFailures: number;
+  intentsRecovered: number;
+  intentsDropped: number;
+  riskUnavailable: number;
+  riskBlocked: number;
+}
+
+export interface StabilitySummary {
+  generatedAt: number;
+  days: number;
+  timezone: 'local';
+  process: {
+    version: string;
+    bootId: string;
+    startedAt: number;
+    uptimeSec: number;
+    starts: number;
+    restartsDuringSession: number;
+  };
+  connection: {
+    connected: boolean | null;
+    connects: number;
+    disconnects: number;
+    disconnectSec: number;
+    connectFailed: number;
+  };
+  commands: {
+    total: number;
+    errors: number;
+    timeouts: number;
+    unknown: number;
+    slow: number;
+    p50Ms: number;
+    p95Ms: number;
+    maxMs: number;
+  };
+  reconcile: {
+    runs: number;
+    notFound: number;
+    notApplied: number;
+    skipped: number;
+  };
+  plans: {
+    stepFailures: number;
+    intentsRecovered: number;
+    intentsDropped: number;
+  };
+  risk: {
+    unavailable: number;
+    blocked: number;
+    topReasons: Array<{ reason: string; count: number }>;
+  };
+  byDay: StabilityDay[];
+  recent: StabilityEvent[];
 }

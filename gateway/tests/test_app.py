@@ -57,6 +57,23 @@ class FakeWorker:
         return future
 
 
+class FakeRecorder:
+    def __init__(self) -> None:
+        self.events: list[dict] = []
+
+    def record(self, kind, severity="info", *, login=0, method=None, duration_ms=None, detail=None):
+        self.events.append(
+            {
+                "kind": kind,
+                "severity": severity,
+                "login": login,
+                "method": method,
+                "duration_ms": duration_ms,
+                "detail": detail,
+            }
+        )
+
+
 class FakeSocket:
     def __init__(self, fail: bool = False) -> None:
         self.fail = fail
@@ -305,6 +322,8 @@ def test_只读命令超时返回TIMEOUT(client, gateway, monkeypatch):
     import mt5_worker
 
     _, worker = gateway
+    recorder = FakeRecorder()
+    worker._stability = recorder
     worker.stall.add("ping")
     monkeypatch.setitem(mt5_worker.COMMAND_TIMEOUTS, "ping", 0.05)
     manager, ws, _ = open_ws(client)
@@ -318,12 +337,17 @@ def test_只读命令超时返回TIMEOUT(client, gateway, monkeypatch):
     assert reply["id"] == 11
     assert reply["error"]["code"] == "TIMEOUT"
     assert worker.reconcile_requests == []
+    events = [item for item in recorder.events if item["kind"] != "ws.disconnect"]
+    assert [item["kind"] for item in events] == ["ws.connect", "command.timeout"]
+    assert events[-1]["method"] == "ping"
 
 
 def test_下单命令超时返回RESULT_UNKNOWN并请求对账(client, gateway, monkeypatch):
     import mt5_worker
 
     _, worker = gateway
+    recorder = FakeRecorder()
+    worker._stability = recorder
     worker.stall.add("order.place")
     monkeypatch.setitem(mt5_worker.COMMAND_TIMEOUTS, "order.place", 0.05)
     manager, ws, _ = open_ws(client)
@@ -338,6 +362,9 @@ def test_下单命令超时返回RESULT_UNKNOWN并请求对账(client, gateway, 
     assert reply["error"]["code"] == "RESULT_UNKNOWN"
     assert "自动对账" in reply["error"]["message"]
     assert worker.reconcile_requests == ["order.place"]
+    events = [item for item in recorder.events if item["kind"] != "ws.disconnect"]
+    assert [item["kind"] for item in events] == ["ws.connect", "command.result_unknown"]
+    assert events[-1]["severity"] == "warn"
 
 
 def test_无效JSON返回BAD_JSON(client):
@@ -383,6 +410,25 @@ def test_断开后移除客户端(client, gateway):
             break
         time.sleep(0.01)
     assert module.clients == {}
+
+
+def test_连接与断开记录稳定性事件(client, gateway):
+    _, worker = gateway
+    recorder = FakeRecorder()
+    worker._stability = recorder
+
+    manager, _, _ = open_ws(client)
+    manager.__exit__(None, None, None)
+
+    for _ in range(100):
+        if any(item["kind"] == "ws.disconnect" for item in recorder.events):
+            break
+        time.sleep(0.01)
+
+    kinds = [item["kind"] for item in recorder.events]
+    assert kinds == ["ws.connect", "ws.disconnect"]
+    assert recorder.events[0]["detail"]["clients"] == 1
+    assert recorder.events[1]["duration_ms"] >= 0
 
 
 # ---------- 广播 ----------
