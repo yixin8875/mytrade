@@ -3,6 +3,21 @@ from __future__ import annotations
 from worker_base import *  # noqa: F401,F403
 from worker_base import _num  # noqa: F401
 
+# MT5 deal.type：2..6 是入金/出金/赠金/修正等账户资金流，7..11 是独立佣金类成本
+EXTERNAL_FLOW_TYPES = frozenset({2, 3, 4, 5, 6})
+COMMISSION_DEAL_TYPES = frozenset({7, 8, 9, 10, 11})
+DAY_BASELINE_KEY = "risk.dayBaseline"
+
+
+def _deal_net(deal: Any) -> float:
+    """一笔成交对已实现盈亏的净贡献。"""
+    return (
+        float(getattr(deal, "profit", 0) or 0)
+        + float(getattr(deal, "swap", 0) or 0)
+        + float(getattr(deal, "commission", 0) or 0)
+        + float(getattr(deal, "fee", 0) or 0)
+    )
+
 
 class WorkerRisk:
     def _require_account(self) -> dict:
@@ -54,7 +69,9 @@ class WorkerRisk:
         account = self._account or {}
         limits = self._limits
         day_start = self._day_start()
+        login = self._login()
 
+        history_ok = True
         deals: list[Any] = []
         try:
             raw = mt5.history_deals_get(
@@ -62,25 +79,25 @@ class WorkerRisk:
             )
             if raw:
                 deals = [d for d in raw if int(getattr(d, "time", 0)) >= day_start]
-        except Exception:  # noqa: BLE001 - 历史读不到时按 0 处理
+        except Exception:  # noqa: BLE001 - 读不到不能当成「今日没亏」，交给闸门兜底
+            history_ok = False
             deals = []
 
-        # DEAL_TYPE_BALANCE(2) 及以后是出入金等非交易记录
+        # 0/1 是买卖成交；7..11 是独立佣金/隔夜费，计入已实现成本但不计入开仓次数
         trades = [d for d in deals if int(getattr(d, "type", 2)) < 2]
-        realized = sum(
-            float(d.profit)
-            + float(d.swap)
-            + float(d.commission)
-            + float(getattr(d, "fee", 0) or 0)
-            for d in trades
-        )
+        costs = [d for d in deals if int(getattr(d, "type", 2)) in COMMISSION_DEAL_TYPES]
+        flows = [d for d in deals if int(getattr(d, "type", 2)) in EXTERNAL_FLOW_TYPES]
+        realized = sum(_deal_net(d) for d in trades) + sum(_deal_net(d) for d in costs)
+        external_flow = sum(float(getattr(d, "profit", 0) or 0) for d in flows)
         floating = sum(
             float(p.get("profit") or 0) + float(p.get("swap") or 0) for p in self._positions
         )
         day_pnl = realized + floating
 
         balance = float(account.get("balance") or 0)
-        day_start_balance = balance - realized
+        day_start_balance, baseline_source = self._resolve_day_baseline(
+            day_start, login, balance, realized, external_flow, history_ok
+        )
         limit = (
             max(0.0, day_start_balance * limits["daily_loss_pct"] / 100.0)
             if limits["daily_loss_pct"] > 0
@@ -123,6 +140,8 @@ class WorkerRisk:
         block_reason = ""
         if halted:
             block_reason = "已停机：" + str((self._halted or {}).get("reason") or "手动停止")
+        elif not history_ok:
+            block_reason = "风控数据不可用：无法读取当日成交，已暂停开仓"
         elif limit > 0 and daily_loss >= limit:
             block_reason = f"今日亏损 {daily_loss:.2f} 已达上限 {limit:.2f}"
         elif cooldown_remaining > 0:
@@ -138,6 +157,10 @@ class WorkerRisk:
             "dailyLoss": round(daily_loss, 2),
             "dailyLossLimit": round(limit, 2),
             "remaining": round(remaining, 2),
+            "externalFlow": round(external_flow, 2),
+            "baselineSource": baseline_source,
+            "dataOk": history_ok,
+            "serverDayStart": int(day_start),
             "tradesToday": len(entries),
             "maxTrades": int(limits["max_trades_per_day"] or 0),
             "consecutiveLosses": consecutive,
@@ -150,14 +173,80 @@ class WorkerRisk:
             "blockReason": block_reason,
         }
 
+    def _resolve_day_baseline(
+        self,
+        day_start: int,
+        login: int,
+        balance: float,
+        realized: float,
+        external_flow: float,
+        history_ok: bool,
+    ) -> tuple[float, str]:
+        """返回当日起始余额与来源。
+
+        当天第一次算出来就落库，之后余额再变（成交、入出金）也不重算，
+        避免基准随账户余额漂移。历史读不到时无法反推，来源记为 none。
+        """
+        if login:
+            try:
+                cached = self.store.get_state(DAY_BASELINE_KEY, login)
+            except Exception:  # noqa: BLE001 - 状态读取失败不能影响风控
+                cached = None
+            if isinstance(cached, dict) and int(cached.get("dayStart") or 0) == int(day_start):
+                try:
+                    return float(cached["balance"]), str(cached.get("source") or "recorded")
+                except (KeyError, TypeError, ValueError):
+                    pass
+        if not history_ok or not login:
+            return balance, "none"
+        # 反推：当前余额 = 日初余额 + 净入出金 + 当日已实现，所以日初余额要扣掉后两项
+        inferred = balance - realized - external_flow
+        record = {
+            "dayStart": int(day_start),
+            "balance": round(inferred, 2),
+            "source": "inferred",
+            "at": int(time.time()),
+        }
+        try:
+            self.store.set_state(DAY_BASELINE_KEY, record, login)
+            self.store.audit("risk.baseline", record)
+        except Exception:  # noqa: BLE001 - 落库失败只影响基准稳定性
+            pass
+        return inferred, "inferred"
+
+    def _risk_unavailable(self, reason: str) -> dict:
+        """风控算不出来时的兜底状态：字段照常给，但禁止开仓。"""
+        limits = self._limits
+        return {
+            "dayStartBalance": 0.0,
+            "dayPnl": 0.0,
+            "dailyLoss": 0.0,
+            "dailyLossLimit": 0.0,
+            "remaining": 0.0,
+            "tradesToday": 0,
+            "maxTrades": int(limits["max_trades_per_day"] or 0),
+            "consecutiveLosses": 0,
+            "maxConsecutiveLosses": int(limits["max_consecutive_losses"] or 0),
+            "cooldownUntil": 0,
+            "cooldownRemainingSec": 0,
+            "halted": bool(self._halted),
+            "haltReason": str((self._halted or {}).get("reason") or ""),
+            "canTrade": False,
+            "blockReason": reason,
+            "externalFlow": 0.0,
+            "baselineSource": "none",
+            "dataOk": False,
+            "serverDayStart": int(self._day_start()),
+        }
+
     def _poll_risk(self, force: bool = False) -> dict | None:
         if not self._connected or self._account is None:
             return self._risk
         try:
             risk = self._compute_risk()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001 - 算不出来时必须 fail-closed，不能沿用旧状态
             self._last_error = {"code": -1, "message": f"风控状态计算失败: {exc}"}
-            return self._risk
+            risk = self._risk_unavailable("风控数据不可用：状态计算失败，已暂停开仓")
         if force or risk != self._risk:
             self._risk = risk
             self._emit("risk", risk)

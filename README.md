@@ -327,7 +327,7 @@ RELEASE_PROXY=http://127.0.0.1:12000 npm run release -- --notes "这一版改了
 - 单笔最大手数 `max_lot`（默认 0.5）
 - 单笔最大风险 `max_risk_pct`（默认净值 1%）
 - 最大持仓数 `max_positions`（默认 3）
-- 当日亏损上限 `daily_loss_pct`（已实现 + 浮动，默认 2%）
+- 当日亏损上限 `daily_loss_pct`（已实现 + 浮动，默认 2%）：基准取服务器日切时的账户余额，当天首次计算后落库；入金/出金不计入盈亏、也不改变上限。历史成交读不到时禁止开仓并提示「风控数据不可用」，已持仓仍可平仓/改单
 - 连亏冷却 `max_consecutive_losses` / `cooldown_minutes`（默认 3 次 / 30 分钟）
 - 当日开仓次数上限 `max_trades_per_day`（默认 8）
 - 账户级风控覆盖：每个账户可在设置页单独收紧手数/风险等上限，未覆盖的项继承全局
@@ -537,4 +537,4 @@ mytrade/
 
 - 近期：布局保存、日志收益曲线图、执行质量趋势图。
 - 若拿到 Trading Platform（Broker API）授权，把 `priceLines.ts` 换成官方 `createOrderLine`/`createPositionLine`，并加成交箭头。**TradingView 库不得提交到公开仓库**，授权边界见 [docs/TRADINGVIEW_LIBRARY.md](docs/TRADINGVIEW_LIBRARY.md)。
-- 后续：完善对账与崩溃恢复、日亏基准、EA 执行通道、DOM。
+- 后续：完善对账与崩溃恢复、EA 执行通道。
