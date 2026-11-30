@@ -427,7 +427,15 @@ draft → validating → sending → accepted → working → filled
 - 接口：`daily.review.preview {date}` 返回 `{day, today, editable, metrics, review}`；`daily.review.save {date, best, worst, next}`；`daily.review.get {date}`；`daily.review.list {days≤90}`。保存成功写一条 `daily.review.save` 审计。
 - AI 草稿不新增后端接口：前端手动调用 `ai.review {kind:"day", date}`，失败只提示，不影响手动填写与保存。
 
-### 6.12 桌面自动更新
+### 6.12 挑战进度与风险预算
+
+- `gateway/challenge.py` 按账户保存一份规则（SQLite `challenges(login, payload, created_at, updated_at)`）：起始日期/起始余额、目标收益 %、单日最大亏损 %、总最大回撤 %、最少交易日、挑战天数、建议单笔风险 %。金额上限一律按起始余额折算，避免随权益增长漂移。
+- `challenge.get` 返回 `{config, progress, account}`：目标进度用 `equity - startBalance`；今日预算取风控 `dailyLoss`（已实现 + 浮动，服务器日切）与固定上限的差；总回撤取 `max(0, startBalance - equity)`；交易日按窗口内有平仓记录的本地自然日去重计数。
+- 状态优先级：单日亏损达到上限先判 `daily_loss`，其次总回撤达到上限 `total_loss`；利润达标且交易日足够 `passed`；超过期限 `expired`；否则 `active`。只展示，不触发停机/平仓，实盘限制仍由风控与门禁执行。
+- 建议单笔风险 = `equity × riskPerTradePct`，今日可做笔数 = `dailyRemaining ÷ 建议单笔风险`（向下取整）。
+- `challenge.save` 校验日期、余额与百分比（单日/总亏损至少一项大于 0），保存时写 `challenge.save` 审计；`challenge.reset` 删除规则。前端 `ChallengeCard` 挂在概览「今天」区，支持设置/调整/删除与手动刷新。
+
+### 6.13 桌面自动更新
 
 - Tauri 2 的 `tauri-plugin-updater` + `tauri-plugin-process`；`tauri.conf.json` 的 `plugins.updater` 指向 GitHub Releases 的 `latest.json`，Windows 更新包是签名的 NSIS `-setup.exe`，签名文件同名 `.sig`。
 - 前端 `src/lib/updater.ts` 封装 `check()` / `downloadAndInstall()` / `relaunch()`；`UpdatePanel` 启动 6 秒后静默检查（离线或没有 release 时不打扰），顶部「更新」手动检查。下载显示百分比与已下载大小，安装完成后自动重启。

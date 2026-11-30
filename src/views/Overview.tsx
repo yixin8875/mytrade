@@ -26,6 +26,7 @@ import { gateway } from '../gateway/client';
 import { goReplaySession } from '../replay/route';
 import { useReplay } from '../replay/store';
 import { StatsScopeBadge } from '../components/StatsScopePicker';
+import { ChallengeCard } from './Challenge';
 import {
   statsScopeArg,
   statsScopeKey,
@@ -707,6 +708,8 @@ function TodayBoard({ onNavigate }: { onNavigate: (page: Page) => void }) {
           </TodayAction>
         </TodayCard>
       </div>
+
+      <ChallengeCard />
     </section>
   );
 }

@@ -280,6 +280,17 @@ class Store:
                 )
                 """
             )
+            # 挑战规则：每个账户一份，payload 是目标/亏损上限/建议单笔风险
+            self._db.execute(
+                """
+                CREATE TABLE IF NOT EXISTS challenges (
+                    login INTEGER PRIMARY KEY,
+                    payload TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL
+                )
+                """
+            )
             # 复盘层：日笔记、策略手册、规则检查。全部与 journal 解耦，
             # journal 重建时这些注释不会跟着消失。
             self._db.execute(
@@ -2769,6 +2780,51 @@ class Store:
                 (int(login), start_day, end_day),
             ).fetchall()
         return [self._daily_review_row(row) for row in rows]
+
+    # ---------- 挑战规则 ----------
+
+    def challenge_get(self, login: int) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT * FROM challenges WHERE login=?", (int(login),)
+            ).fetchone()
+        if row is None:
+            return None
+        try:
+            payload = json.loads(row["payload"] or "{}")
+        except json.JSONDecodeError:
+            return None
+        return payload if isinstance(payload, dict) else None
+
+    def challenge_save(
+        self, login: int, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        now = int(time.time())
+        with self._lock:
+            self._db.execute(
+                """
+                INSERT INTO challenges (login, payload, created_at, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(login) DO UPDATE SET
+                    payload=excluded.payload,
+                    updated_at=excluded.updated_at
+                """,
+                (
+                    int(login),
+                    json.dumps(payload, ensure_ascii=False),
+                    now,
+                    now,
+                ),
+            )
+            self._db.commit()
+        return self.challenge_get(login) or {}
+
+    def challenge_delete(self, login: int) -> None:
+        with self._lock:
+            self._db.execute(
+                "DELETE FROM challenges WHERE login=?", (int(login),)
+            )
+            self._db.commit()
 
     # ---------- 错过机会 ----------
 

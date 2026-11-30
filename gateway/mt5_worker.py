@@ -4,6 +4,7 @@ import json
 
 import diagnostics
 from backfill import JournalBackfill
+from challenge import Challenge, ChallengeError
 from daily_review import DailyReview, DailyReviewError
 from lifecycle import parent_pid
 from stability import Stability
@@ -133,6 +134,7 @@ class Mt5Worker(
         self._review = Review(store, self._journal)
         self._routines = Routines(store)
         self._daily = DailyReview(store, self._journal, self._routines)
+        self._challenge = Challenge(store, self._journal)
         self._missed = Missed(store)
         self._score = Score(store, self._review)
         self._ai = AI(store, self._review, self._account_mgr.credentials, self._score)
@@ -862,6 +864,21 @@ class Mt5Worker(
             "daily.review.list": lambda p: self._daily_call(
                 lambda: self._daily.list(p, self._login())
             ),
+            "challenge.get": lambda p: self._challenge_call(
+                lambda: self._challenge.get(
+                    p,
+                    self._login(),
+                    self._account,
+                    self._risk,
+                    self._server_offset_value(),
+                )
+            ),
+            "challenge.save": lambda p: self._challenge_call(
+                lambda: self._challenge.save(p, self._login(), self._account)
+            ),
+            "challenge.reset": lambda p: self._challenge_call(
+                lambda: self._challenge.reset(p, self._login())
+            ),
             "missed.list": lambda p: self._missed_call(
                 lambda: self._missed.list(
                     p,
@@ -987,6 +1004,12 @@ class Mt5Worker(
         try:
             return thunk()
         except DailyReviewError as exc:
+            raise GatewayError(exc.code, exc.message) from exc
+
+    def _challenge_call(self, thunk: Callable[[], Any]) -> Any:
+        try:
+            return thunk()
+        except ChallengeError as exc:
             raise GatewayError(exc.code, exc.message) from exc
 
     def _ai_call(self, thunk: Callable[[], Any]) -> Any:
