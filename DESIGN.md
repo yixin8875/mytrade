@@ -139,8 +139,8 @@ const widget = new TradingView.widget({
 | `onReady` | 声明支持搜索、周期 `1/5/15/30/60/240/1D/1W/1M`、品种类型 |
 | `resolveSymbol` | 把 MT5 品种规格翻译成 TV 符号信息：`pricescale=10^digits`、`minmov`、`session`、`timezone`、`volume_precision`、`currency_code`、`pointvalue` |
 | `getBars` | 把 `from / to / countBack` 传给网关 `history.get`；MT5 原生周期直接取，避免前端聚合误差 |
-| `subscribeBars` | 网关按订阅推送当前 bar（同一 `time` 覆盖更新） |
-| `unsubscribeBars` | 取消订阅，网关停止推送 |
+| `subscribeBars` | 网关按订阅推送当前 bar（同一 `time` 覆盖更新）；订阅带数据源实例 id，网关按 id 去重计数 |
+| `unsubscribeBars` | 只退自己的订阅；同 `(symbol, resolution)` 的其他图/页面不受影响 |
 | `getQuotes/subscribeQuotes` | 自选列表买卖价、涨跌幅 |
 | `getServerTime` | 用网关时间校正本地时钟偏移 |
 
@@ -149,7 +149,8 @@ const widget = new TradingView.widget({
 - 向左翻页：TradingView 带上 `periodParams.from / to`，网关用 `copy_rates_range(symbol, tf, from, to)` 只取这一段并截到 `count` 根。
 - 时区：MT5 Python 把 `datetime` 当本地墙钟换算时间戳，而 K 线 `time` 按「服务器时间当 UTC」处理，所以区间参数用 `datetime.fromtimestamp(ts)`（本地墙钟）构造，不能直接 `utcfromtimestamp`。
 - 休市窗口：请求区间为空时，网关最多向前探 6 个窗口，找到最近一段有数据的 K 线返回；前端不再按 `from` 截断，图表因此能跨过周末继续加载。
-- 实时：网关维护每个 `(symbol, resolution)` 的"当前 bar"，tick 到达时更新 `high/low/close`，每 200–250ms 推送一次。
+- 实时：网关维护每个 `(symbol, resolution)` 的"当前 bar"，tick 到达时更新 `high/low/close`，每 200–250ms 推送一次；订阅按数据源实例 id 计数，多个图/页面同看一个周期时互不影响。
+- 断线重连：睡眠、切网或网关重启会断开 WebSocket。重连成功后数据源立刻重发 `bars.subscribe` 并调用图表库的 `onResetCacheNeededCallback()`，让图表丢弃断线前的旧序列重新取历史；否则已打开的图会停在最后一根 K 线上，只有手动切周期/品种才会恢复。
 - 缺口：休市产生的空 bar 由 TV 处理，`resolveSymbol` 里声明正确的交易时段。
 - 深度取决于本机 MT5 已下载的历史与「图表中最大柱数」设置，请求大周期大 `count` 时会触发终端下载并可能短暂阻塞。
 
@@ -412,6 +413,7 @@ draft → validating → sending → accepted → working → filled
 ### 6.10 稳定性
 
 - 前端 WebSocket 断开自动重连（0.5s 起指数退避，上限 5s），重连后重新拉快照；`open` 事件触发一次全量刷新。
+- 图表数据源在 `open` 后重发 K 线订阅并触发图表库重取历史，断线期间漏掉的 bar 不会让图卡住。
 - 网关每 3 秒尝试重新 `initialize()` MT5；连上后 `_reconcile()` 按 `clientOrderId` 查挂单、持仓与最近 7 天成交，把 `sending/unknown` 意图修正为 `accepted` 或 `not_found`。
 - `system.reconcile` 可手动触发同一逻辑，返回 `{checked, found, notFound}` 并写审计。
 - `audit.query {date, kind, text, limit}` 读 UTC 日期 JSONL，kind 前缀过滤、text 整行模糊匹配，返回最新 N 条。

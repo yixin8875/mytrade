@@ -259,7 +259,12 @@ class WorkerMarket:
         symbol = str(p.get("symbol") or "")
         resolution = str(p.get("resolution") or "1")
         key = (symbol, resolution)
-        if key not in self._bar_subs:
+        # 同 (symbol, resolution) 可能被多张图/多个页面同时订阅：按订阅者集合计数，
+        # 一个订阅者取消时不能把别人的推送也停掉。订阅者 id 由前端数据源实例生成，
+        # 断线重连重发订阅时复用同一个 id，不会重复计数。
+        subscriber = str(p.get("subscriber") or "default")
+        state = self._bar_subs.get(key)
+        if state is None:
             if month_multiple(resolution):
                 # 图表库自己合成 3M/12M，不需要网关推送；Pine 只读历史
                 raise GatewayError(
@@ -274,7 +279,7 @@ class WorkerMarket:
             if rates is None or len(rates) == 0:
                 raise GatewayError("NO_DATA", f"无法读取 {symbol} 当前 K 线")
             last = rates[-1]
-            self._bar_subs[key] = {
+            state = {
                 "bar": {
                     "time": int(last["time"]),
                     "open": float(last["open"]),
@@ -284,11 +289,25 @@ class WorkerMarket:
                     "volume": float(last["tick_volume"]),
                 },
                 "last_push": 0.0,
+                "subscribers": set(),
             }
+            self._bar_subs[key] = state
+        state.setdefault("subscribers", set()).add(subscriber)
         return {"symbol": symbol, "resolution": resolution}
 
     def _bars_unsubscribe(self, p: dict) -> dict:
-        self._bar_subs.pop((str(p.get("symbol") or ""), str(p.get("resolution") or "")), None)
+        key = (str(p.get("symbol") or ""), str(p.get("resolution") or ""))
+        subscriber = str(p.get("subscriber") or "default")
+        state = self._bar_subs.get(key)
+        if state is not None:
+            subscribers = state.get("subscribers")
+            if subscribers is None:
+                # 旧状态（没有订阅者集合）直接移除，保持向后兼容
+                self._bar_subs.pop(key, None)
+            else:
+                subscribers.discard(subscriber)
+                if not subscribers:
+                    self._bar_subs.pop(key, None)
         return {"ok": True}
 
     def _emit_tick(self, symbol: str) -> None:

@@ -63,10 +63,73 @@ interface BarListener {
   off: () => void;
   symbol: string;
   resolution: string;
+  /** 图表库的「缓存失效」回调：告诉库重新 getBars，用于断线期间漏掉的 K 线 */
+  onReset: () => void;
 }
 
+/** 断线重连后重发订阅、重建序列；同一实例的订阅 id 不变，网关按 id 幂等去重 */
 export class GatewayDatafeed implements IDatafeedChartApi {
   private listeners = new Map<string, BarListener>();
+  /** 本数据源实例的订阅身份：重连复用，网关据此做引用计数，不会重复计数 */
+  private readonly subscriberId = `df-${Math.random().toString(36).slice(2, 10)}`;
+  private offState: (() => void) | null = null;
+  /** 已经历过一次 open；用于区分首次连接与断线重连 */
+  private seenOpen = false;
+  private disposed = false;
+
+  constructor() {
+    // 网关断线（睡眠/切网/网关重启）期间图表收不到任何 bar，库不会自己重取历史。
+    // 重连成功后重发订阅并通知库清缓存，否则已打开的图表会一直停在断线前那根 K 线上，
+    // 只有手动切周期/品种（触发一次全新 getBars）才会恢复。
+    this.offState = gateway.onState((state) => {
+      if (state === 'open') {
+        const reconnect = this.seenOpen;
+        this.seenOpen = true;
+        if (reconnect) this.resync();
+      }
+    });
+  }
+
+  /** 断线重连后：重发订阅 + 让图表库丢弃旧序列重新取数 */
+  private resync(): void {
+    if (this.disposed) return;
+    for (const listener of this.listeners.values()) {
+      gateway
+        .call('bars.subscribe', {
+          symbol: listener.symbol,
+          resolution: listener.resolution,
+          subscriber: this.subscriberId,
+        })
+        .catch(() => {});
+      // 放到下一个宏任务，避免在库的连接回调里同步触发重取
+      window.setTimeout(() => {
+        if (this.disposed) return;
+        try {
+          listener.onReset();
+        } catch {
+          /* 库已销毁该序列时忽略 */
+        }
+      }, 0);
+    }
+  }
+
+  /** 图表销毁时注销事件监听与本实例的全部订阅 */
+  dispose(): void {
+    this.disposed = true;
+    this.offState?.();
+    this.offState = null;
+    for (const listener of this.listeners.values()) {
+      listener.off();
+      gateway
+        .call('bars.unsubscribe', {
+          symbol: listener.symbol,
+          resolution: listener.resolution,
+          subscriber: this.subscriberId,
+        })
+        .catch(() => {});
+    }
+    this.listeners.clear();
+  }
 
   onReady(callback: (configuration: DatafeedConfiguration) => void): void {
     // TradingView 要求异步回调
@@ -188,6 +251,7 @@ export class GatewayDatafeed implements IDatafeedChartApi {
     resolution: ResolutionString,
     onTick: SubscribeBarsCallback,
     listenerGuid: string,
+    onResetCacheNeededCallback: () => void,
   ): void {
     const off = gateway.on('bar', (data) => {
       const payload = data as { symbol: string; resolution: string; bar: GatewayBar };
@@ -198,8 +262,15 @@ export class GatewayDatafeed implements IDatafeedChartApi {
       off,
       symbol: symbolInfo.name,
       resolution,
+      onReset: onResetCacheNeededCallback,
     });
-    gateway.call('bars.subscribe', { symbol: symbolInfo.name, resolution }).catch(() => {});
+    gateway
+      .call('bars.subscribe', {
+        symbol: symbolInfo.name,
+        resolution,
+        subscriber: this.subscriberId,
+      })
+      .catch(() => {});
   }
 
   unsubscribeBars(listenerGuid: string): void {
@@ -208,7 +279,11 @@ export class GatewayDatafeed implements IDatafeedChartApi {
     listener.off();
     this.listeners.delete(listenerGuid);
     gateway
-      .call('bars.unsubscribe', { symbol: listener.symbol, resolution: listener.resolution })
+      .call('bars.unsubscribe', {
+        symbol: listener.symbol,
+        resolution: listener.resolution,
+        subscriber: this.subscriberId,
+      })
       .catch(() => {});
   }
 
