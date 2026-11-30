@@ -75,13 +75,20 @@ export function AuditPanel() {
 
   const reconcile = async () => {
     try {
-      const result = await gateway.call<{ checked: number; found: number; notFound: number }>(
-        'system.reconcile',
-        {},
-      );
+      const result = await gateway.call<{
+        checked: number;
+        found: number;
+        notFound: number;
+        applied?: number;
+        notApplied?: number;
+      }>('system.reconcile', {});
+      const applied = result.applied ?? 0;
+      const notApplied = result.notApplied ?? 0;
+      const commandText =
+        applied || notApplied ? `，命令生效 ${applied}，未生效 ${notApplied}` : '';
       notify(
-        result.notFound > 0 ? 'error' : 'success',
-        `对账完成：检查 ${result.checked}，找到 ${result.found}，未找到 ${result.notFound}`,
+        result.notFound > 0 || notApplied > 0 ? 'error' : 'success',
+        `对账完成：检查 ${result.checked}，找到 ${result.found}，未找到 ${result.notFound}${commandText}`,
       );
       await load();
     } catch (err) {
@@ -98,7 +105,7 @@ export function AuditPanel() {
         <Button
           onClick={reconcile}
           variant="outline"
-          title="按 clientOrderId 与 MT5 挂单/持仓/近 7 天成交重新对账"
+          title="按 clientOrderId 与 MT5 挂单/持仓/成交重新对账，并核对改单/撤单/平仓是否生效"
         >
           <RefreshCw size={14} strokeWidth={1.5} />
           立即对账

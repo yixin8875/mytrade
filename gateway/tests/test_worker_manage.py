@@ -1,5 +1,7 @@
 """挂单/持仓管理：改单、撤单、保本、移动止损、平仓与重启对账。"""
 
+import json
+import time
 import types
 from pathlib import Path
 
@@ -97,6 +99,9 @@ class FakeStore:
 
     def get_intent(self, client_id: str, login: int = 0):
         return self.intents.get(client_id)
+
+    def save_intent(self, intent: dict) -> None:
+        self.intents[intent["client_id"]] = dict(intent)
 
     def update_intent(self, client_id: str, state: str, **fields) -> None:
         self.updates.append((client_id, state, fields))
@@ -911,12 +916,21 @@ def test_对账纠正发送中与未知意图(make):
     ]
     worker._orders = [{"ticket": 11, "comment": "cid-order-extra"}]
     worker._positions = [{"ticket": 22, "comment": "cid-position-extra"}]
-    deal = types.SimpleNamespace(comment="cid-deal", position_id=33, order=0, ticket=0)
+    deal = types.SimpleNamespace(
+        comment="cid-deal", position_id=33, order=0, ticket=0, time=int(time.time())
+    )
     mt5_worker.mt5.history_deals_get = lambda *args, **kwargs: [deal]
 
     stats = worker._reconcile()
 
-    assert stats == {"checked": 4, "found": 3, "notFound": 1}
+    assert stats == {
+        "checked": 4,
+        "found": 3,
+        "notFound": 1,
+        "applied": 0,
+        "notApplied": 0,
+        "skipped": 0,
+    }
     assert (
         "cid-order",
         "accepted",
@@ -924,12 +938,12 @@ def test_对账纠正发送中与未知意图(make):
     ) in worker.store.updates
     assert (
         "cid-position",
-        "accepted",
+        "filled",
         {"ticket": 22, "error": None, "login": 111},
     ) in worker.store.updates
     assert (
         "cid-deal",
-        "accepted",
+        "filled",
         {"ticket": 33, "error": None, "login": 111},
     ) in worker.store.updates
     assert (
@@ -941,7 +955,10 @@ def test_对账纠正发送中与未知意图(make):
         "reconcile.found",
         {"clientId": "cid-order", "ticket": 11},
     ) in worker.store.audits
-    assert ("reconcile.not_found", {"clientId": "cid-missing"}) in worker.store.audits
+    assert (
+        "reconcile.not_found",
+        {"clientId": "cid-missing", "method": "order.place"},
+    ) in worker.store.audits
 
 
 def test_对账时历史查询失败仍按挂单持仓判断(make):
@@ -950,7 +967,10 @@ def test_对账时历史查询失败仍按挂单持仓判断(make):
     worker.store.intents["_recent"] = [{"client_id": "cid", "state": "sending"}]
     worker._orders = [{"ticket": 4, "comment": "cid"}]
 
-    assert worker._reconcile() == {"checked": 1, "found": 1, "notFound": 0}
+    stats = worker._reconcile()
+    assert stats["checked"] == 1
+    assert stats["found"] == 1
+    assert stats["notFound"] == 0
 
 
 def test_对账忽略已完成意图(make):
@@ -961,8 +981,273 @@ def test_对账忽略已完成意图(make):
         {"client_id": "c", "state": "accepted"},
     ]
 
-    assert worker._reconcile() == {"checked": 0, "found": 0, "notFound": 0}
+    stats = worker._reconcile()
+    assert stats == {
+        "checked": 0,
+        "found": 0,
+        "notFound": 0,
+        "applied": 0,
+        "notApplied": 0,
+        "skipped": 0,
+    }
     assert worker.store.updates == []
+
+
+def cmd_intent(
+    *,
+    cid="cmd-1",
+    method="order.modify",
+    ticket=5,
+    params=None,
+    before=None,
+    symbol="EURUSD",
+    side="buy",
+    volume=1.0,
+    state="sending",
+):
+    return {
+        "client_id": cid,
+        "state": state,
+        "ticket": ticket,
+        "method": method,
+        "symbol": symbol,
+        "side": side,
+        "volume": volume,
+        "created_at": int(time.time()) - 60,
+        "request": json.dumps(
+            {"params": params or {"ticket": ticket}, "before": before or {}},
+            ensure_ascii=False,
+        ),
+    }
+
+
+def test_对账改单已生效(make):
+    worker, _, _ = make()
+    worker._orders = [
+        {
+            "ticket": 5,
+            "symbol": "EURUSD",
+            "side": "buy",
+            "price": 1999.0,
+            "sl": 1999.5,
+            "tp": 2002.0,
+            "comment": "x",
+        }
+    ]
+    worker.store.intents["_recent"] = [
+        cmd_intent(params={"ticket": 5, "sl": 1999.5}, before={"sl": 1998.0})
+    ]
+
+    stats = worker._reconcile()
+
+    assert stats["applied"] == 1
+    assert ("cmd-1", "done", {"error": None, "login": 111}) in worker.store.updates
+    assert (
+        "reconcile.done",
+        {"clientId": "cmd-1", "method": "order.modify"},
+    ) in worker.store.audits
+
+
+def test_对账改单未生效(make):
+    worker, _, _ = make()
+    worker._orders = [
+        {
+            "ticket": 5,
+            "symbol": "EURUSD",
+            "side": "buy",
+            "price": 1999.0,
+            "sl": 1998.5,
+            "tp": 2002.0,
+            "comment": "x",
+        }
+    ]
+    worker.store.intents["_recent"] = [
+        cmd_intent(params={"ticket": 5, "sl": 1999.5}, before={"sl": 1998.0})
+    ]
+
+    stats = worker._reconcile()
+
+    assert stats["notApplied"] == 1
+    assert ("cmd-1", "not_applied", {"error": None, "login": 111}) in worker.store.updates
+
+
+def test_对账撤单已生效(make):
+    worker, _, _ = make()
+    worker._orders = []
+    worker.store.intents["_recent"] = [cmd_intent(method="order.cancel")]
+
+    stats = worker._reconcile()
+
+    assert stats["applied"] == 1
+
+
+def test_对账撤单未生效(make):
+    worker, _, _ = make()
+    worker._orders = [
+        {"ticket": 5, "symbol": "EURUSD", "side": "buy", "comment": "x"}
+    ]
+    worker.store.intents["_recent"] = [cmd_intent(method="order.cancel")]
+
+    stats = worker._reconcile()
+
+    assert stats["notApplied"] == 1
+
+
+def test_对账平仓部分成交也算生效(make):
+    worker, _, _ = make()
+    worker._positions = [
+        {"ticket": 5, "symbol": "EURUSD", "side": "buy", "volume": 0.5}
+    ]
+    worker.store.intents["_recent"] = [
+        cmd_intent(
+            method="position.close",
+            params={"ticket": 5, "volume": 0.5},
+            before={"volume": 1.0},
+            volume=0.5,
+        )
+    ]
+
+    stats = worker._reconcile()
+
+    assert stats["applied"] == 1
+
+
+def test_对账保本已生效(make):
+    worker, _, _ = make()
+    worker._positions = [
+        {
+            "ticket": 5,
+            "symbol": "EURUSD",
+            "side": "buy",
+            "volume": 1.0,
+            "openPrice": 2000.0,
+            "sl": 2000.0,
+        }
+    ]
+    worker.store.intents["_recent"] = [
+        cmd_intent(method="position.breakeven", params={"ticket": 5})
+    ]
+
+    stats = worker._reconcile()
+
+    assert stats["applied"] == 1
+
+
+def test_对账历史不可用时不误判成交(make):
+    worker, _, state = make()
+    state["deals_error"] = True
+    worker.store.intents["_recent"] = [{"client_id": "cid", "state": "sending"}]
+
+    stats = worker._reconcile()
+
+    assert stats["skipped"] == 1
+    assert worker.store.updates == []
+
+
+def test_对账按品种排除同前缀挂单(make):
+    worker, _, _ = make()
+    worker._orders = [
+        {"ticket": 11, "symbol": "XAUUSD", "side": "buy", "comment": "cid-extra"}
+    ]
+    worker.store.intents["_recent"] = [
+        {"client_id": "cid", "state": "sending", "symbol": "EURUSD", "side": "buy"}
+    ]
+
+    stats = worker._reconcile()
+
+    assert stats["notFound"] == 1
+    assert (
+        "cid",
+        "not_found",
+        {"error": "重启后未在挂单/持仓/成交中找到", "login": 111},
+    ) in worker.store.updates
+
+
+def test_对账部分成交标记working(make):
+    worker, _, _ = make()
+    worker._positions = [
+        {
+            "ticket": 22,
+            "symbol": "EURUSD",
+            "side": "buy",
+            "volume": 0.5,
+            "comment": "cid-pos",
+        }
+    ]
+    worker.store.intents["_recent"] = [
+        {
+            "client_id": "cid",
+            "state": "sending",
+            "symbol": "EURUSD",
+            "side": "buy",
+            "volume": 1.0,
+        }
+    ]
+
+    stats = worker._reconcile()
+
+    assert stats["found"] == 1
+    assert (
+        "cid",
+        "working",
+        {"ticket": 22, "error": None, "login": 111},
+    ) in worker.store.updates
+
+
+def test_命令意图执行前落库并标记完成(make):
+    worker, _, _ = make()
+    worker._orders = [
+        {"ticket": 5, "symbol": "EURUSD", "side": "buy", "price": 1999.0, "sl": 1998.0}
+    ]
+    worker._dispatch = lambda method, params: {"ok": True}
+
+    assert worker._execute("order.modify", {"ticket": 5, "sl": 1999.5}) == {"ok": True}
+
+    row = next(iter(worker.store.intents.values()))
+    assert row["method"] == "order.modify"
+    assert row["ticket"] == 5
+    request = json.loads(row["request"])
+    assert request["params"]["sl"] == 1999.5
+    assert request["before"]["sl"] == 1998.0
+    assert (row["client_id"], "done", {"login": 111}) in worker.store.updates
+
+
+def test_命令意图拒绝时标记rejected(make):
+    worker, _, _ = make()
+
+    def boom(method, params):
+        raise GatewayError("NO_ORDER", "找不到挂单")
+
+    worker._dispatch = boom
+
+    with pytest.raises(GatewayError):
+        worker._execute("order.cancel", {"ticket": 5})
+
+    row = next(iter(worker.store.intents.values()))
+    assert (
+        row["client_id"],
+        "rejected",
+        {"error": "找不到挂单", "login": 111},
+    ) in worker.store.updates
+
+
+def test_命令意图异常时标记unknown(make):
+    worker, _, _ = make()
+
+    def boom(method, params):
+        raise RuntimeError("socket")
+
+    worker._dispatch = boom
+
+    with pytest.raises(RuntimeError):
+        worker._execute("position.close", {"ticket": 5})
+
+    row = next(iter(worker.store.intents.values()))
+    assert (
+        row["client_id"],
+        "unknown",
+        {"error": "RuntimeError: socket", "login": 111},
+    ) in worker.store.updates
 
 
 def test_手动对账要求已连接(make):

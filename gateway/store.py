@@ -144,7 +144,9 @@ class Store:
                     ticket INTEGER,
                     created_at INTEGER NOT NULL,
                     updated_at INTEGER NOT NULL,
-                    error TEXT
+                    error TEXT,
+                    method TEXT,
+                    request TEXT
                 )
                 """
             )
@@ -544,9 +546,14 @@ class Store:
                 self._db.execute(
                     f"ALTER TABLE {table} ADD COLUMN login INTEGER NOT NULL DEFAULT 0"
                 )
-        # 老库补一列：下单时填的策略标签
-        if "tag" not in self._columns("intents"):
+        # 老库补列：下单策略标签、命令方法（对账用）与原始参数
+        intent_columns = self._columns("intents")
+        if "tag" not in intent_columns:
             self._db.execute("ALTER TABLE intents ADD COLUMN tag TEXT")
+        if "method" not in intent_columns:
+            self._db.execute("ALTER TABLE intents ADD COLUMN method TEXT")
+        if "request" not in intent_columns:
+            self._db.execute("ALTER TABLE intents ADD COLUMN request TEXT")
         if "login" not in self._columns("journal"):
             self._rebuild_journal()
         # 初始风险（账户货币）与来源：成交止损 / 持仓止损 / 下单止损
@@ -869,14 +876,16 @@ class Store:
             self._db.execute(
                 """
                 INSERT INTO intents
-                    (client_id, login, symbol, side, type, volume, price, sl, tp, state, ticket, created_at, updated_at, error, tag)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    (client_id, login, symbol, side, type, volume, price, sl, tp, state, ticket, created_at, updated_at, error, tag, method, request)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(client_id) DO UPDATE SET
                     state=excluded.state,
                     ticket=excluded.ticket,
                     updated_at=excluded.updated_at,
                     error=excluded.error,
-                    tag=COALESCE(excluded.tag, intents.tag)
+                    tag=COALESCE(excluded.tag, intents.tag),
+                    method=COALESCE(excluded.method, intents.method),
+                    request=COALESCE(excluded.request, intents.request)
                 """,
                 (
                     intent["client_id"],
@@ -894,6 +903,8 @@ class Store:
                     now,
                     intent.get("error"),
                     intent.get("tag"),
+                    intent.get("method"),
+                    intent.get("request"),
                 ),
             )
             self._db.commit()
@@ -940,6 +951,7 @@ class Store:
                 SELECT 1 FROM intents
                 WHERE symbol=? AND side=? AND ABS(COALESCE(price, 0) - ?) < 0.0000001
                   AND created_at >= ? AND login=?
+                  AND (method IS NULL OR method='order.place')
                   AND state IN ('sending', 'accepted', 'filled', 'working')
                 LIMIT 1
                 """,
@@ -1108,6 +1120,7 @@ class Store:
                 rows = self._db.execute(
                     f"""SELECT ticket, sl FROM intents
                         WHERE login=? AND sl IS NOT NULL AND ticket IN ({marks})
+                          AND (method IS NULL OR method='order.place')
                         ORDER BY created_at ASC""",
                     (int(login), *chunk),
                 ).fetchall()

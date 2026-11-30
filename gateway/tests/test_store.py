@@ -1,5 +1,6 @@
 """存储层新增查询：初始止损映射与入场执行成本。"""
 
+import sqlite3
 import time
 from datetime import datetime, timezone
 
@@ -342,4 +343,67 @@ def test_journal_list_shares_filters_with_stats(tmp_path):
     reviewed = {row["position_id"]: row["reviewed_at"] for row in store.journal_list(login=1, since=0)}
     assert reviewed[1] is not None
     assert reviewed[2] is None
+
+
+def test_intent_sl_map_忽略命令意图(tmp_path):
+    store = Store(tmp_path)
+    command = _intent(5, 1.0600, 50)
+    command.update({"client_id": "cmd-5", "method": "position.modify"})
+    store.save_intent(command)
+    store.save_intent(_intent(5, 1.0700, 100))
+
+    assert store.intent_sl_map(1, [5]) == {5: 1.07}
+
+
+def test_命令意图不参与重复单判断(tmp_path):
+    store = Store(tmp_path)
+    now = int(time.time())
+    command = _intent(5, 1.07, now)
+    command.update(
+        {
+            "client_id": "cmd-5",
+            "method": "position.modify",
+            "price": 1.08,
+            "state": "sending",
+        }
+    )
+    store.save_intent(command)
+
+    assert store.recent_duplicate("EURUSD", "buy", 1.08, login=1) is False
+
+    store.save_intent(_intent(6, 1.07, now))
+    assert store.recent_duplicate("EURUSD", "buy", 1.08, login=1) is True
+
+
+def test_旧库补齐命令意图列(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    conn = sqlite3.connect(data / "mytrade.db")
+    conn.execute(
+        """
+        CREATE TABLE intents (
+            client_id TEXT PRIMARY KEY,
+            login INTEGER NOT NULL DEFAULT 0,
+            symbol TEXT NOT NULL,
+            side TEXT NOT NULL,
+            type TEXT NOT NULL,
+            volume REAL NOT NULL,
+            price REAL,
+            sl REAL,
+            tp REAL,
+            state TEXT NOT NULL,
+            ticket INTEGER,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            error TEXT
+        )
+        """
+    )
+    conn.commit()
+    conn.close()
+
+    store = Store(tmp_path)
+
+    columns = {row["name"] for row in store._db.execute("PRAGMA table_info(intents)")}
+    assert {"method", "request"} <= columns
 

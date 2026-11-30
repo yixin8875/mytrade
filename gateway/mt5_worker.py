@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 import diagnostics
 from backfill import JournalBackfill
 from worker_base import *  # noqa: F401,F403
@@ -11,6 +13,9 @@ from worker_market import WorkerMarket
 from worker_replay import WorkerReplay
 from worker_risk import WorkerRisk
 from worker_trading import WorkerTrading
+
+# 改单/撤单/平仓等可能已改变券商状态的命令：执行前落一条意图，超时/崩溃后可按方法核对
+COMMAND_INTENT_METHODS = frozenset(MUTATING_METHODS - {"order.place"})
 
 
 class Mt5Worker(
@@ -256,7 +261,7 @@ class Mt5Worker(
                 self._busy_since = started
                 self._busy_method = method
                 try:
-                    fut.set_result(self._dispatch(method, params))
+                    fut.set_result(self._execute(method, params))
                 except GatewayError as exc:
                     fut.set_exception(exc)
                 except Exception as exc:  # noqa: BLE001
@@ -428,6 +433,103 @@ class Mt5Worker(
                 new.start()
             if old is not None:
                 old.stop()
+
+    # ---------- command intents ----------
+
+    def _execute(self, method: str, params: dict) -> Any:
+        """命令执行入口：改单/撤单/平仓等先落意图，超时或崩溃后才能核对是否生效。"""
+        if method in COMMAND_INTENT_METHODS:
+            return self._execute_tracked(method, params)
+        return self._dispatch(method, params)
+
+    def _execute_tracked(self, method: str, params: dict) -> Any:
+        login = self._login()
+        client_id = self._command_client_id()
+        try:
+            self.store.save_intent(self._command_intent_row(method, params, client_id, login))
+        except Exception:  # noqa: BLE001 - 意图落库失败不能阻塞交易命令
+            client_id = ""
+        try:
+            result = self._dispatch(method, params)
+        except GatewayError as exc:
+            self._safe_update_intent(client_id, "rejected", error=exc.message, login=login)
+            raise
+        except Exception as exc:  # noqa: BLE001
+            self._safe_update_intent(
+                client_id, "unknown", error=f"{type(exc).__name__}: {exc}", login=login
+            )
+            raise
+        self._safe_update_intent(client_id, "done", login=login)
+        return result
+
+    def _safe_update_intent(self, client_id: str, state: str, **fields: Any) -> None:
+        if not client_id:
+            return
+        try:
+            self.store.update_intent(client_id, state, **fields)
+        except Exception:  # noqa: BLE001 - 对账状态写失败不影响命令结果
+            pass
+
+    def _command_client_id(self) -> str:
+        seq = int(getattr(self, "_command_seq", 0)) + 1
+        self._command_seq = seq
+        return f"cmd-{int(time.time() * 1000)}-{seq}"[:31]
+
+    def _command_intent_row(
+        self, method: str, params: dict, client_id: str, login: int
+    ) -> dict:
+        ticket = int(params.get("ticket") or 0)
+        order = self._cached_order(ticket) if method.startswith("order.") else None
+        position = self._cached_position(ticket) if method.startswith("position.") else None
+        item = order or position or {}
+        before = {
+            key: item.get(key)
+            for key in ("volume", "sl", "tp", "price", "symbol", "side")
+            if item.get(key) is not None
+        }
+        requested = {
+            key: params[key]
+            for key in (
+                "price",
+                "sl",
+                "tp",
+                "volume",
+                "symbol",
+                "offsetPoints",
+                "moveToBe",
+                "beOffsetPoints",
+            )
+            if key in params
+        }
+        return {
+            "client_id": client_id,
+            "login": login,
+            "symbol": str(params.get("symbol") or item.get("symbol") or ""),
+            "side": str(item.get("side") or ""),
+            "type": method,
+            "volume": float(params.get("volume") or item.get("volume") or 0.0),
+            "price": params.get("price") if params.get("price") is not None else item.get("price"),
+            "sl": params.get("sl") if params.get("sl") is not None else item.get("sl"),
+            "tp": params.get("tp") if params.get("tp") is not None else item.get("tp"),
+            "state": "sending",
+            "ticket": ticket or None,
+            "method": method,
+            "request": json.dumps(
+                {"params": requested, "before": before}, ensure_ascii=False
+            ),
+        }
+
+    def _cached_order(self, ticket: int) -> dict | None:
+        for item in self._orders:
+            if int(item.get("ticket") or 0) == int(ticket):
+                return item
+        return None
+
+    def _cached_position(self, ticket: int) -> dict | None:
+        for item in self._positions:
+            if int(item.get("ticket") or 0) == int(ticket):
+                return item
+        return None
 
     # ---------- dispatch ----------
 
@@ -1048,61 +1150,246 @@ class Mt5Worker(
     # ---------- reconciliation ----------
 
     def _reconcile(self) -> dict[str, int]:
-        """把发送中/超时的意图和 MT5 实际状态对齐；成交后立刻平掉的单查历史成交。"""
-        stats = {"checked": 0, "found": 0, "notFound": 0}
-        deals: list[Any] = []
-        try:
-            deals = list(
-                mt5.history_deals_get(datetime.now() - timedelta(days=7), datetime.now())
-                or ()
-            )
-        except Exception:  # noqa: BLE001
-            deals = []
+        """把发送中/未知的意图与 MT5 实际状态对齐。
+
+        order.place 按 clientOrderId 前缀查挂单/持仓/成交；
+        改单/撤单/平仓等命令按方法核对目标是否真的生效。
+        """
+        stats = {
+            "checked": 0,
+            "found": 0,
+            "notFound": 0,
+            "applied": 0,
+            "notApplied": 0,
+            "skipped": 0,
+        }
         login = self._login()
-        for intent in self.store.recent_intents(50, login):
-            if intent["state"] not in ("sending", "unknown"):
-                continue
+        intents = [
+            item
+            for item in self.store.recent_intents(200, login)
+            if item.get("state") in ("sending", "unknown")
+        ]
+        if not intents:
+            return stats
+
+        place_intents = [item for item in intents if self._intent_method(item) == "order.place"]
+        deals, deals_ok = self._reconcile_deals(place_intents) if place_intents else ([], True)
+
+        for intent in intents:
             stats["checked"] += 1
-            cid = intent["client_id"]
-            found = None
-            for collection in (self._orders, self._positions):
-                for item in collection:
-                    if str(item.get("comment") or "").startswith(cid[:20]):
-                        found = item
-                        break
-                if found:
-                    break
-            if found is None:
-                for deal in deals:
-                    if str(getattr(deal, "comment", "") or "").startswith(cid[:20]):
-                        found = {
-                            "ticket": int(
-                                getattr(deal, "position_id", 0)
-                                or getattr(deal, "order", 0)
-                                or getattr(deal, "ticket", 0)
-                            )
-                        }
-                        break
-            if found:
-                self.store.update_intent(
-                    cid,
-                    "accepted",
-                    ticket=int(found.get("ticket") or 0),
-                    error=None,
-                    login=login,
-                )
-                stats["found"] += 1
-                self.store.audit("reconcile.found", {"clientId": cid, "ticket": found.get("ticket")})
+            method = self._intent_method(intent)
+            if method == "order.place":
+                result = self._reconcile_place(intent, deals, deals_ok)
             else:
-                self.store.update_intent(
-                    cid,
-                    "not_found",
-                    error="重启后未在挂单/持仓/成交中找到",
-                    login=login,
-                )
-                stats["notFound"] += 1
-                self.store.audit("reconcile.not_found", {"clientId": cid})
+                result = self._reconcile_command(method, intent)
+            self._apply_reconcile_result(intent, method, result, stats)
         return stats
+
+    @staticmethod
+    def _intent_method(intent: dict) -> str:
+        return str(intent.get("method") or "order.place")
+
+    @staticmethod
+    def _intent_request(intent: dict) -> dict:
+        raw = intent.get("request")
+        if not raw:
+            return {}
+        try:
+            data = json.loads(raw)
+        except (TypeError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def _reconcile_deals(self, intents: list[dict]) -> tuple[list[Any], bool]:
+        """按最早意图的下单时间回溯成交；历史不可用时返回 ok=False。"""
+        now = int(time.time())
+        starts = [int(item.get("created_at") or 0) for item in intents if item.get("created_at")]
+        start = min(starts) if starts else now - 86400
+        start = max(start - 3600, now - 30 * 86400)
+        try:
+            raw = mt5.history_deals_get(
+                datetime.fromtimestamp(start), datetime.fromtimestamp(now + 3600)
+            )
+            deals = [d for d in (raw or ()) if int(getattr(d, "time", 0) or 0) >= start]
+            return deals, True
+        except Exception:  # noqa: BLE001 - 读不到时不能贸然判定「不存在」
+            return [], False
+
+    def _reconcile_place(self, intent: dict, deals: list[Any], deals_ok: bool) -> dict:
+        cid = str(intent.get("client_id") or "")
+        prefix = cid[:20]
+        if not prefix:
+            return {"state": "skipped", "detail": {"reason": "missing_client_id"}}
+        symbol = str(intent.get("symbol") or "")
+        side = str(intent.get("side") or "")
+
+        def matches(item: dict) -> bool:
+            comment = str(item.get("comment") or "")
+            if not comment.startswith(prefix):
+                return False
+            if symbol and str(item.get("symbol") or "") != symbol:
+                return False
+            if side and str(item.get("side") or "") != side:
+                return False
+            return True
+
+        # 先看持仓：能在持仓里找到说明已经成交，比挂单状态更准确
+        positions = [item for item in self._positions if matches(item)]
+        if positions:
+            if len({int(item.get("ticket") or 0) for item in positions}) > 1:
+                return {"state": "skipped", "detail": {"reason": "ambiguous_positions"}}
+            filled = sum(float(item.get("volume") or 0) for item in positions)
+            want = float(intent.get("volume") or 0)
+            state = "working" if want and filled < want - 1e-9 else "filled"
+            return {"state": state, "ticket": int(positions[0].get("ticket") or 0)}
+
+        orders = [item for item in self._orders if matches(item)]
+        if orders:
+            if len({int(item.get("ticket") or 0) for item in orders}) > 1:
+                return {"state": "skipped", "detail": {"reason": "ambiguous_orders"}}
+            return {"state": "accepted", "ticket": int(orders[0].get("ticket") or 0)}
+
+        for deal in deals:
+            comment = str(getattr(deal, "comment", "") or "")
+            if not comment.startswith(prefix):
+                continue
+            deal_symbol = str(getattr(deal, "symbol", "") or "")
+            if symbol and deal_symbol and deal_symbol != symbol:
+                continue
+            ticket = int(
+                getattr(deal, "position_id", 0)
+                or getattr(deal, "order", 0)
+                or getattr(deal, "ticket", 0)
+            )
+            return {"state": "filled", "ticket": ticket}
+
+        if not deals_ok:
+            return {"state": "skipped", "detail": {"reason": "deals_unavailable"}}
+        return {"state": "not_found", "error": "重启后未在挂单/持仓/成交中找到"}
+
+    def _reconcile_command(self, method: str, intent: dict) -> dict:
+        request = self._intent_request(intent)
+        params = request.get("params") or {}
+        ticket = int(params.get("ticket") or intent.get("ticket") or 0)
+
+        if method in ("order.modify", "order.cancel"):
+            order = self._cached_order(ticket)
+            if method == "order.cancel":
+                if order is None:
+                    return {"state": "done"}
+                return {"state": "not_applied", "detail": {"order": ticket}}
+            if order is None:
+                return {"state": "not_found", "error": f"找不到挂单 {ticket}"}
+            mismatch = self._field_mismatch(order, params, ("price", "sl", "tp"))
+            if mismatch:
+                return {"state": "not_applied", "detail": {"mismatch": mismatch}}
+            return {"state": "done"}
+
+        if method in ("position.modify", "position.breakeven", "position.close"):
+            position = self._cached_position(ticket)
+            if method == "position.close":
+                if position is None:
+                    return {"state": "done"}
+                before = float(request.get("before", {}).get("volume") or 0)
+                current = float(position.get("volume") or 0)
+                if before and current < before - 1e-9:
+                    return {"state": "done", "detail": {"volume": current}}
+                return {"state": "not_applied", "detail": {"volume": current}}
+            if position is None:
+                return {"state": "not_found", "error": f"找不到持仓 {ticket}"}
+            if method == "position.breakeven":
+                entry = float(position.get("openPrice") or 0)
+                sl = float(position.get("sl") or 0)
+                side = str(position.get("side") or "")
+                ok = bool(sl) and (
+                    (side == "buy" and sl >= entry - 1e-6)
+                    or (side == "sell" and sl <= entry + 1e-6)
+                )
+                if ok:
+                    return {"state": "done"}
+                return {"state": "not_applied", "detail": {"sl": sl, "entry": entry}}
+            mismatch = self._field_mismatch(position, params, ("sl", "tp"))
+            if mismatch:
+                return {"state": "not_applied", "detail": {"mismatch": mismatch}}
+            return {"state": "done"}
+
+        if method in ("order.cancelAll", "position.closeAll", "trade.flatten"):
+            symbol = str(params.get("symbol") or "")
+            orders = [
+                o for o in self._orders if not symbol or str(o.get("symbol") or "") == symbol
+            ]
+            positions = [
+                p for p in self._positions if not symbol or str(p.get("symbol") or "") == symbol
+            ]
+            if method == "order.cancelAll":
+                ok = not orders
+            elif method == "position.closeAll":
+                ok = not positions
+            else:
+                ok = not orders and not positions
+            if ok:
+                return {"state": "done"}
+            return {
+                "state": "not_applied",
+                "detail": {"orders": len(orders), "positions": len(positions)},
+            }
+
+        return {"state": "skipped", "detail": {"reason": "unsupported_method"}}
+
+    @staticmethod
+    def _field_mismatch(item: dict, params: dict, fields: tuple[str, ...]) -> dict:
+        mismatch: dict[str, dict] = {}
+        for field in fields:
+            if field not in params:
+                continue
+            target = params.get(field)
+            if target is None:
+                continue
+            current = item.get(field)
+            if field == "price" and current is None:
+                current = item.get("openPrice")
+            if abs(float(current or 0) - float(target or 0)) > 1e-6:
+                mismatch[field] = {"want": target, "now": current}
+        return mismatch
+
+    def _apply_reconcile_result(
+        self, intent: dict, method: str, result: dict, stats: dict[str, int]
+    ) -> None:
+        cid = str(intent.get("client_id") or "")
+        login = self._login()
+        state = str(result.get("state") or "skipped")
+        detail = result.get("detail") or {}
+        if state in ("filled", "accepted", "working"):
+            self.store.update_intent(
+                cid,
+                state,
+                ticket=int(result.get("ticket") or 0),
+                error=None,
+                login=login,
+            )
+            stats["found"] += 1
+            self.store.audit(
+                "reconcile.found", {"clientId": cid, "ticket": result.get("ticket")}
+            )
+            return
+        if state in ("done", "not_applied", "not_found"):
+            self.store.update_intent(
+                cid, state, error=result.get("error"), login=login
+            )
+            if state == "done":
+                stats["applied"] += 1
+            elif state == "not_applied":
+                stats["notApplied"] += 1
+            else:
+                stats["notFound"] += 1
+            self.store.audit(
+                f"reconcile.{state}", {"clientId": cid, "method": method, **detail}
+            )
+            return
+        stats["skipped"] += 1
+        self.store.audit(
+            "reconcile.skipped", {"clientId": cid, "method": method, **detail}
+        )
 
     def _reconcile_now(self, _p: dict) -> dict:
         if not self._connected:

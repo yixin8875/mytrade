@@ -310,8 +310,8 @@ RELEASE_PROXY=http://127.0.0.1:12000 npm run release -- --notes "这一版改了
 
 - 前端 WebSocket 断开后自动重连（最长 5 秒间隔），状态栏显示「自动重连中」；重连成功会重新拉取账户、持仓、挂单、风控与告警。
 - 网关启动时在后台检查一次 SQLite 完整性，结果在 `/health` 的 `database` 字段；前端渲染异常会被 ErrorBoundary 兜住，可重新加载或导出诊断包。
-- 网关与 MT5 断开后每 3 秒重连；连上时把 `sending/unknown` 的意图按 `clientOrderId` 与挂单、持仓、最近 7 天成交重新对账，并写审计。
-- 「设置 → 诊断 → 审计日志」，可按 UTC 日期、类型前缀、文本查询 `gateway/audit/YYYY-MM-DD.jsonl`，展开看完整 payload；「立即对账」手动触发一次对账，显示检查/找到/未找到数量。
+- 网关与 MT5 断开后每 3 秒重连；连上时把 `sending/unknown` 的意图与券商实际状态对齐：下单按 `clientOrderId` 前缀查挂单/持仓/成交（从下单时间起回溯，最多 30 天），改单/撤单/平仓执行前先落命令意图、超时后按目标是否真的生效核对，全部写审计。
+- 「设置 → 诊断 → 审计日志」，可按 UTC 日期、类型前缀、文本查询 `gateway/audit/YYYY-MM-DD.jsonl`，展开看完整 payload；「立即对账」手动触发一次对账，显示检查/找到/未找到/命令生效/未生效数量。
 - 同一价格附近的多笔持仓/挂单，右边缘小块会竖直错行（每行 18px），不会叠在一起。
 - 窗口位置、大小与最大化状态记在应用配置目录的 `window-state.json`，下次打开回到上次的窗口；超出屏幕的旧坐标会自动回到默认大小。
 
@@ -537,4 +537,4 @@ mytrade/
 
 - 近期：布局保存、日志收益曲线图、执行质量趋势图。
 - 若拿到 Trading Platform（Broker API）授权，把 `priceLines.ts` 换成官方 `createOrderLine`/`createPositionLine`，并加成交箭头。**TradingView 库不得提交到公开仓库**，授权边界见 [docs/TRADINGVIEW_LIBRARY.md](docs/TRADINGVIEW_LIBRARY.md)。
-- 后续：完善对账与崩溃恢复、EA 执行通道。
+- 后续：完善崩溃恢复、EA 执行通道。
