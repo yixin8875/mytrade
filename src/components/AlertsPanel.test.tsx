@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { gateway } from '../gateway/client';
 import { useApp } from '../store/useApp';
 import { GOLD_INFO } from '../replay/testUtils';
-import type { PriceAlert } from '../gateway/types';
+import type { PriceAlert, Toast } from '../gateway/types';
 import { AlertsPanel } from './AlertsPanel';
 
 function makeAlert(id: number, overrides: Partial<PriceAlert> = {}): PriceAlert {
@@ -44,7 +44,7 @@ function mockGateway(list: PriceAlert[] = []) {
 }
 
 let notify: ReturnType<typeof vi.fn>;
-type Notify = (kind: 'info' | 'error' | 'success', text: string) => void;
+type Notify = (kind: Toast['kind'], text: string) => void;
 
 function resetStore(alerts: PriceAlert[] = []) {
   notify = vi.fn();
