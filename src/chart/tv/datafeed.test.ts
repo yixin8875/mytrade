@@ -53,7 +53,9 @@ function setState(state: string): void {
 
 function subscribe(feed: GatewayDatafeed, onReset: () => void = () => {}) {
   const ticks: unknown[] = [];
-  feed.subscribeBars(INFO, RES, (bar) => ticks.push(bar), 'guid-1', onReset);
+  // 显式标注参数：CI 用 scripts/stub-charting-library.mjs 的 any 占位类型，
+  // SubscribeBarsCallback 不再提供上下文类型，strict 下会报隐式 any
+  feed.subscribeBars(INFO, RES, (bar: unknown) => ticks.push(bar), 'guid-1', onReset);
   return ticks;
 }
 
