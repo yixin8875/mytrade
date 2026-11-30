@@ -1921,3 +1921,89 @@ def test_modify_position_checks_against_market_price(monkeypatch):
     with pytest.raises(GatewayError) as exc:
         worker._modify_position({"ticket": 7, "tp": 1.06000})
     assert exc.value.code == "BAD_STOPS"
+
+
+# ---------- 计划意图（崩溃恢复）----------
+
+
+def _plan_payload() -> dict:
+    return {
+        "steps": [{"atR": 1, "closePercent": 50, "moveBreakeven": True}],
+        "templateId": "t1",
+        "templateName": "日内",
+    }
+
+
+def test_模板单在发单前落计划意图(monkeypatch):
+    worker, fake, sent, _ = place_setup(monkeypatch)
+    seen: dict[str, dict] = {}
+
+    def capture(request):
+        sent.append(request)
+        seen.update(worker._plan_intents)
+        return types.SimpleNamespace(
+            retcode=10009, order=1, deal=1, volume=1.0, price=2000.7, comment="ok"
+        )
+
+    fake.order_send = capture
+
+    worker._place(order(clientOrderId="cid-plan", plan=_plan_payload()))
+
+    assert "cid-plan" in seen
+    assert seen["cid-plan"]["steps"][0]["atR"] == 1.0
+    assert seen["cid-plan"]["templateName"] == "日内"
+    # 成交并登记持仓计划后，临时意图立即清除
+    assert worker._plan_intents == {}
+    assert 1 in worker._auto_be
+
+
+def test_挂单接受后计划意图转为挂单计划(monkeypatch):
+    worker, _, sent, _ = place_setup(
+        monkeypatch, type="limit", action=5, orderType=2, price=1999.0
+    )
+
+    worker._place(
+        order(type="limit", price=1999.0, clientOrderId="cid-pending", plan=_plan_payload())
+    )
+
+    assert sent[0]["expiration"] == 0
+    assert worker._plan_intents == {}
+    plan = worker._pending_plans[1]
+    assert plan["clientId"] == "cid-pending"
+    assert plan["steps"][0]["closePercent"] == 50.0
+    assert "1" in worker.store.state["pendingTemplatePlans"]
+
+
+def test_下单结果未知时保留计划意图(monkeypatch):
+    worker, fake, sent, _ = place_setup(monkeypatch)
+
+    def boom(request):
+        sent.append(request)
+        raise RuntimeError("timeout")
+
+    fake.order_send = boom
+
+    with pytest.raises(GatewayError) as exc:
+        worker._place(order(clientOrderId="cid-unknown", plan=_plan_payload()))
+    assert exc.value.code == "SEND_FAILED"
+    # 券商可能已经受理：意图必须留着，等重启/重连后按 comment 找回
+    assert "cid-unknown" in worker._plan_intents
+    assert worker.store.state["planIntents"]["cid-unknown"]["steps"]
+
+
+def test_券商拒绝时清除计划意图(monkeypatch):
+    worker, fake, sent, _ = place_setup(monkeypatch)
+
+    def reject(request):
+        sent.append(request)
+        return types.SimpleNamespace(
+            retcode=10016, order=0, deal=0, volume=0.0, price=0.0, comment=""
+        )
+
+    fake.order_send = reject
+
+    with pytest.raises(GatewayError):
+        worker._place(order(clientOrderId="cid-reject", plan=_plan_payload()))
+
+    assert worker._plan_intents == {}
+    assert worker.store.state["planIntents"] == {}

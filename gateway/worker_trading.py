@@ -342,6 +342,39 @@ class WorkerTrading:
             p.get("discipline") if isinstance(p.get("discipline"), dict) else {},
         )
 
+        plan = p.get("plan") if isinstance(p.get("plan"), dict) else {}
+        steps = self._normalize_plan_steps(plan.get("steps"))
+        if not steps and p.get("autoBreakeven"):
+            # 旧客户端只发 autoBreakeven / autoBreakevenR，按单条「移保本」阶段处理
+            try:
+                be_r = float(p.get("autoBreakevenR") or 1)
+            except (TypeError, ValueError):
+                be_r = 1.0
+            if be_r > 0:
+                steps = [
+                    {
+                        "atR": be_r,
+                        "closePercent": None,
+                        "moveBreakeven": True,
+                        "done": False,
+                    }
+                ]
+        # 带止损的模板单先落计划意图：券商已受理但网关崩溃时，重启后按 comment 找回
+        if steps and a["sl"] and a["action"] in (
+            mt5.TRADE_ACTION_DEAL,
+            mt5.TRADE_ACTION_PENDING,
+        ):
+            try:
+                self._remember_plan_intent(client_id, a, steps, plan)
+            except Exception as exc:  # noqa: BLE001 - 本地落盘失败不能阻断下单
+                try:
+                    self.store.audit(
+                        "order.template_plan.intent_failed",
+                        {"clientId": client_id, "error": f"{type(exc).__name__}: {exc}"},
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
+
         self.store.save_intent(
             {
                 "client_id": client_id,
@@ -428,6 +461,7 @@ class WorkerTrading:
             self.store.update_intent(
                 client_id, "rejected", error=f"{retcode}: {message}", login=login
             )
+            self._forget_plan_intent(client_id)
             self._record_execution(
                 client_id, 0, a, payload["price"], latency, "rejected", f"{retcode}: {message}", retcode
             )
@@ -470,23 +504,6 @@ class WorkerTrading:
                     }
                 )
                 self._risk_tracked[ticket] = float(a["sl"])
-        plan = p.get("plan") if isinstance(p.get("plan"), dict) else {}
-        steps = self._normalize_plan_steps(plan.get("steps"))
-        if not steps and p.get("autoBreakeven"):
-            # 旧客户端只发 autoBreakeven / autoBreakevenR，按单条「移保本」阶段处理
-            try:
-                be_r = float(p.get("autoBreakevenR") or 1)
-            except (TypeError, ValueError):
-                be_r = 1.0
-            if be_r > 0:
-                steps = [
-                    {
-                        "atR": be_r,
-                        "closePercent": None,
-                        "moveBreakeven": True,
-                        "done": False,
-                    }
-                ]
         if a["action"] == mt5.TRADE_ACTION_DEAL and a["sl"] and steps:
             # 市价单的 order ticket 不一定等于持仓 ticket（netting 下会被合并），
             # _enrich_place_payload 已经按 comment 找到了真正成交的持仓
@@ -516,6 +533,7 @@ class WorkerTrading:
                         "templateName": str(plan.get("templateName") or "")[:40] or None,
                     }
                     self._save_auto_be()
+                    self._forget_plan_intent(client_id)
                     self.store.audit(
                         "position.template_plan.set",
                         {
@@ -530,6 +548,7 @@ class WorkerTrading:
                     )
         elif a["action"] == mt5.TRADE_ACTION_PENDING and ticket and steps:
             self._remember_pending_plan(ticket, client_id, a, steps, plan)
+            self._forget_plan_intent(client_id)
         self._emit("trade", {**payload, "state": state, "symbol": a["symbol"], "side": a["side"]})
         return {**payload, "state": state}
 
@@ -905,6 +924,156 @@ class WorkerTrading:
             plans[ticket] = record
         return plans
 
+    # ---------- plan intents（崩溃恢复）----------
+
+    def _remember_plan_intent(self, client_id: str, a: dict, steps: list[dict], plan: dict) -> None:
+        """下单前把模板计划落盘；崩溃后靠它把计划补回到订单/持仓。"""
+        if getattr(self, "_plan_intents", None) is None:
+            self._plan_intents = {}
+        self._plan_intents[client_id] = {
+            "clientId": client_id,
+            "symbol": a["symbol"],
+            "side": a["side"],
+            "type": a["type"],
+            "volume": float(a["volume"] or 0),
+            "sl": float(a["sl"] or 0),
+            "steps": steps,
+            "breakevenOffsetPoints": self._plan_offset_points(
+                plan.get("breakevenOffsetPoints")
+            ),
+            "templateId": str(plan.get("templateId") or "")[:40] or None,
+            "templateName": str(plan.get("templateName") or "")[:40] or None,
+            "createdAt": time.time(),
+        }
+        self._save_plan_intents()
+        self.store.audit(
+            "order.template_plan.intent",
+            {
+                "clientId": client_id,
+                "symbol": a["symbol"],
+                "side": a["side"],
+                "volume": a["volume"],
+            },
+        )
+
+    def _forget_plan_intent(self, client_id: str) -> None:
+        intents = getattr(self, "_plan_intents", None)
+        if not intents or intents.pop(client_id, None) is None:
+            return
+        try:
+            self._save_plan_intents()
+        except Exception:  # noqa: BLE001 - 清临时意图失败不影响已成交订单
+            pass
+
+    def _save_plan_intents(self) -> None:
+        self.store.set_state("planIntents", self._plan_intents, self._login())
+
+    @staticmethod
+    def _restore_plan_intents(raw: Any) -> dict[str, dict]:
+        """读回下单前落盘的计划意图；过期或结构损坏的直接丢弃。"""
+        plans: dict[str, dict] = {}
+        if not isinstance(raw, dict):
+            return plans
+        now = time.time()
+        for key, value in raw.items():
+            if not isinstance(value, dict):
+                continue
+            client_id = str(value.get("clientId") or key or "")[:31]
+            try:
+                created_at = float(value.get("createdAt") or 0)
+            except (TypeError, ValueError):
+                continue
+            if not client_id or created_at <= 0 or now - created_at > PLAN_INTENT_TTL:
+                continue
+            record = dict(value)
+            record["clientId"] = client_id
+            record["createdAt"] = created_at
+            plans[client_id] = record
+        return plans
+
+    def _recover_plan_intents(self) -> None:
+        """重启后把计划意图接回订单/持仓；已登记过的直接丢弃，绝不重置阶段进度。"""
+        if not getattr(self, "_plan_intents", None) or not self._connected:
+            return
+        now = time.time()
+        changed = False
+        pending_cids = {
+            str(item.get("clientId") or "") for item in self._pending_plans.values()
+        }
+        for client_id, record in list(self._plan_intents.items()):
+            try:
+                created_at = float(record.get("createdAt") or 0)
+            except (TypeError, ValueError):
+                created_at = 0.0
+            if created_at <= 0 or now - created_at > PLAN_INTENT_TTL:
+                self._plan_intents.pop(client_id, None)
+                changed = True
+                self.store.audit(
+                    "order.template_plan.intent_dropped",
+                    {"clientId": client_id, "reason": "ttl"},
+                )
+                continue
+            prefix = client_id[:20]
+            # 已经迁移到挂单计划或持仓计划：说明崩溃前/恢复期间已登记，保留原进度
+            if client_id in pending_cids:
+                self._plan_intents.pop(client_id, None)
+                changed = True
+                continue
+            position = next(
+                (
+                    item
+                    for item in self._positions
+                    if str(item.get("comment") or "").startswith(prefix)
+                ),
+                None,
+            )
+            if position is not None:
+                ticket = int(position.get("ticket") or 0)
+                if ticket and ticket not in self._auto_be:
+                    self._register_pending_plan(
+                        int(record.get("orderTicket") or 0) or ticket, record, position
+                    )
+                self._plan_intents.pop(client_id, None)
+                changed = True
+                continue
+            order = next(
+                (
+                    item
+                    for item in self._orders
+                    if str(item.get("comment") or "").startswith(prefix)
+                ),
+                None,
+            )
+            if order is not None:
+                order_ticket = int(order.get("ticket") or 0)
+                if order_ticket and order_ticket not in self._pending_plans:
+                    self._pending_plans[order_ticket] = {
+                        "clientId": client_id,
+                        "symbol": str(record.get("symbol") or order.get("symbol") or ""),
+                        "side": str(record.get("side") or order.get("side") or ""),
+                        "sl": float(record.get("sl") or 0),
+                        "steps": record.get("steps"),
+                        "breakevenOffsetPoints": record.get("breakevenOffsetPoints") or 0,
+                        "placedAt": created_at,
+                        "goneAt": None,
+                        "templateId": record.get("templateId"),
+                        "templateName": record.get("templateName"),
+                    }
+                    self._save_pending_plans()
+                self._plan_intents.pop(client_id, None)
+                changed = True
+                continue
+            # 订单/持仓还没出现：可能是结果未知，留着下一轮再看
+        if changed:
+            try:
+                self._save_plan_intents()
+            except Exception as exc:  # noqa: BLE001 - 恢复失败不能打断交易轮询
+                self.store.audit(
+                    "order.template_plan.intent_failed",
+                    {"error": f"{type(exc).__name__}: {exc}", "phase": "recover"},
+                )
+            self._poll_trade_state()
+
     def _save_auto_be(self) -> None:
         # next 是 time.monotonic() 的值，跨进程没有意义，不落盘
         self.store.set_state(
@@ -1175,7 +1344,8 @@ class WorkerTrading:
         self._pending_plans.pop(ticket, None)
         try:
             entry = float(position.get("openPrice") or 0)
-            sl = float(position.get("sl") or record.get("sl") or 0)
+            # 计划意图记录的是下单时的止损；持仓止损可能已被移动，算 R 要用原始值
+            sl = float(record.get("sl") or position.get("sl") or 0)
             side = str(record.get("side") or position.get("side") or "")
             risk = abs(entry - sl) if entry > 0 and sl > 0 else 0.0
             steps = self._normalize_plan_steps(record.get("steps"))
@@ -1195,7 +1365,12 @@ class WorkerTrading:
                 "entry": entry,
                 "risk": risk,
                 "side": side,
-                "initialVolume": float(position.get("volume") or 0),
+                "initialVolume": float(
+                    record.get("initialVolume")
+                    or record.get("volume")
+                    or position.get("volume")
+                    or 0
+                ),
                 "volumeBase": "initial",
                 "steps": steps,
                 "next": 0.0,

@@ -381,6 +381,7 @@ RELEASE_PROXY=http://127.0.0.1:12000 npm run release -- --notes "这一版改了
 ## 崩溃恢复与诊断
 
 - 网关启动时在独立线程跑一次 SQLite `PRAGMA integrity_check`，结果进入 `/health` 的 `database`；失败会写审计 `database.integrity_failed`，不影响网关继续运行。
+- 模板计划在下单前就写入 SQLite（`state.planIntents`）：发单后网关崩溃或被杀，重启会按 `clientOrderId` 注释前缀找到挂单/持仓并补登阶段计划；已登记的计划只清掉临时意图，不会重置已执行的阶段进度。找不到对应订单/持仓的意图保留 7 天再丢弃。
 - 自动备份线程每小时检查一次：超过 24 小时没有自动备份就创建一份，轮转只保留最近 7 份；手动与自动备份共用一把锁，避免同时写 SQLite 快照。
 - 网关日志同时写入 `logs/gateway.log`（2MB 轮转，保留 4 份）。
 - 设置 → 数据与备份 →「导出诊断」下载 JSON，包含网关 health、数据库自检、备份列表、日志尾部（password/token/authorization 已脱敏）以及前端未捕获异常与 Promise 拒绝（最近 30 条）。
@@ -537,4 +538,4 @@ mytrade/
 
 - 近期：布局保存、日志收益曲线图、执行质量趋势图。
 - 若拿到 Trading Platform（Broker API）授权，把 `priceLines.ts` 换成官方 `createOrderLine`/`createPositionLine`，并加成交箭头。**TradingView 库不得提交到公开仓库**，授权边界见 [docs/TRADINGVIEW_LIBRARY.md](docs/TRADINGVIEW_LIBRARY.md)。
-- 后续：完善崩溃恢复、EA 执行通道。
+- 后续：EA 执行通道。

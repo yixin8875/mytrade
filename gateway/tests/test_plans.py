@@ -3,6 +3,8 @@
 import time
 import types
 
+import pytest
+
 import mt5_worker
 from mt5_worker import Mt5Worker
 
@@ -443,3 +445,133 @@ def test_save_auto_be_drops_next(monkeypatch):
 
     stored = worker.store.get_state("autoBreakeven")
     assert "next" not in stored["7"]
+
+
+# ---------- 计划意图（崩溃恢复）----------
+
+
+def plan_intent(client_id: str = "cid-abc", **over) -> dict:
+    record = {
+        "clientId": client_id,
+        "symbol": "EURUSD",
+        "side": "buy",
+        "type": "market",
+        "volume": 0.1,
+        "sl": 1.07,
+        "steps": [{"atR": 1, "closePercent": 50, "moveBreakeven": True}],
+        "breakevenOffsetPoints": 0,
+        "templateId": "t1",
+        "templateName": "日内",
+        "createdAt": time.time(),
+    }
+    record.update(over)
+    return record
+
+
+def position_row(**over) -> dict:
+    row = {
+        "ticket": 7,
+        "comment": "cid-abc",
+        "symbol": "EURUSD",
+        "side": "buy",
+        "openPrice": 1.08,
+        "sl": 1.07,
+        "volume": 0.1,
+    }
+    row.update(over)
+    return row
+
+
+def test_restore_plan_intents_drops_expired_and_broken():
+    now = time.time()
+    raw = {
+        "old": plan_intent("old", createdAt=now - mt5_worker.PLAN_INTENT_TTL - 1),
+        "bad": {"clientId": "bad"},
+        "junk": "x",
+        "ok": plan_intent("ok"),
+    }
+
+    plans = Mt5Worker._restore_plan_intents(raw)
+
+    assert set(plans) == {"ok"}
+    assert plans["ok"]["createdAt"] > 0
+
+
+def test_recover_plan_intent_attaches_to_position(monkeypatch):
+    worker, _ = make_worker(monkeypatch)
+    worker._plan_intents = {"cid-abc": plan_intent()}
+    worker._positions = [position_row()]
+    worker._poll_trade_state = lambda: None
+
+    worker._recover_plan_intents()
+
+    plan = worker._auto_be[7]
+    # 用下单时的原始止损算 R，不用可能已被移动的持仓止损
+    assert plan["risk"] == pytest.approx(0.01)
+    assert plan["initialVolume"] == pytest.approx(0.1)
+    assert plan["steps"][0]["done"] is False
+    assert worker._plan_intents == {}
+    assert worker.store.state["planIntents"] == {}
+    assert "position.template_plan.set" in worker.store.kinds()
+
+
+def test_recover_plan_intent_moves_to_pending_order(monkeypatch):
+    worker, _ = make_worker(monkeypatch)
+    worker._plan_intents = {"cid-abc": plan_intent()}
+    worker._orders = [
+        {"ticket": 9, "comment": "cid-abc", "symbol": "EURUSD", "side": "buy"}
+    ]
+    worker._poll_trade_state = lambda: None
+
+    worker._recover_plan_intents()
+
+    plan = worker._pending_plans[9]
+    assert plan["clientId"] == "cid-abc"
+    assert plan["steps"][0]["closePercent"] == 50.0
+    assert "9" in worker.store.state["pendingTemplatePlans"]
+    assert worker._plan_intents == {}
+
+
+def test_recover_plan_intent_keeps_existing_progress(monkeypatch):
+    worker, _ = make_worker(monkeypatch)
+    existing = {
+        "entry": 1.08,
+        "risk": 0.01,
+        "side": "buy",
+        "steps": [{"atR": 1.0, "closePercent": 50.0, "done": True}],
+        "next": 0.0,
+    }
+    worker._auto_be[7] = existing
+    worker._plan_intents = {"cid-abc": plan_intent()}
+    worker._positions = [position_row()]
+    worker._poll_trade_state = lambda: None
+
+    worker._recover_plan_intents()
+
+    assert worker._auto_be[7] is existing
+    assert worker._auto_be[7]["steps"][0]["done"] is True
+    assert worker._plan_intents == {}
+
+
+def test_recover_plan_intent_waits_until_order_or_position_appears(monkeypatch):
+    worker, _ = make_worker(monkeypatch)
+    worker._plan_intents = {"cid-abc": plan_intent()}
+    worker._save_plan_intents()
+    worker._poll_trade_state = lambda: None
+
+    worker._recover_plan_intents()
+
+    assert "cid-abc" in worker._plan_intents
+    assert worker.store.state["planIntents"]["cid-abc"]["clientId"] == "cid-abc"
+
+
+def test_recover_plan_intent_drops_expired(monkeypatch):
+    worker, _ = make_worker(monkeypatch)
+    old = plan_intent(createdAt=time.time() - mt5_worker.PLAN_INTENT_TTL - 1)
+    worker._plan_intents = {"cid-abc": old}
+    worker._poll_trade_state = lambda: None
+
+    worker._recover_plan_intents()
+
+    assert worker._plan_intents == {}
+    assert "order.template_plan.intent_dropped" in worker.store.kinds()
