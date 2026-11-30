@@ -663,6 +663,7 @@ class WorkerRisk:
         """模板开仓的分批止盈 / 保本：每轮最多推进一步，失败 3 秒后重试。"""
         if not self._connected:
             return
+        self._recover_plan_intents()
         self._adopt_pending_template_plans()
         if not self._auto_be:
             return

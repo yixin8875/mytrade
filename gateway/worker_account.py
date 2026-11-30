@@ -174,6 +174,8 @@ class WorkerAccount:
                 self._auto_be = self._restore_auto_be(auto_be)
                 pending = self.store.get_state("pendingTemplatePlans", login) or {}
                 self._pending_plans = self._restore_pending_plans(pending)
+                plan_intents = self.store.get_state("planIntents", login) or {}
+                self._plan_intents = self._restore_plan_intents(plan_intents)
                 self._auto_be_pause_reason = ""
             self._poll_trade_state()
             self._poll_account()
@@ -222,6 +224,7 @@ class WorkerAccount:
         self._trail_next = {}
         self._auto_be = {}
         self._pending_plans = {}
+        self._plan_intents = {}
         self._auto_be_pause_reason = ""
         self._alerts = []
         self._alert_last = {}

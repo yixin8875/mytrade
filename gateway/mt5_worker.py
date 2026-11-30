@@ -109,6 +109,8 @@ class Mt5Worker(
         # 挂单的模板计划：order ticket -> {clientId, symbol, side, sl, steps, placedAt}
         # 成交后由 _adopt_pending_template_plans 迁移到实际持仓的 _auto_be
         self._pending_plans: dict[int, dict] = {}
+        # 计划意图：下单前就落盘，崩溃后按 comment 前缀找回订单/持仓并补登计划
+        self._plan_intents: dict[str, dict] = {}
         # 最近一次暂停模板阶段的原因（只读 / 停机），用于每次切换只审计一次
         self._auto_be_pause_reason = ""
         self._state_loaded = False

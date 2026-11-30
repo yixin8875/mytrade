@@ -184,6 +184,9 @@ def command_timeout(method: str) -> float:
 PENDING_PLAN_GRACE = 3.0
 PENDING_PLAN_TTL = 30 * 24 * 3600
 
+# 计划意图：下单前先落盘，崩溃后按 comment 找回订单/持仓并补登计划
+PLAN_INTENT_TTL = 7 * 24 * 3600
+
 # 单轮最多执行多少条命令，避免命令洪峰饿死行情/持仓轮询
 MAX_COMMANDS_PER_TICK = 32
 
