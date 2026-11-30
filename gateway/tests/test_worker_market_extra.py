@@ -389,9 +389,12 @@ def test_K线订阅无数据(monkeypatch):
     assert code(lambda: w._bars_subscribe({"symbol": "EURUSD", "resolution": "1"})) == "NO_DATA"
 
 
-def test_轮询tick会推送报价并更新K线(monkeypatch):
+def test_轮询tick会推送报价并按MT5更新K线(monkeypatch):
     emitted = []
-    w = make_worker(monkeypatch, make_mt5(symbol_info_tick=lambda s: tick(1.1, 1.2, 120)))
+    w = make_worker(monkeypatch, make_mt5(
+        symbol_info_tick=lambda s: tick(1.1, 1.2, 120),
+        copy_rates_from_pos=lambda *a, **k: [rate(120, o=1.1, h=1.2, low=1.1, c=1.1, v=7)],
+    ))
     w._emit = lambda event, data: emitted.append((event, data))
     w._poll_ticks()
     assert emitted == []
@@ -407,28 +410,97 @@ def test_轮询tick会推送报价并更新K线(monkeypatch):
     kinds = [event for event, _ in emitted]
     assert "tick" in kinds
     assert "bar" in kinds
+    bar = next(data["bar"] for event, data in emitted if event == "bar")
+    assert bar == {"time": 120, "open": 1.1, "high": 1.2, "low": 1.1, "close": 1.1, "volume": 7.0}
 
 
-def test_更新K线的新旧桶与节流(monkeypatch):
+def test_实时K线成交量取MT5而非轮询次数(monkeypatch):
     emitted = []
-    w = make_worker(monkeypatch)
+    w = make_worker(monkeypatch, make_mt5(
+        copy_rates_from_pos=lambda *a, **k: [rate(60, o=1.0, h=1.5, low=0.9, c=1.4, v=37)],
+    ))
     w._emit = lambda event, data: emitted.append((event, data))
     state = {
         "bar": {"time": 60, "open": 1.0, "high": 1.2, "low": 0.9, "close": 1.0, "volume": 3.0},
         "last_push": 0.0,
     }
-    w._update_bar("EURUSD", "1", state, 1.5, 61)
-    assert state["bar"]["time"] == 60
-    assert state["bar"]["high"] == 1.5
-    assert state["bar"]["close"] == 1.5
-    assert state["bar"]["volume"] == 4.0
+    w._update_bar("EURUSD", "1", state)
+    assert state["bar"] == {
+        "time": 60,
+        "open": 1.0,
+        "high": 1.5,
+        "low": 0.9,
+        "close": 1.4,
+        "volume": 37.0,
+    }
     assert len(emitted) == 1
 
-    state["last_push"] = mt5_worker.time.monotonic()
-    w._update_bar("EURUSD", "1", state, 2.0, 121)
-    assert state["bar"]["time"] == 120
-    assert state["bar"]["open"] == 1.5
-    assert len(emitted) == 1
+    # 同一根 K 线再轮询一次：成交量仍是 MT5 的值，不会 +1
+    state["last_push"] = 0.0
+    w._update_bar("EURUSD", "1", state)
+    assert state["bar"]["volume"] == 37.0
+    assert len(emitted) == 2
+
+
+def test_实时K线休市不增长(monkeypatch):
+    w = make_worker(monkeypatch, make_mt5(
+        copy_rates_from_pos=lambda *a, **k: [rate(60, v=5)],
+    ))
+    w._emit = lambda *a: None
+    state = {
+        "bar": {"time": 60, "open": 1.0, "high": 1.0, "low": 1.0, "close": 1.0, "volume": 5.0},
+        "last_push": 0.0,
+    }
+    for _ in range(5):
+        state["last_push"] = 0.0
+        w._update_bar("EURUSD", "1", state)
+    assert state["bar"]["volume"] == 5.0
+
+
+def test_实时K线节流与时间倒退(monkeypatch):
+    calls: list[int] = []
+
+    def fetch(*_a, **_k):
+        calls.append(1)
+        # 第三次读到更早的 K 线，模拟 MT5 短暂返回旧数据
+        return [rate(59, v=3)] if len(calls) == 3 else [rate(60, v=4)]
+
+    w = make_worker(monkeypatch, make_mt5(copy_rates_from_pos=fetch))
+    w._emit = lambda *a: None
+    state = {
+        "bar": {"time": 60, "open": 1.0, "high": 1.0, "low": 1.0, "close": 1.0, "volume": 1.0},
+        "last_push": 0.0,
+    }
+    w._update_bar("EURUSD", "1", state)
+    assert state["bar"]["time"] == 60
+    assert state["bar"]["volume"] == 4.0
+
+    # 0.25s 窗口内不重复读取 MT5
+    w._update_bar("EURUSD", "1", state)
+    assert len(calls) == 1
+
+    # 窗口到期后可再读；MT5 返回更早的 K 线时忽略，保持当前值
+    state["last_push"] = 0.0
+    w._update_bar("EURUSD", "1", state)
+    assert len(calls) == 2
+    state["last_push"] = 0.0
+    w._update_bar("EURUSD", "1", state)
+    assert len(calls) == 3
+    assert state["bar"]["time"] == 60
+    assert state["bar"]["volume"] == 4.0
+
+
+def test_实时K线无数据保持原值(monkeypatch):
+    emitted: list[str] = []
+    w = make_worker(monkeypatch)  # copy_rates_from_pos 默认返回 None
+    w._emit = lambda event, data: emitted.append(event)
+    state = {
+        "bar": {"time": 60, "open": 1.0, "high": 1.0, "low": 1.0, "close": 1.0, "volume": 3.0},
+        "last_push": 0.0,
+    }
+    w._update_bar("EURUSD", "1", state)
+    assert state["bar"]["volume"] == 3.0
+    assert emitted == []
 
 
 def test_错过机会K线的异常处理(monkeypatch):

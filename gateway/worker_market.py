@@ -352,32 +352,46 @@ class WorkerMarket:
                 for key, state in list(self._bar_subs.items()):
                     if key[0] != symbol:
                         continue
-                    self._update_bar(key[0], key[1], state, float(tick.bid), int(tick.time))
+                    self._update_bar(key[0], key[1], state)
 
-    def _update_bar(self, symbol: str, resolution: str, state: dict, price: float, ts: int) -> None:
-        seconds = RES_SECONDS.get(resolution, 60)
-        bucket = (ts // seconds) * seconds
-        bar = state["bar"]
-        if bucket > int(bar["time"]):
-            bar = {
-                "time": bucket,
-                "open": float(bar["close"]),
-                "high": max(float(bar["close"]), price),
-                "low": min(float(bar["close"]), price),
-                "close": price,
-                "volume": 0.0,
-            }
-        else:
-            bar = {
-                "time": int(bar["time"]),
-                "open": float(bar["open"]),
-                "high": max(float(bar["high"]), price),
-                "low": min(float(bar["low"]), price),
-                "close": price,
-                "volume": float(bar["volume"]) + 1.0,
-            }
-        state["bar"] = bar
+    def _current_bar(self, symbol: str, resolution: str) -> dict | None:
+        """读取 MT5 该周期的当前 K 线（正在走，或休市时的最后一根）。"""
+        tf = TIMEFRAMES.get(resolution)
+        if tf is None:
+            return None
+        try:
+            rates = mt5.copy_rates_from_pos(symbol, tf, 0, 1)
+        except Exception:  # noqa: BLE001 - 行情抖动时保持上一根，不打断主循环
+            return None
+        if rates is None or len(rates) == 0:
+            return None
+        rate = rates[-1]
+        return {
+            "time": int(rate["time"]),
+            "open": float(rate["open"]),
+            "high": float(rate["high"]),
+            "low": float(rate["low"]),
+            "close": float(rate["close"]),
+            "volume": float(rate["tick_volume"]),
+        }
+
+    def _update_bar(self, symbol: str, resolution: str, state: dict) -> None:
+        """实时 K 线直接回源 MT5。
+
+        轮询只能看到「最后一笔」报价，本地自增无法还原真实 tick 笔数；合成的时间桶
+        （固定 604800/2592000 秒）也和 MT5 的周/月起点对不上。所以 OHLC、时间戳和
+        成交量都取 MT5 当前 K 线，见 docs/VOLUME_DISCREPANCY_2026-11-30.md。
+        """
         now = time.monotonic()
-        if now - state["last_push"] >= 0.25:
-            state["last_push"] = now
-            self._emit("bar", {"symbol": symbol, "resolution": resolution, "bar": bar})
+        if now - state["last_push"] < 0.25:
+            return
+        # 先记时间窗口：MT5 读失败时也按 4Hz 重试，避免主循环里刷 IPC
+        state["last_push"] = now
+        bar = self._current_bar(symbol, resolution)
+        if bar is None:
+            return
+        previous = state.get("bar")
+        if previous is not None and bar["time"] < int(previous["time"]):
+            return  # 不让时间倒退，避免图表把序列当成新的一段重建
+        state["bar"] = bar
+        self._emit("bar", {"symbol": symbol, "resolution": resolution, "bar": bar})
