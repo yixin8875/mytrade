@@ -349,6 +349,38 @@ def test_K线订阅校验与成功(monkeypatch):
     assert w._bar_subs == {}
 
 
+def test_K线订阅按订阅者计数(monkeypatch):
+    w = make_worker(monkeypatch, make_mt5(
+        symbol_info=lambda s: info(),
+        copy_rates_from_pos=lambda *a, **k: [rate(60), rate(120)],
+    ))
+    chart_a = {"symbol": "EURUSD", "resolution": "1", "subscriber": "chart-a"}
+    chart_b = {"symbol": "EURUSD", "resolution": "1", "subscriber": "chart-b"}
+    assert w._bars_subscribe(chart_a)["symbol"] == "EURUSD"
+    w._bars_subscribe(chart_b)
+    # 同一订阅者重连后重发订阅：幂等，不重复计数
+    w._bars_subscribe(chart_a)
+    assert w._bar_subs[("EURUSD", "1")]["subscribers"] == {"chart-a", "chart-b"}
+
+    # 一张图切周期只影响它自己，另一张图继续收推送
+    w._bars_unsubscribe({"symbol": "EURUSD", "resolution": "1", "subscriber": "chart-a"})
+    assert ("EURUSD", "1") in w._bar_subs
+    assert w._bar_subs[("EURUSD", "1")]["subscribers"] == {"chart-b"}
+
+    w._bars_unsubscribe(chart_b)
+    assert w._bar_subs == {}
+
+
+def test_K线退订兼容没有订阅者集合的旧状态(monkeypatch):
+    w = make_worker(monkeypatch)
+    w._bar_subs[("EURUSD", "1")] = {
+        "bar": {"time": 60, "open": 1.0, "high": 1.0, "low": 1.0, "close": 1.0, "volume": 1.0},
+        "last_push": 0.0,
+    }
+    assert w._bars_unsubscribe({"symbol": "EURUSD", "resolution": "1"}) == {"ok": True}
+    assert w._bar_subs == {}
+
+
 def test_K线订阅无数据(monkeypatch):
     w = make_worker(monkeypatch, make_mt5(
         symbol_info=lambda s: info(),

@@ -1399,10 +1399,12 @@ export function ChartPanel({
       registerWidget(slot, null);
       widgetRef.current?.remove();
       widgetRef.current = null;
+      // 注销本图的数据源：断开网关事件、取消 K 线订阅，避免重连后给已销毁的图重发订阅
+      datafeedRef.current?.dispose();
+      datafeedRef.current = null;
       // StrictMode 会「挂载 → 卸载 → 再挂载」跑一遍：这里不重置，
       // 第二次创建会被 startedRef 挡掉，四图切换后就只剩空容器
       startedRef.current = false;
-      datafeedRef.current = null;
     },
     [slot],
   );
