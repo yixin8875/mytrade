@@ -403,12 +403,16 @@ class Mt5Worker(
         ms = int(seconds * 1000)
         self._last_command = {"method": method, "ms": ms, "at": int(time.time())}
         self._slowest_command_ms = max(self._slowest_command_ms, ms)
-        self._stability_record(
-            "command",
-            method=method,
-            duration_ms=ms,
-            detail={"ok": error is None},
-        )
+        limit = command_timeout(method)
+        # 轮询类只读命令成功且不慢时不落库：它们每天上万条，会把 90 天的事件表撑大
+        quiet = method in QUIET_COMMANDS and error is None and seconds < limit
+        if not quiet:
+            self._stability_record(
+                "command",
+                method=method,
+                duration_ms=ms,
+                detail={"ok": error is None},
+            )
         if error is not None:
             code, message = error
             self._stability_record(
@@ -418,7 +422,6 @@ class Mt5Worker(
                 duration_ms=ms,
                 detail={"code": code, "message": message},
             )
-        limit = command_timeout(method)
         if seconds < limit:
             return
         log.warning("command %s took %.1fs (limit %.1fs)", method, seconds, limit)

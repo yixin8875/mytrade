@@ -131,6 +131,27 @@ describe('StabilityPanel', () => {
     expect(await screen.findByText('本机时区 · 14 天')).toBeInTheDocument();
   });
 
+  it('命令耗时为 0 时显示 <1 ms', async () => {
+    mockGateway({
+      'system.stability': summary({
+        commands: {
+          total: 3,
+          errors: 0,
+          timeouts: 0,
+          unknown: 0,
+          slow: 0,
+          p50Ms: 0,
+          p95Ms: 0,
+          maxMs: 0,
+        },
+      }),
+    });
+    render(<StabilityPanel />);
+
+    await screen.findByText('v0.9.16');
+    expect(screen.getAllByText('<1 ms')).toHaveLength(3);
+  });
+
   it('没有告警时显示空态', async () => {
     mockGateway({ 'system.stability': summary({ recent: [] }) });
     render(<StabilityPanel />);

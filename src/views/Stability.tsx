@@ -26,6 +26,11 @@ function fmtUptime(sec: number): string {
   return fmtDuration(sec);
 }
 
+function fmtMs(ms: number, hasData: boolean): string {
+  if (!hasData) return '—';
+  return ms > 0 ? `${ms} ms` : '<1 ms';
+}
+
 function Metric({
   label,
   value,
@@ -100,6 +105,7 @@ export function StabilityPanel() {
   const process = data?.process;
   const connection = data?.connection;
   const commands = data?.commands;
+  const hasCommands = (commands?.total ?? 0) > 0;
   const reconcile = data?.reconcile;
   const plans = data?.plans;
   const risk = data?.risk;
@@ -110,7 +116,7 @@ export function StabilityPanel() {
         <div>
           <h2 className="text-[14px] font-medium">稳定性观测</h2>
           <p className="mt-1 text-[12px] text-muted-foreground">
-            本机 SQLite 记录，保留 90 天；按本机时区归日，只观测不自动处理。
+            本机 SQLite 记录，保留 90 天；按本机时区归日，只观测不自动处理。轮询类只读命令成功时不逐条入库，只保留错误与慢调用。
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -234,9 +240,9 @@ export function StabilityPanel() {
                 />
               </div>
               <div className="mt-3 grid grid-cols-3 gap-3 border-t border-border/60 pt-3">
-                <Metric label="p50" value={`${commands?.p50Ms ?? 0} ms`} />
-                <Metric label="p95" value={`${commands?.p95Ms ?? 0} ms`} />
-                <Metric label="最大" value={`${commands?.maxMs ?? 0} ms`} />
+                <Metric label="p50" value={fmtMs(commands?.p50Ms ?? 0, hasCommands)} />
+                <Metric label="p95" value={fmtMs(commands?.p95Ms ?? 0, hasCommands)} />
+                <Metric label="最大" value={fmtMs(commands?.maxMs ?? 0, hasCommands)} />
               </div>
             </Card>
 
@@ -338,7 +344,7 @@ export function StabilityPanel() {
                           {row.errors}/{row.timeouts + row.unknown}
                         </td>
                         <td className="num px-2 py-2 text-right">
-                          {row.p95Ms > 0 ? `${row.p95Ms} ms` : '—'}
+                          {row.commands > 0 ? fmtMs(row.p95Ms, true) : '—'}
                         </td>
                         <td className="num px-4 py-2 text-right">
                           {row.riskBlocked > 0 ? row.riskBlocked : '—'}
