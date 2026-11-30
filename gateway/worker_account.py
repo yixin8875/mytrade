@@ -179,7 +179,7 @@ class WorkerAccount:
                 self._auto_be_pause_reason = ""
             self._poll_trade_state()
             self._poll_account()
-            self._reconcile()
+            self._reconcile("connect")
             self._poll_risk(force=True)
             self._alerts = self.store.alerts_list(login)
             self._notifier.start()
@@ -703,12 +703,19 @@ class WorkerAccount:
         ai = mt5.account_info()
         if ai is None:
             if self._connected:
+                login = self._login()
                 self._connected = False
                 self._account = None
                 self._positions = []
                 self._positions_primed = False
                 self._orders = []
                 self._last_error = {"code": -1, "message": "与 MT5 终端的连接已断开"}
+                self._stability_record(
+                    "mt5.disconnect",
+                    "warn",
+                    login=login,
+                    detail={"reason": "account_info 为空，终端可能已退出或掉线"},
+                )
                 self._emit("gateway", self.health())
             return
         payload = self._account_payload(ai)

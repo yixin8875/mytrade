@@ -49,6 +49,22 @@ def tail_log(base: Path, lines: int = LOG_LINES) -> list[str]:
     return [line for line in redact(data).splitlines() if line][-lines:]
 
 
+def stability_snapshot(worker: Any) -> dict:
+    """最近 7 天稳定性汇总；读不到就返回空对象，不让诊断包生成失败。"""
+    recorder = getattr(worker, "_stability", None)
+    if recorder is None:
+        return {}
+    try:
+        return recorder.summary(
+            7,
+            login=int(worker._login()) if hasattr(worker, "_login") else 0,
+            connected=getattr(worker, "_connected", None),
+            version=exporter.APP_VERSION,
+        )
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def build(worker: Any, store: Any, started_at: float) -> dict:
     return {
         "kind": "tally-diagnostics",
@@ -64,6 +80,7 @@ def build(worker: Any, store: Any, started_at: float) -> dict:
         "health": worker.health(),
         "database": worker.database_status(),
         "backups": exporter.list_backups(store.base_dir),
+        "stability": stability_snapshot(worker),
         "paths": {
             "base": str(store.base_dir),
             "database": str(store.base_dir / "data" / "mytrade.db"),

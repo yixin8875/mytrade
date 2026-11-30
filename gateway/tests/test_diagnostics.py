@@ -51,4 +51,25 @@ def test_build_shape_has_no_credentials(tmp_path):
     assert set(payload["paths"]) == {"base", "database", "log"}
     assert payload["log"] == []
     assert payload["uptimeSec"] >= 0
+    assert payload["stability"] == {}
     json.dumps(payload, ensure_ascii=False)
+
+
+def test_build_includes_stability_snapshot(tmp_path):
+    calls: list[tuple] = []
+
+    class Recorder:
+        def summary(self, days, login=0, connected=None, version=""):
+            calls.append((days, login, connected, version))
+            return {"days": days, "login": login, "connected": connected}
+
+    worker = FakeWorker()
+    worker._connected = True
+    worker._login = lambda: 777
+    worker._stability = Recorder()
+
+    payload = build(worker, Store(tmp_path), started_at=0)
+
+    assert calls == [(7, 777, True, payload["app"]["version"])]
+    assert payload["stability"]["days"] == 7
+    assert payload["stability"]["connected"] is True

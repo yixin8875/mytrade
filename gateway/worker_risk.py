@@ -138,17 +138,23 @@ class WorkerRisk:
 
         halted = bool(self._halted)
         block_reason = ""
+        block_code = ""
         if halted:
+            block_code = "halted"
             block_reason = "已停机：" + str((self._halted or {}).get("reason") or "手动停止")
         elif not history_ok:
+            block_code = "data_unavailable"
             block_reason = "风控数据不可用：无法读取当日成交，已暂停开仓"
         elif limit > 0 and daily_loss >= limit:
+            block_code = "daily_loss"
             block_reason = f"今日亏损 {daily_loss:.2f} 已达上限 {limit:.2f}"
         elif cooldown_remaining > 0:
+            block_code = "cooldown"
             block_reason = (
                 f"连续亏损 {consecutive} 次，冷却 {max(1, cooldown_remaining // 60)} 分钟"
             )
         elif limits["max_trades_per_day"] and len(entries) >= limits["max_trades_per_day"]:
+            block_code = "max_trades"
             block_reason = f"今日开仓 {len(entries)} 次已达上限 {limits['max_trades_per_day']}"
 
         return {
@@ -171,6 +177,7 @@ class WorkerRisk:
             "haltReason": str((self._halted or {}).get("reason") or ""),
             "canTrade": not block_reason,
             "blockReason": block_reason,
+            "blockCode": block_code,
         }
 
     def _resolve_day_baseline(
@@ -233,6 +240,7 @@ class WorkerRisk:
             "haltReason": str((self._halted or {}).get("reason") or ""),
             "canTrade": False,
             "blockReason": reason,
+            "blockCode": "data_unavailable",
             "externalFlow": 0.0,
             "baselineSource": "none",
             "dataOk": False,
@@ -249,6 +257,13 @@ class WorkerRisk:
             risk = self._risk_unavailable("风控数据不可用：状态计算失败，已暂停开仓")
         if force or risk != self._risk:
             self._risk = risk
+            if risk.get("blockCode") == "data_unavailable":
+                self._stability_record(
+                    "risk.unavailable",
+                    "warn",
+                    login=self._login(),
+                    detail={"reason": risk.get("blockReason"), "source": "poll"},
+                )
             self._emit("risk", risk)
         return risk
 
@@ -769,6 +784,17 @@ class WorkerRisk:
                         "atR": at_r,
                         "error": str(exc),
                         "type": type(exc).__name__,
+                    },
+                )
+                self._stability_record(
+                    "plan.step_failed",
+                    "warn",
+                    login=self._login(),
+                    detail={
+                        "ticket": ticket,
+                        "stepId": step_id,
+                        "type": type(exc).__name__,
+                        "error": str(exc),
                     },
                 )
                 continue

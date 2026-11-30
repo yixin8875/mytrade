@@ -331,6 +331,7 @@ def test_当日亏损达到上限后禁止开仓(monkeypatch):
     assert risk["remaining"] == 0.0
     assert risk["canTrade"] is False
     assert risk["blockReason"] == "今日亏损 255.00 已达上限 205.10"
+    assert risk["blockCode"] == "daily_loss"
 
 
 def test_浮动亏损也能触发当日亏损上限(monkeypatch):
@@ -594,6 +595,7 @@ def test_历史成交读不到时禁止开仓(monkeypatch):
     assert risk["dayPnl"] == 0.0
     assert risk["canTrade"] is False
     assert "风控数据不可用" in risk["blockReason"]
+    assert risk["blockCode"] == "data_unavailable"
 
 
 def test_只统计服务器当日之后的成交(monkeypatch):
@@ -631,6 +633,10 @@ def test_风控计算出错时转为禁止开仓(monkeypatch):
     worker._risk = {"canTrade": True}
     worker._last_error = None
     worker._emit = lambda *args, **kwargs: None
+    events: list[tuple] = []
+    worker._stability = types.SimpleNamespace(
+        record=lambda kind, severity="info", **kw: events.append((kind, severity, kw))
+    )
 
     def boom():
         raise RuntimeError("bad")
@@ -643,6 +649,8 @@ def test_风控计算出错时转为禁止开仓(monkeypatch):
     assert result["dataOk"] is False
     assert "风控数据不可用" in result["blockReason"]
     assert "风控状态计算失败" in worker._last_error["message"]
+    assert events[-1][0] == "risk.unavailable"
+    assert events[-1][1] == "warn"
 
 
 def test_未连接时不轮询风控(monkeypatch):
@@ -1627,13 +1635,42 @@ def test_下单前拒绝单笔风险超限(monkeypatch):
 
 def test_下单前拒绝风控拦截(monkeypatch):
     worker, _, sent, _ = place_setup(monkeypatch)
-    worker._compute_risk = lambda: {"blockReason": "今日亏损 100.00 已达上限 100.00"}
+    worker._compute_risk = lambda: {
+        "blockReason": "今日亏损 100.00 已达上限 100.00",
+        "blockCode": "daily_loss",
+    }
+    events: list[tuple] = []
+    worker._stability = types.SimpleNamespace(
+        record=lambda kind, severity="info", **kw: events.append((kind, severity, kw))
+    )
 
     with pytest.raises(GatewayError) as exc:
         worker._place(order())
     assert exc.value.code == "RISK_BLOCK"
     assert "今日亏损" in exc.value.message
     assert sent == []
+    assert events[-1][0] == "risk.blocked"
+    assert events[-1][2]["detail"]["category"] == "daily_loss"
+
+
+def test_下单时风控算不出来记录不可用(monkeypatch):
+    worker, _, sent, _ = place_setup(monkeypatch)
+    events: list[tuple] = []
+    worker._stability = types.SimpleNamespace(
+        record=lambda kind, severity="info", **kw: events.append((kind, severity, kw))
+    )
+
+    def boom():
+        raise RuntimeError("bad")
+
+    worker._compute_risk = boom
+
+    with pytest.raises(GatewayError) as exc:
+        worker._place(order())
+    assert exc.value.code == "RISK_UNAVAILABLE"
+    assert sent == []
+    assert events[-1][0] == "risk.unavailable"
+    assert events[-1][2]["detail"]["source"] == "place"
 
 
 def test_下单前拒绝保证金占用过高(monkeypatch):

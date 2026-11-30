@@ -72,6 +72,7 @@ import { AlertChannelsCard } from './AlertChannelsCard';
 import { TemplateEditor } from './TemplateEditor';
 import { LayoutGallery, SyncToggles } from './LayoutPicker';
 import { AuditPanel } from '../views/Audit';
+import { StabilityPanel } from '../views/Stability';
 import {
   isDesktopApp,
   restoreBackup,
@@ -349,7 +350,12 @@ export function SettingsPanel() {
           {section === 'accounts' && <AccountManager />}
           {section === 'alerts' && <AlertsSection />}
           {section === 'data' && <DataSection />}
-          {section === 'diagnostics' && <AuditPanel />}
+          {section === 'diagnostics' && (
+            <>
+              <StabilityPanel />
+              <AuditPanel />
+            </>
+          )}
           {section === 'ai' && <AiSection />}
           {section === 'updates' && <UpdatesSection />}
           {section === 'about' && <AboutSection />}

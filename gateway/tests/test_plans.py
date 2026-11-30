@@ -570,8 +570,31 @@ def test_recover_plan_intent_drops_expired(monkeypatch):
     old = plan_intent(createdAt=time.time() - mt5_worker.PLAN_INTENT_TTL - 1)
     worker._plan_intents = {"cid-abc": old}
     worker._poll_trade_state = lambda: None
+    events: list[tuple] = []
+    worker._stability = types.SimpleNamespace(
+        record=lambda kind, severity="info", **kw: events.append((kind, severity, kw))
+    )
 
     worker._recover_plan_intents()
 
     assert worker._plan_intents == {}
     assert "order.template_plan.intent_dropped" in worker.store.kinds()
+    assert events[-1][0] == "plan.intent_dropped"
+    assert events[-1][2]["detail"]["reason"] == "ttl"
+
+
+def test_recover_plan_intent_records_recovered(monkeypatch):
+    worker, _ = make_worker(monkeypatch)
+    worker._plan_intents = {"cid-abc": plan_intent()}
+    worker._positions = [position_row()]
+    worker._poll_trade_state = lambda: None
+    events: list[tuple] = []
+    worker._stability = types.SimpleNamespace(
+        record=lambda kind, severity="info", **kw: events.append((kind, severity, kw))
+    )
+
+    worker._recover_plan_intents()
+
+    assert events[-1][0] == "plan.intent_recovered"
+    assert events[-1][2]["detail"]["kind"] == "position"
+    assert events[-1][2]["detail"]["ticket"] == 7
