@@ -267,6 +267,19 @@ class Store:
             self._db.execute(
                 "CREATE INDEX IF NOT EXISTS idx_stability_kind ON stability_events(kind, ts)"
             )
+            # 盘后 3 分钟总结：每个账户每天一条，payload 是三句回答的 JSON
+            self._db.execute(
+                """
+                CREATE TABLE IF NOT EXISTS daily_reviews (
+                    login INTEGER NOT NULL DEFAULT 0,
+                    day TEXT NOT NULL,
+                    payload TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL,
+                    PRIMARY KEY (login, day)
+                )
+                """
+            )
             # 复盘层：日笔记、策略手册、规则检查。全部与 journal 解耦，
             # journal 重建时这些注释不会跟着消失。
             self._db.execute(
@@ -1402,6 +1415,19 @@ class Store:
                 (*login_args, since, int(limit)),
             ).fetchall()
         return [dict(r) for r in rows]
+
+    def execution_rows_between(
+        self, login: int, start: int, end: int
+    ) -> list[dict[str, Any]]:
+        """某个时间窗内的下单记录（created_at 为本地 epoch），供盘后总结按日取数。"""
+        with self._lock:
+            rows = self._db.execute(
+                """SELECT * FROM executions
+                   WHERE login=? AND created_at>=? AND created_at<?
+                   ORDER BY created_at ASC""",
+                (int(login), int(start), int(end)),
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def _review_tz(self) -> int:
         """复盘时区，和报表/分析页共用一份设置。"""
@@ -2679,6 +2705,70 @@ class Store:
                 (int(login), start_day, end_day),
             ).fetchall()
         return {(int(row["routine_id"]), str(row["day"])): int(row["done_at"]) for row in rows}
+
+    # ---------- 盘后总结 ----------
+
+    @staticmethod
+    def _daily_review_row(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        try:
+            payload = json.loads(item.pop("payload") or "{}")
+        except json.JSONDecodeError:
+            payload = {}
+        if not isinstance(payload, dict):
+            payload = {}
+        return {
+            "day": str(item["day"]),
+            "best": str(payload.get("best") or ""),
+            "worst": str(payload.get("worst") or ""),
+            "next": str(payload.get("next") or ""),
+            "createdAt": int(item["created_at"]),
+            "updatedAt": int(item["updated_at"]),
+        }
+
+    def daily_review_get(self, login: int, day: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT * FROM daily_reviews WHERE login=? AND day=?",
+                (int(login), day),
+            ).fetchone()
+        return None if row is None else self._daily_review_row(row)
+
+    def daily_review_save(
+        self, login: int, day: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        now = int(time.time())
+        with self._lock:
+            self._db.execute(
+                """
+                INSERT INTO daily_reviews (login, day, payload, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(login, day) DO UPDATE SET
+                    payload=excluded.payload,
+                    updated_at=excluded.updated_at
+                """,
+                (
+                    int(login),
+                    day,
+                    json.dumps(payload, ensure_ascii=False),
+                    now,
+                    now,
+                ),
+            )
+            self._db.commit()
+        return self.daily_review_get(login, day) or {}
+
+    def daily_review_list(
+        self, login: int, start_day: str, end_day: str
+    ) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._db.execute(
+                """SELECT * FROM daily_reviews
+                   WHERE login=? AND day>=? AND day<=?
+                   ORDER BY day DESC""",
+                (int(login), start_day, end_day),
+            ).fetchall()
+        return [self._daily_review_row(row) for row in rows]
 
     # ---------- 错过机会 ----------
 

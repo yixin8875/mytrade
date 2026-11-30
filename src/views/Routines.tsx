@@ -39,6 +39,7 @@ import {
   weekdayMaskText,
 } from '../lib/routines';
 import { useApp } from '../store/useApp';
+import { DailyReviewCard } from './DailyReview';
 import type { Routine, RoutineDay, RoutineHeatmap, RoutinePhase } from '../gateway/types';
 
 const HEAT_WEEKS = 13;
@@ -268,6 +269,13 @@ export function RoutinesView() {
                   这一天没有需要执行的例行。
                   {day.editable ? '可以在「管理清单」里调整星期安排。' : ''}
                 </p>
+              )}
+
+              {day && (
+                <DailyReviewCard
+                  date={day.date}
+                  onSelectDay={(next) => void load(next)}
+                />
               )}
             </div>
 

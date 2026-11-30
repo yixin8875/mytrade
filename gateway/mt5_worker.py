@@ -4,6 +4,7 @@ import json
 
 import diagnostics
 from backfill import JournalBackfill
+from daily_review import DailyReview, DailyReviewError
 from lifecycle import parent_pid
 from stability import Stability
 from worker_base import *  # noqa: F401,F403
@@ -131,6 +132,7 @@ class Mt5Worker(
         )
         self._review = Review(store, self._journal)
         self._routines = Routines(store)
+        self._daily = DailyReview(store, self._journal, self._routines)
         self._missed = Missed(store)
         self._score = Score(store, self._review)
         self._ai = AI(store, self._review, self._account_mgr.credentials, self._score)
@@ -846,6 +848,20 @@ class Mt5Worker(
             "routine.heatmap": lambda p: self._routine_call(
                 lambda: self._routines.heatmap(p, self._login())
             ),
+            "daily.review.preview": lambda p: self._daily_call(
+                lambda: self._daily.preview(
+                    p, self._login(), self._server_offset_value()
+                )
+            ),
+            "daily.review.save": lambda p: self._daily_call(
+                lambda: self._daily.save(p, self._login())
+            ),
+            "daily.review.get": lambda p: self._daily_call(
+                lambda: self._daily.get(p, self._login())
+            ),
+            "daily.review.list": lambda p: self._daily_call(
+                lambda: self._daily.list(p, self._login())
+            ),
             "missed.list": lambda p: self._missed_call(
                 lambda: self._missed.list(
                     p,
@@ -965,6 +981,12 @@ class Mt5Worker(
         try:
             return thunk()
         except MissedError as exc:
+            raise GatewayError(exc.code, exc.message) from exc
+
+    def _daily_call(self, thunk: Callable[[], Any]) -> Any:
+        try:
+            return thunk()
+        except DailyReviewError as exc:
             raise GatewayError(exc.code, exc.message) from exc
 
     def _ai_call(self, thunk: Callable[[], Any]) -> Any:
