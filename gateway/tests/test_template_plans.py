@@ -134,8 +134,9 @@ def make_worker(monkeypatch, *, mode: str = "demo", order: int = 41):
         "max_positions": 100,
         "max_risk_pct": 5.0,
     }
-    # 非空即可跳过 _compute_risk（它要读账户与服务器时间）
+    # 这些用例只验证模板计划，风控门禁给放行桩，避免依赖账户/服务器时间
     worker._risk = {"blockReason": None}
+    worker._compute_risk = lambda: {"blockReason": ""}
     worker._server_offset = 0
     worker._positions = []
     worker._orders = []

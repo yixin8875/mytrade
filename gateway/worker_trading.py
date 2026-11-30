@@ -313,7 +313,11 @@ class WorkerTrading:
                     "RISK_LIMIT",
                     f"本单风险 {risk_pct:.2f}% 超过上限 {self._limits['max_risk_pct']}%",
                 )
-        risk = self._risk or self._compute_risk()
+        # 开仓前实时算一次：风控轮询每 2 秒才刷新，不能用缓存放行
+        try:
+            risk = self._compute_risk()
+        except Exception as exc:  # noqa: BLE001 - 算不出来时宁可不放行
+            raise GatewayError("RISK_UNAVAILABLE", f"风控数据不可用：{exc}") from exc
         self._risk = risk
         if risk.get("blockReason"):
             raise GatewayError("RISK_BLOCK", str(risk["blockReason"]))

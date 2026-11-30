@@ -362,6 +362,126 @@ def test_出入金记录不计入盈亏和开仓次数(monkeypatch):
     assert risk["tradesToday"] == 1
 
 
+def test_入金不抬高日亏基准与上限(monkeypatch):
+    # 日初 10000，入金 1000，当日已亏 155，当前余额 10845
+    worker, _, _ = make_worker(
+        monkeypatch,
+        deals=[
+            deal(type_=2, entry=0, profit=1000),
+            deal(entry=1, profit=-150, commission=-5),
+        ],
+        balance=10845.0,
+    )
+
+    risk = worker._compute_risk()
+
+    assert risk["externalFlow"] == 1000.0
+    assert risk["dayStartBalance"] == 10000.0
+    assert risk["dailyLossLimit"] == pytest.approx(200.0)
+    assert risk["dailyLoss"] == pytest.approx(155.0)
+    assert risk["baselineSource"] == "inferred"
+
+
+def test_出金不影响日亏基准(monkeypatch):
+    # 日初 10000，出金 500，当日已亏 100，当前余额 9400
+    worker, _, _ = make_worker(
+        monkeypatch,
+        deals=[deal(type_=2, entry=0, profit=-500), deal(entry=1, profit=-100)],
+        balance=9400.0,
+    )
+
+    risk = worker._compute_risk()
+
+    assert risk["externalFlow"] == -500.0
+    assert risk["dayStartBalance"] == 10000.0
+    assert risk["dailyLossLimit"] == pytest.approx(200.0)
+    assert risk["dailyLoss"] == pytest.approx(100.0)
+
+
+def test_赠金与信贷只算资金流(monkeypatch):
+    worker, _, _ = make_worker(
+        monkeypatch,
+        deals=[
+            deal(type_=3, entry=0, profit=200),
+            deal(type_=6, entry=0, profit=50),
+        ],
+        balance=10250.0,
+    )
+
+    risk = worker._compute_risk()
+
+    assert risk["dayPnl"] == 0.0
+    assert risk["externalFlow"] == 250.0
+    assert risk["dayStartBalance"] == 10000.0
+
+
+def test_独立佣金成交计入成本但不计开仓次数(monkeypatch):
+    worker, _, _ = make_worker(
+        monkeypatch,
+        deals=[
+            deal(entry=1, profit=-100),
+            deal(type_=7, entry=0, profit=-5),
+        ],
+        balance=9895.0,
+    )
+
+    risk = worker._compute_risk()
+
+    assert risk["dayPnl"] == pytest.approx(-105.0)
+    assert risk["tradesToday"] == 0
+    assert risk["dayStartBalance"] == 10000.0
+
+
+def test_基准落库后不随余额漂移(monkeypatch):
+    worker, fake, _ = make_worker(monkeypatch)
+
+    first = worker._compute_risk()
+    assert first["dayStartBalance"] == 10000.0
+    assert first["baselineSource"] == "inferred"
+
+    # 模拟余额变化/历史被裁剪：仍应沿用当天已落库的基准
+    worker._account["balance"] = 9000.0
+    fake.history_deals_get = lambda *args, **kwargs: ()
+
+    second = worker._compute_risk()
+
+    assert second["dayStartBalance"] == 10000.0
+    assert second["dailyLossLimit"] == pytest.approx(200.0)
+    assert second["baselineSource"] == "inferred"
+
+
+def test_跨日重新建立基准(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+    worker._compute_risk()
+
+    worker._account["balance"] = 9500.0
+    monkeypatch.setattr(worker, "_server_now", lambda: NOW + 86400)
+
+    risk = worker._compute_risk()
+
+    next_day = NOW + 86400
+    assert risk["serverDayStart"] == next_day - next_day % 86400
+    assert risk["dayStartBalance"] == 9500.0
+
+
+def test_开仓前实时风控拦下历史异常(monkeypatch):
+    worker, fake, sent = make_worker(monkeypatch)
+    # 缓存里是放行状态，但开仓必须实时重算，不能被旧缓存绕过
+    worker._risk = {"canTrade": True, "blockReason": ""}
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    fake.history_deals_get = boom
+
+    with pytest.raises(GatewayError) as exc:
+        worker._place(order())
+
+    assert exc.value.code == "RISK_BLOCK"
+    assert "风控数据不可用" in exc.value.message
+    assert sent == []
+
+
 def test_开仓次数达到上限后禁止开仓(monkeypatch):
     worker, _, _ = make_worker(
         monkeypatch,
@@ -459,7 +579,7 @@ def test_停机没写原因时用中文占位(monkeypatch):
     assert risk["blockReason"] == "已停机：手动停止"
 
 
-def test_历史成交读不到时按零处理(monkeypatch):
+def test_历史成交读不到时禁止开仓(monkeypatch):
     worker, fake, _ = make_worker(monkeypatch)
 
     def boom(*args, **kwargs):
@@ -469,9 +589,11 @@ def test_历史成交读不到时按零处理(monkeypatch):
 
     risk = worker._compute_risk()
 
+    assert risk["dataOk"] is False
     assert risk["tradesToday"] == 0
     assert risk["dayPnl"] == 0.0
-    assert risk["canTrade"] is True
+    assert risk["canTrade"] is False
+    assert "风控数据不可用" in risk["blockReason"]
 
 
 def test_只统计服务器当日之后的成交(monkeypatch):
@@ -504,10 +626,11 @@ def test_轮询风控只在变化或强制时推送(monkeypatch):
     assert len(emitted) == 2
 
 
-def test_风控计算出错时保留上一次结果并记录错误(monkeypatch):
+def test_风控计算出错时转为禁止开仓(monkeypatch):
     worker, _, _ = make_worker(monkeypatch)
     worker._risk = {"canTrade": True}
     worker._last_error = None
+    worker._emit = lambda *args, **kwargs: None
 
     def boom():
         raise RuntimeError("bad")
@@ -516,7 +639,9 @@ def test_风控计算出错时保留上一次结果并记录错误(monkeypatch):
 
     result = worker._poll_risk(force=True)
 
-    assert result == {"canTrade": True}
+    assert result["canTrade"] is False
+    assert result["dataOk"] is False
+    assert "风控数据不可用" in result["blockReason"]
     assert "风控状态计算失败" in worker._last_error["message"]
 
 
