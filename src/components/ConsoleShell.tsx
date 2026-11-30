@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import {
   BarChart3,
+  Bell,
   BookOpen,
   ChartCandlestick,
   ClipboardCheck,
@@ -85,6 +86,9 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
   const setPrivacy = useApp((s) => s.setPrivacy);
   const railPinned = useApp((s) => s.railPinned);
   const setRailPinned = useApp((s) => s.setRailPinned);
+  const notices = useApp((s) => s.notices);
+  const noticesOpen = useApp((s) => s.noticesOpen);
+  const setNoticesOpen = useApp((s) => s.setNoticesOpen);
   const masked = usePrivacyMask();
   const replayRoute = useReplayRoute();
   const replaySession = useReplaySession(routeSessionId(replayRoute));
@@ -95,6 +99,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
     mode === 'live' ? 'bg-destructive' : mode === 'demo' ? 'bg-success' : 'bg-muted-foreground';
   const online = conn === 'open';
   const terminal = online && !!health?.connected;
+  const unreadNotices = notices.filter((item) => !item.read).length;
   const updateAvailable = isUpdateUiAvailable();
   const statusText = risk?.halted
     ? '交易已停机'
@@ -249,6 +254,29 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
 
       <div className="mt-auto px-3 pb-3">
         <Button
+          variant={noticesOpen ? 'secondary' : 'ghost'}
+          onClick={() => setNoticesOpen(!noticesOpen)}
+          aria-label="通知中心"
+          aria-pressed={noticesOpen}
+          className={cn(
+            'mb-1 h-8.5 w-full justify-start gap-2.5 px-2.5 text-left text-[13px] font-normal',
+            noticesOpen && 'bg-accent font-medium text-accent-foreground',
+          )}
+        >
+          <Bell
+            size={16}
+            strokeWidth={1.5}
+            className={noticesOpen ? 'text-foreground' : 'text-muted-foreground'}
+          />
+          <span className="flex-1">通知</span>
+          {unreadNotices > 0 && (
+            <span className="num text-[11px] font-medium text-brand">
+              {unreadNotices > 99 ? '99+' : unreadNotices}
+            </span>
+          )}
+        </Button>
+
+        <Button
           variant="ghost"
           onClick={() => setPrivacy(!privacy)}
           className={cn(
@@ -379,6 +407,31 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
       </div>
 
       <div className="mt-auto flex w-full flex-col items-center gap-1 px-1.5 pb-2">
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                variant={noticesOpen ? 'secondary' : 'ghost'}
+                size="icon"
+                onClick={() => setNoticesOpen(!noticesOpen)}
+                aria-label="通知中心"
+                aria-pressed={noticesOpen}
+                className="relative"
+              />
+            }
+          >
+            <Bell size={17} strokeWidth={1.5} />
+            {unreadNotices > 0 && (
+              <Badge
+                size="sm"
+                className="absolute -right-1 -top-1 h-4 min-w-4 rounded-full px-1 font-mono text-[9px] leading-none"
+              >
+                {unreadNotices > 99 ? '99' : unreadNotices}
+              </Badge>
+            )}
+          </TooltipTrigger>
+          <TooltipPopup side="right">通知中心</TooltipPopup>
+        </Tooltip>
         <Tooltip>
           <TooltipTrigger
             render={

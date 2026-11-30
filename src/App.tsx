@@ -6,6 +6,7 @@ import { CalendarPanel } from './components/CalendarPanel';
 import { ChartGrid } from './components/ChartGrid';
 import { CommandPalette } from './components/CommandPalette';
 import { ConsoleShell } from './components/ConsoleShell';
+import { NotificationCenter } from './components/NotificationCenter';
 import { OrderTicket } from './components/OrderTicket';
 import { SettingsPanel } from './components/SettingsPanel';
 import { StatusBar } from './components/StatusBar';
@@ -431,6 +432,7 @@ export default function App() {
 
       <UpdatePanel />
       <CommandPalette />
+      <NotificationCenter />
       <Toast />
     </ConsoleShell>
   );

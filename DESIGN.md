@@ -437,7 +437,14 @@ draft → validating → sending → accepted → working → filled
 - 建议单笔风险 = `equity × riskPerTradePct`，今日可做笔数 = `dailyRemaining ÷ 建议单笔风险`（向下取整）。
 - `challenge.save` 校验日期、余额与百分比（单日/总亏损至少一项大于 0），保存时写 `challenge.save` 审计；`challenge.reset` 删除规则。前端 `ChallengeCard` 挂在概览「今天」区，支持设置/调整/删除与手动刷新。
 
-### 6.13 桌面自动更新
+### 6.13 通知中心与快捷操作
+
+- 前端 `useApp` 在 `notify` 写 toast 时同步把 `{id, kind, text, at, read}` 追加到内存 `notices`（上限 80 条）；面板打开时新通知直接算已读，切换账户清空，不落盘，避免旧账户信息与金额残留。
+- `src/lib/notices.ts` 只做纯函数差异判断：`riskNotices(prev, next)` 在停机/恢复、当日亏损跨 80% / 100%、可交易状态与 `blockReason` 变化时产出提醒；`challengeNotice(prev, view)` 在挑战状态切到 `daily_loss` / `total_loss` / `passed` / `expired` 时产出提醒。首次采样只建立基线，不提醒。
+- `NotificationCenter` 常驻 App：监听 `riskStatus`、网关 `conn` 与 `health.connected`，断线需持续 5 秒才提醒；连接 `open` 且已有账户时每分钟轮询 `challenge.get`（复盘页跳过）。标记 `desktop` 的提醒复用 `lib/alert.desktopNotify`，受「设置 → 告警 → 桌面通知」开关控制。
+- 快捷操作在面板顶部：急停/恢复（`system.halt {closeAll:true}` / `system.resume`，两次确认）、盘后总结（纪律页 routines 页签）、挑战进度（概览）、价格告警（交易台告警面板）。通知中心不新增网关命令。
+
+### 6.14 桌面自动更新
 
 - Tauri 2 的 `tauri-plugin-updater` + `tauri-plugin-process`；`tauri.conf.json` 的 `plugins.updater` 指向 GitHub Releases 的 `latest.json`，Windows 更新包是签名的 NSIS `-setup.exe`，签名文件同名 `.sig`。
 - 前端 `src/lib/updater.ts` 封装 `check()` / `downloadAndInstall()` / `relaunch()`；`UpdatePanel` 启动 6 秒后静默检查（离线或没有 release 时不打扰），顶部「更新」手动检查。下载显示百分比与已下载大小，安装完成后自动重启。

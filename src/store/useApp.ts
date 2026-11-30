@@ -173,6 +173,18 @@ export function syncPageFromHash(): void {
   useApp.getState().setPage(routeFromHash());
 }
 
+/** 通知中心的一条历史提醒；只保留本次运行，不落盘，避免旧账户信息残留 */
+export interface AppNotice {
+  id: number;
+  kind: Toast['kind'];
+  text: string;
+  at: number;
+  read: boolean;
+}
+
+/** 通知列表上限：够翻一整天，又不至于无限增长 */
+export const NOTICE_LIMIT = 80;
+
 interface AppStore {
   page: Page;
   conn: ConnState;
@@ -272,6 +284,10 @@ interface AppStore {
   /** 下单面板是否展开（收起后留下窄条） */
   ticketOpen: boolean;
   toast: Toast | null;
+  /** 通知中心历史；只保留本次运行，账户切换时清空 */
+  notices: AppNotice[];
+  /** 通知中心面板是否展开 */
+  noticesOpen: boolean;
 
   setPage: (page: Page) => void;
   setConn: (conn: ConnState) => void;
@@ -344,6 +360,10 @@ interface AppStore {
   clearAlertPrefill: () => void;
   notify: (kind: Toast['kind'], text: string, action?: ToastAction) => void;
   clearToast: () => void;
+  /** 只写入通知历史，不弹 toast；面板打开时新通知直接算已读 */
+  pushNotice: (kind: Toast['kind'], text: string) => void;
+  setNoticesOpen: (open: boolean) => void;
+  clearNotices: () => void;
   /** 跳到设置页并打开指定分区 */
   openSettings: (section: SettingsSection) => void;
   setRecordsTab: (tab: RecordsTab) => void;
@@ -699,6 +719,7 @@ export function statsScopeArg(scope: StatsScope): { scope?: StatsScope } {
 }
 
 let toastSeq = 0;
+let noticeSeq = 0;
 
 export const useApp = create<AppStore>((set, get) => ({
   page: routeFromHash(),
@@ -757,6 +778,8 @@ export const useApp = create<AppStore>((set, get) => ({
   orderEntryMode: loadOrderEntryMode(),
   ticketOpen: true,
   toast: null,
+  notices: [],
+  noticesOpen: false,
 
   setPage: (page) => {
     // 旧页面直接映射成容器页 + 页签，书签和旧调用点都不用改
@@ -1131,6 +1154,7 @@ export const useApp = create<AppStore>((set, get) => ({
 
   notify: (kind, text, action) => {
     const id = ++toastSeq;
+    get().pushNotice(kind, text);
     set({ toast: { id, kind, text, action: action ?? null } });
     window.setTimeout(
       () => {
@@ -1140,6 +1164,29 @@ export const useApp = create<AppStore>((set, get) => ({
     );
   },
   clearToast: () => set({ toast: null }),
+  pushNotice: (kind, text) =>
+    set((state) => {
+      const notice: AppNotice = {
+        id: ++noticeSeq,
+        kind,
+        text,
+        at: Date.now(),
+        read: state.noticesOpen,
+      };
+      return { notices: [notice, ...state.notices].slice(0, NOTICE_LIMIT) };
+    }),
+  setNoticesOpen: (open) =>
+    set((state) =>
+      open
+        ? {
+            noticesOpen: true,
+            notices: state.notices.map((notice) =>
+              notice.read ? notice : { ...notice, read: true },
+            ),
+          }
+        : { noticesOpen: false },
+    ),
+  clearNotices: () => set({ notices: [] }),
   resetForAccountSwitch: () =>
     set({
       account: null,
@@ -1147,6 +1194,8 @@ export const useApp = create<AppStore>((set, get) => ({
       orders: [],
       alerts: [],
       riskStatus: null,
+      notices: [],
+      noticesOpen: false,
       symbols: [],
       symbol: '',
       quote: null,
