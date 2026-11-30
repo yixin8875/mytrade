@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Web · 类型检查 / 单测 / 构建
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # public/charting_library/ 是 TradingView 授权文件，不入库；
+      # 源码只 import 它的类型，这里补一份 any 占位让 tsc 能过。
+      - name: 准备 TradingView 库占位类型
+        run: node scripts/stub-charting-library.mjs
+
+      - name: 类型检查
+        run: npx tsc --noEmit
+
+      - name: 前端单测 + 覆盖率
+        # 整包并发时个别 UI 用例会略超默认 5s，放宽到 15s
+        run: npx vitest run --coverage --testTimeout=15000
+
+      - name: 上传前端覆盖率
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-web
+          path: coverage/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: 构建
+        run: npx vite build
+
+  gateway:
+    name: Gateway · pytest
+    # MetaTrader5 只提供 Windows wheel，测试会直接 import 它
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            gateway/requirements.txt
+            gateway/requirements-dev.txt
+
+      - run: python -m pip install --upgrade pip
+
+      # requirements-dev.txt 已通过 -r 引入运行时依赖
+      - run: pip install -r gateway/requirements-dev.txt
+
+      - name: 网关单测 + 覆盖率
+        run: python -m pytest -q --cov=gateway --cov-report=term-missing --cov-report=xml
+
+      - name: 上传网关覆盖率
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-gateway
+          path: coverage.xml
+          if-no-files-found: warn
+          retention-days: 14

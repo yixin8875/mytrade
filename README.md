@@ -76,6 +76,13 @@ npm run check
 
 `npm run check` 先跑 TypeScript 类型检查，再跑 `gateway/tests` 下的 pytest：下单计划清洗与旧格式迁移、风控字段校验、日志分类与截图标注、R 折算与模板执行统计。
 
+覆盖率（CI 每次都会跑，报告作为 artifact 上传）：
+
+```bash
+npm run test:coverage     # 前端：终端摘要 + coverage/index.html + coverage/lcov.info
+npm run coverage:gateway  # 网关：终端明细（含未覆盖行号）+ coverage.xml
+```
+
 产物：
 
 - `src-tauri/target/release/bundle/msi/Tally_0.9.1_x64_en-US.msi`

@@ -1,2 +1,7 @@
 # 只在开发/自检时需要；运行和打包不依赖
+-r requirements.txt
 pytest>=8
+# 覆盖率度量（CI 与本地 coverage:gateway）
+pytest-cov>=5
+# fastapi.testclient.TestClient 依赖 httpx，CI 全新环境需显式声明
+httpx>=0.27

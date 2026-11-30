@@ -8,6 +8,13 @@ __pycache__/
 *.pyc
 gateway/audit/
 gateway/data/
+
+# 覆盖率产物
+coverage/
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
 public/charting_library/
 *.log
 .DS_Store

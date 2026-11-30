@@ -1,0 +1,16 @@
+# 网关覆盖率口径：只统计 gateway 下的产品代码，测试与构建产物不计入。
+# 由 `npm run coverage:gateway` 与 CI 的 `pytest --cov=gateway` 自动加载。
+[run]
+source = gateway
+omit =
+    gateway/tests/*
+    */build/*
+    */site-packages/*
+
+[report]
+show_missing = True
+skip_covered = False
+exclude_lines =
+    pragma: no cover
+    if __name__ == .__main__.:
+    raise NotImplementedError
