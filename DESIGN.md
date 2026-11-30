@@ -345,7 +345,7 @@ draft → validating → sending → accepted → working → filled
 ```
 
 **关键规则**
-- 超时 ≠ 失败。先按 `clientOrderId`（写入 `comment` + `magic`）查 `orders_get` / `positions_get` / `history_deals_get` 对账，确认不存在才允许重发。
+- 超时 ≠ 失败。下单按 `clientOrderId`（`comment` 前 20 位）查 `orders_get` / `positions_get` / `history_deals_get` 对账；改单/撤单/平仓执行前先落命令意图，超时后按方法核对目标是否真的生效，确认不存在才允许重发。
 - 每次状态变更写 SQLite，应用崩溃后可恢复。
 - 所有请求/响应/retcode 原文写入 `audit/YYYY-MM-DD.jsonl`。
 
