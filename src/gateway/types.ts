@@ -1260,6 +1260,70 @@ export interface RoutineHeatmap {
   };
 }
 
+// ---------- 盘后 3 分钟总结 ----------
+
+export interface DailyReviewAnswers {
+  best: string;
+  worst: string;
+  next: string;
+}
+
+export interface DailyReviewRecord extends DailyReviewAnswers {
+  day: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface DailyReviewMetrics {
+  trades: number;
+  wins: number;
+  losses: number;
+  winRate: number | null;
+  netPnl: number;
+  avgR: number | null;
+  totalR: number;
+  maxDrawdownR: number;
+  rCoverage: number;
+  maxFloatingLoss: number | null;
+  orders: number;
+  rejected: number;
+  avgSpread: number | null;
+  avgSlippage: number | null;
+  discipline: {
+    attempts: number;
+    passed: number;
+    overridden: number;
+    skipped: number;
+    pending: number;
+    blocked: number;
+    incomplete: number;
+    completionRate: number | null;
+    overrideRate: number | null;
+  };
+  routines: {
+    total: number;
+    done: number;
+    rate: number | null;
+    postTotal: number;
+    postDone: number;
+    postRate: number | null;
+  };
+}
+
+export interface DailyReviewPreview {
+  day: string;
+  today: string;
+  editable: boolean;
+  metrics: DailyReviewMetrics;
+  review: DailyReviewRecord | null;
+}
+
+export interface DailyReviewList {
+  days: number;
+  today: string;
+  reviews: DailyReviewRecord[];
+}
+
 // ---------- 错过机会（P1） ----------
 
 export type MissedStatus =

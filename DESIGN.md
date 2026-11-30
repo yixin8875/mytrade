@@ -419,7 +419,15 @@ draft → validating → sending → accepted → working → filled
 - 稳定性遥测（`gateway/stability.py`）：离散事件写入 SQLite `stability_events(ts, login, kind, severity, method, duration_ms, detail)`，覆盖网关启动/停止、应用内重启（同一 `--parent-pid` 再次启动）、MT5 连接/断开/失败、命令耗时与超时/结果未知/慢命令、对账未命中、计划步骤失败与意图恢复、风控不可用与拦截分类。`detail` 限深度与长度，写入失败静默降级。高频轮询/预览类只读命令（`QUIET_COMMANDS`，如 `ping`、`watchlist.get`、`trade.preview`）成功且不慢时不写 `command` 事件，错误与慢调用仍保留，避免事件表被轮询淹没；面板把不足 1 ms 的耗时显示为 `<1 ms`。
 - `system.stability {days}`（1–30，默认 7）按本机时区自然日聚合，返回进程、连接、命令 p50/p95、对账、计划、风控汇总与最近 warn/error；断线区间按日界切开计入对应日期。事件默认保留 90 天（`stability_retention_days`），启动与跨日时清理。仅观测，不自动重启、不触发告警。
 
-### 6.11 桌面自动更新
+### 6.11 盘后 3 分钟总结
+
+- `gateway/daily_review.py` 只做本地聚合：按复盘时区的自然日取 `journal_between`（窗口两端加服务器偏移）、`executions`、`pre_trade_gate` 与 `routines.day`，产出交易/执行/纪律/例行四组指标。R 用 `journal.ensure_risks` 补齐后按初始风险折算；单笔最大浮亏取当日有 MAE 交易的最小值。
+- 纪律拦截/未评估数来自审计文件（`discipline.blocked` / `discipline.incomplete`），按本地时间窗过滤，并用当日 gate 的 `clientId` 限定账户；通过/改写/跳过直接用 gate 状态计数。
+- `daily_reviews(login, day, payload, created_at, updated_at)` 每个账户每天一行，`payload` 是 `{best, worst, next}` 的 JSON；日期格式 `YYYY-MM-DD`，与例行清单共用补写窗口（今天 + 最近 7 天）。
+- 接口：`daily.review.preview {date}` 返回 `{day, today, editable, metrics, review}`；`daily.review.save {date, best, worst, next}`；`daily.review.get {date}`；`daily.review.list {days≤90}`。保存成功写一条 `daily.review.save` 审计。
+- AI 草稿不新增后端接口：前端手动调用 `ai.review {kind:"day", date}`，失败只提示，不影响手动填写与保存。
+
+### 6.12 桌面自动更新
 
 - Tauri 2 的 `tauri-plugin-updater` + `tauri-plugin-process`；`tauri.conf.json` 的 `plugins.updater` 指向 GitHub Releases 的 `latest.json`，Windows 更新包是签名的 NSIS `-setup.exe`，签名文件同名 `.sig`。
 - 前端 `src/lib/updater.ts` 封装 `check()` / `downloadAndInstall()` / `relaunch()`；`UpdatePanel` 启动 6 秒后静默检查（离线或没有 release 时不打扰），顶部「更新」手动检查。下载显示百分比与已下载大小，安装完成后自动重启。
