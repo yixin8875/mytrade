@@ -27,7 +27,14 @@ export function Toast() {
       toastManager.add({
         id,
         title: toast.text,
-        type: toast.kind === 'error' ? 'error' : toast.kind === 'success' ? 'success' : 'info',
+        type:
+          toast.kind === 'error'
+            ? 'error'
+            : toast.kind === 'success'
+              ? 'success'
+              : toast.kind === 'warning'
+                ? 'warning'
+                : 'info',
         timeout: toast.action ? 6000 : 4500,
         // 点击提示本体即关闭，保持原有交互
         data: {

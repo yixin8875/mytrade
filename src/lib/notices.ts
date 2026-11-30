@@ -1,0 +1,88 @@
+import type { ChallengeStatus, ChallengeView, RiskStatus } from '../gateway/types';
+import { fmtMoney } from './format';
+
+/** 通知中心里的一条待发布提醒；desktop = 同时弹系统通知 */
+export type NoticeKind = 'info' | 'success' | 'error' | 'warning';
+
+export interface NoticeDraft {
+  kind: NoticeKind;
+  text: string;
+  desktop?: boolean;
+}
+
+function dailyUsage(risk: RiskStatus): number | null {
+  if (!(risk.dailyLossLimit > 0)) return null;
+  return risk.dailyLoss / risk.dailyLossLimit;
+}
+
+/**
+ * 比较相邻两次风控快照，返回需要提醒的变化。
+ * 首次快照（prev 为空）不提醒，避免启动时把当前停机状态当成新事件。
+ */
+export function riskNotices(prev: RiskStatus | null, next: RiskStatus | null): NoticeDraft[] {
+  if (!prev || !next) return [];
+  const out: NoticeDraft[] = [];
+
+  if (!prev.halted && next.halted) {
+    out.push({
+      kind: 'error',
+      text: `风控已停机：${next.haltReason || '已禁止开仓'}`,
+      desktop: true,
+    });
+  } else if (prev.halted && !next.halted) {
+    out.push({ kind: 'success', text: '风控已解除停机' });
+  }
+
+  const before = dailyUsage(prev);
+  const after = dailyUsage(next);
+  if (before != null && after != null) {
+    if (before < 1 && after >= 1) {
+      out.push({
+        kind: 'error',
+        text: `今日亏损已用尽额度 ${fmtMoney(next.dailyLoss)} / ${fmtMoney(next.dailyLossLimit)}`,
+        desktop: true,
+      });
+    } else if (before < 0.8 && after >= 0.8) {
+      out.push({
+        kind: 'warning',
+        text: `今日亏损已达额度 ${Math.round(after * 100)}%`,
+        desktop: true,
+      });
+    }
+  }
+
+  if (!next.halted && prev.canTrade && !next.canTrade && next.blockReason) {
+    out.push({ kind: 'info', text: `暂不可开仓：${next.blockReason}` });
+  }
+
+  return out;
+}
+
+/**
+ * 挑战状态变化提醒。首次采样（prev 为空）只用于建立基线，不提醒；
+ * 状态没变时也返回 null，轮询不会重复弹。
+ */
+export function challengeNotice(
+  prev: ChallengeStatus | null,
+  view: ChallengeView | null,
+): NoticeDraft | null {
+  const next = view?.progress?.status ?? null;
+  if (!prev || !next || prev === next) return null;
+  const name = view?.config?.name || '挑战';
+
+  switch (next) {
+    case 'daily_loss':
+      return { kind: 'error', text: `${name}：触发单日亏损上限`, desktop: true };
+    case 'total_loss':
+      return { kind: 'error', text: `${name}：触发总回撤上限`, desktop: true };
+    case 'passed': {
+      const pct = view?.progress?.profitPct;
+      const suffix = pct == null ? '' : `（${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%）`;
+      return { kind: 'success', text: `${name}：目标已达成${suffix}`, desktop: true };
+    }
+    case 'expired':
+      return { kind: 'info', text: `${name}：挑战已到期` };
+    default:
+      return null;
+  }
+}

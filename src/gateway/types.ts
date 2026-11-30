@@ -536,7 +536,7 @@ export interface ToastAction {
 
 export interface Toast {
   id: number;
-  kind: 'info' | 'error' | 'success';
+  kind: 'info' | 'error' | 'success' | 'warning';
   text: string;
   /** 可撤销提示：点击后执行，提示随即消失 */
   action?: ToastAction | null;
