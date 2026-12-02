@@ -16,6 +16,8 @@ import {
   activeCloseSteps,
   equalizePercent,
   planRebalance,
+  planRebalanceAfterRemove,
+  planRebalanceDetail,
   suggestedStepPercent,
 } from '../lib/plan';
 import { buildPlanDraft, planDraftLots, planDraftProblem } from '../lib/planDraft';
@@ -463,9 +465,22 @@ export function TradeDock() {
   };
 
   const removePlanStep = async (position: Position, planStep: PositionPlanStep) => {
+    const target = planRebalanceAfterRemove(position, position.plan ?? null, planStep.id);
     setBusy(position.ticket);
     try {
-      await gateway.call('position.plan.remove', { ticket: position.ticket, stepId: planStep.id });
+      await gateway.call('position.plan.remove', {
+        ticket: position.ticket,
+        stepId: planStep.id,
+        rebalance: target != null,
+      });
+      if (target && target.perStep >= 1) {
+        notify(
+          'success',
+          `已删除并均分：每档 ${target.perStep}%${planRebalanceDetail(target)}`,
+        );
+      } else {
+        notify('info', '已删除该分批档位');
+      }
     } catch (error) {
       notify('error', (error as Error).message);
     } finally {

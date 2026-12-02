@@ -175,6 +175,60 @@ describe('TradeDock', () => {
     });
   });
 
+  it('删除一档后重新均分剩余档与最终止盈', async () => {
+    const plan: PositionPlan = {
+      entry: 2000,
+      risk: 10,
+      side: 'buy',
+      initialVolume: 0.1,
+      volumeBase: 'initial',
+      steps: [
+        {
+          id: 'a',
+          price: 2010,
+          closePercent: 25,
+          moveBreakeven: false,
+          done: false,
+          skipped: false,
+          atR: 1,
+        },
+        {
+          id: 'b',
+          price: 2020,
+          closePercent: 25,
+          moveBreakeven: false,
+          done: false,
+          skipped: false,
+          atR: 2,
+        },
+        {
+          id: 'c',
+          price: 2030,
+          closePercent: 25,
+          moveBreakeven: false,
+          done: false,
+          skipped: false,
+          atR: 3,
+        },
+      ],
+      source: 'manual',
+    };
+    useApp.setState({ positions: [{ ...POSITION, tp: 2040, plan }] });
+    const call = vi.spyOn(gateway, 'call').mockResolvedValue({});
+    const user = userEvent.setup();
+    render(<TradeDock />);
+
+    await user.click(screen.getByText('XAUUSD'));
+    await user.click(screen.getByRole('button', { name: '删除 2020 分批' }));
+
+    const removes = call.mock.calls.filter(([method]) => method === 'position.plan.remove');
+    expect(removes).toHaveLength(1);
+    expect(removes[0][1]).toEqual({ ticket: 1, stepId: 'b', rebalance: true });
+    expect(useApp.getState().toast?.text).toBe(
+      '已删除并均分：每档 33.33%，最终止盈 33.34%',
+    );
+  });
+
   it('图上拖出的草稿会自动展开持仓，确认后清掉共享草稿', async () => {
     const plan: PositionPlan = {
       entry: 2000,

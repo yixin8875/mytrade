@@ -168,6 +168,39 @@ def seed_plan(worker, **over) -> dict:
     return plan
 
 
+def seed_three_way(worker) -> dict:
+    """三个未完成平仓档各 25%，配合默认最终止盈正好四等分。"""
+    plan = seed_plan(
+        worker,
+        volumeBase="initial",
+        initialVolume=1.0,
+        step={"id": "a", "price": 1.13, "closePercent": 25},
+    )
+    plan["steps"].extend(
+        [
+            {
+                "id": "b",
+                "price": 1.15,
+                "atR": None,
+                "closePercent": 25,
+                "moveBreakeven": False,
+                "done": False,
+                "skipped": False,
+            },
+            {
+                "id": "c",
+                "price": 1.17,
+                "atR": None,
+                "closePercent": 25,
+                "moveBreakeven": False,
+                "done": False,
+                "skipped": False,
+            },
+        ]
+    )
+    return plan
+
+
 # ---------- 计划编辑 ----------
 
 
@@ -289,6 +322,146 @@ def test_remove_and_clear(monkeypatch):
     assert cleared == {"plan": None}
     assert 11 not in worker._auto_be
     assert worker.store.kinds()[-1] == "position.plan.clear"
+
+
+def test_remove_rebalance_thirds_with_tp(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+    seed_three_way(worker)
+
+    out = worker._plan_remove({"ticket": 11, "stepId": "b", "rebalance": True})
+
+    steps = out["plan"]["steps"]
+    assert [step["closePercent"] for step in steps] == [33.33, 33.33]
+    assert 100 - sum(step["closePercent"] for step in steps) == pytest.approx(33.34)
+
+
+def test_remove_rebalance_without_tp_splits_evenly(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch, positions=[position(tp=0)])
+    seed_three_way(worker)
+
+    out = worker._plan_remove({"ticket": 11, "stepId": "b", "rebalance": True})
+
+    assert [step["closePercent"] for step in out["plan"]["steps"]] == [50, 50]
+
+
+def test_remove_rebalance_done_steps_consume_budget(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+    plan = seed_plan(
+        worker,
+        volumeBase="initial",
+        initialVolume=1.0,
+        step={"id": "done", "price": 1.11, "closePercent": 20, "done": True},
+    )
+    plan["steps"].extend(
+        [
+            {
+                "id": "a",
+                "price": 1.13,
+                "atR": None,
+                "closePercent": 30,
+                "moveBreakeven": False,
+                "done": False,
+                "skipped": False,
+            },
+            {
+                "id": "b",
+                "price": 1.15,
+                "atR": None,
+                "closePercent": 30,
+                "moveBreakeven": False,
+                "done": False,
+                "skipped": False,
+            },
+            {
+                "id": "c",
+                "price": 1.17,
+                "atR": None,
+                "closePercent": 20,
+                "moveBreakeven": False,
+                "done": False,
+                "skipped": False,
+            },
+        ]
+    )
+
+    out = worker._plan_remove({"ticket": 11, "stepId": "b", "rebalance": True})
+
+    assert [step["closePercent"] for step in out["plan"]["steps"]] == [20, 26.66, 26.66]
+    assert 100 - sum(step["closePercent"] for step in out["plan"]["steps"]) == pytest.approx(
+        26.68
+    )
+
+
+def test_remove_rebalance_ignores_move_only_step(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+    plan = seed_plan(
+        worker,
+        volumeBase="initial",
+        initialVolume=1.0,
+        step={"id": "move", "price": 1.13, "closePercent": None, "moveBreakeven": True},
+    )
+    plan["steps"].append(
+        {
+            "id": "live",
+            "price": 1.15,
+            "atR": None,
+            "closePercent": 50,
+            "moveBreakeven": False,
+            "done": False,
+            "skipped": False,
+        }
+    )
+
+    out = worker._plan_remove({"ticket": 11, "stepId": "move", "rebalance": True})
+
+    assert [step["closePercent"] for step in out["plan"]["steps"]] == [50]
+
+
+def test_remove_rebalance_ignored_for_legacy_plans(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+    plan = seed_plan(
+        worker,
+        volumeBase="remaining",
+        step={"id": "a", "price": 1.13, "closePercent": 50},
+    )
+    plan["steps"].append(
+        {
+            "id": "b",
+            "price": 1.15,
+            "atR": None,
+            "closePercent": 50,
+            "moveBreakeven": False,
+            "done": False,
+            "skipped": False,
+        }
+    )
+
+    out = worker._plan_remove({"ticket": 11, "stepId": "b", "rebalance": True})
+
+    assert [step["closePercent"] for step in out["plan"]["steps"]] == [50]
+
+
+def test_remove_rebalance_last_active_step_leaves_empty_plan(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+    seed_plan(
+        worker,
+        volumeBase="initial",
+        initialVolume=1.0,
+        step={"id": "only", "price": 1.15, "closePercent": 50},
+    )
+
+    out = worker._plan_remove({"ticket": 11, "stepId": "only", "rebalance": True})
+
+    assert out["plan"]["steps"] == []
+
+
+def test_remove_without_rebalance_keeps_old_percents(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+    seed_three_way(worker)
+
+    out = worker._plan_remove({"ticket": 11, "stepId": "b"})
+
+    assert [step["closePercent"] for step in out["plan"]["steps"]] == [25, 25]
 
 
 def test_remove_unknown_step_raises(monkeypatch):

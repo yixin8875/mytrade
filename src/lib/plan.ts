@@ -157,6 +157,36 @@ export function planRebalance(
 }
 
 /**
+ * 删除一档后的重排：把被删档位从计划里拿掉，再按剩余未完成平仓档 + 最终止盈均分。
+ * 删除已完成/已跳过/只移保本的档位，或旧口径计划，返回 null（不重排）。
+ */
+export function planRebalanceAfterRemove(
+  position: Position,
+  plan?: PositionPlan | null,
+  removedStepId?: string,
+): PlanRebalanceResult | null {
+  if (!plan || !removedStepId) return null;
+  const removed = plan.steps.find((step) => step.id === removedStepId);
+  if (!removed || removed.done || removed.skipped || removed.closePercent == null) {
+    return null;
+  }
+  const nextPlan: PositionPlan = {
+    ...plan,
+    steps: plan.steps.filter((step) => step.id !== removedStepId),
+  };
+  return planRebalance(position, nextPlan, 0);
+}
+
+/** 均分后最终止盈/零头/留仓的简短说明，删除和加档提示共用。 */
+export function planRebalanceDetail(target: PlanRebalanceResult): string {
+  if (target.hasTp) return `，最终止盈 ${target.tpPercent}%`;
+  if (target.stepShares > 1) {
+    return target.tail > 0 ? `，最后一档补 ${target.tail}%` : '';
+  }
+  return `，余 ${target.unallocated}% 留仓`;
+}
+
+/**
  * 新增一档的默认比例：把剩余预算按「已有未完成平仓档 + 新档 + 最终止盈」均分，
  * 加档后已有档位会一起改成这个比例；预算不足 1% 时返回 0，调用方应禁用加档。
  */

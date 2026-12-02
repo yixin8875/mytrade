@@ -10,6 +10,8 @@ import {
   activeSteps,
   estimateStepLots,
   planRebalance,
+  planRebalanceAfterRemove,
+  planRebalanceDetail,
   stepAtR,
   suggestedStepPercent,
 } from '../lib/plan';
@@ -1005,12 +1007,27 @@ export function ChartPanel({
                   }),
                 ),
           onRemove: () => {
+            const target = planRebalanceAfterRemove(
+              position,
+              position.plan ?? null,
+              planStep.id,
+            );
             gateway
               .call('position.plan.remove', {
                 ticket: position.ticket,
                 stepId: planStep.id,
+                rebalance: target != null,
               })
-              .then(() => notify('info', '已删除该分批档位'))
+              .then(() => {
+                if (target && target.perStep >= 1) {
+                  notify(
+                    'success',
+                    `已删除并均分：每档 ${target.perStep}%${planRebalanceDetail(target)}`,
+                  );
+                } else {
+                  notify('info', '已删除该分批档位');
+                }
+              })
               .catch((err: Error) => notify('error', err.message));
           },
         });

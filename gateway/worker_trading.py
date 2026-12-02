@@ -1954,18 +1954,53 @@ class WorkerTrading:
     def _plan_remove(self, p: dict) -> dict:
         ticket = int(p.get("ticket") or 0)
         step_id = str(p.get("stepId") or "")
-        _, plan = self._plan_for_edit(ticket, require=True)
+        position, plan = self._plan_for_edit(ticket, require=True)
         steps = self._plan_steps(plan)
-        left = [item for item in steps if str(item.get("id")) != step_id]
-        if len(left) == len(steps):
+        removed = next((item for item in steps if str(item.get("id")) == step_id), None)
+        if removed is None:
             raise GatewayError("NO_STEP", "找不到该档")
+        rebalance = (
+            bool(p.get("rebalance"))
+            and str(plan.get("volumeBase") or "remaining") == "initial"
+            and not removed.get("done")
+            and not removed.get("skipped")
+            and removed.get("closePercent") is not None
+        )
+        left = [item for item in steps if str(item.get("id")) != step_id]
         plan["steps"] = self._sort_plan_steps(left, plan)
+        if rebalance:
+            # 删掉一档后，把腾出来的比例重新分给剩余未完成档与最终止盈；
+            # 已完成档仍占预算，skipped 和只移保本的档不占份数。
+            active_close = self._plan_active_close_steps(plan)
+            if active_close:
+                budget = max(0.0, 100.0 - self._plan_used_percent(plan))
+                has_tp = float(getattr(position, "tp", 0) or 0) > 0
+                step_shares = len(active_close)
+                total_shares = step_shares + (1 if has_tp else 0)
+                percent = min(99.0, math.floor((budget / total_shares) * 100) / 100)
+                if percent >= 1:
+                    for item in active_close:
+                        item["closePercent"] = percent
+                    # 没有最终止盈时，零头给最后触发的一档；只有一档时保留 99% 上限。
+                    if not has_tp and step_shares > 1:
+                        last = active_close[-1]
+                        last["closePercent"] = round(
+                            float(last.get("closePercent") or 0)
+                            + (budget - percent * step_shares),
+                            2,
+                        )
+                    self._validate_plan_total(plan, 0.0)
         self._save_auto_be()
         self._poll_trade_state()
         payload = self._plan_payload(plan)
         self.store.audit(
             "position.plan.remove",
-            {"ticket": ticket, "stepId": step_id, "steps": payload["steps"]},
+            {
+                "ticket": ticket,
+                "stepId": step_id,
+                "rebalance": rebalance,
+                "steps": payload["steps"],
+            },
         )
         return {"plan": payload}
 

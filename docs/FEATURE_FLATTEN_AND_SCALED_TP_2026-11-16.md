@@ -753,3 +753,34 @@ if (buy and price < trigger) or (not buy and price > trigger):
 - `npx tsc --noEmit`：通过。
 - `npx vitest run --testTimeout=15000`：945 项通过（103 个文件）。
 - `python -m pytest -q`：1003 项通过。
+
+### 17.5 删除档位也重排（2026-12-02）
+
+#### 问题
+
+加档已经会均分，但删除只把该档从计划里过滤掉，剩余档位保持原比例。3 个额外档 + 最终止盈时每档 25%；删掉 1 档后剩下两档仍是 25% + 25%，最终止盈隐式拿走 50%，而不是剩余两档和最终止盈三份各 1/3。
+
+#### 规则
+
+- `position.plan.remove` 新增 `rebalance: true`。仅当被删档是「未完成、未跳过、有平仓比例」且 `volumeBase=initial` 时重排。
+- 删除后把「100 − 已完成档位」在**剩余未完成平仓档 + 最终止盈**之间均分；最终止盈拿零头；没有最终止盈时零头给最后触发的一档；只剩一档且没有最终止盈时保留 99% 上限，余下留仓。
+- 已完成、已跳过、只移保本的档位不动；删到最后一档时不重排（没有可分的份数），计划历史保留。
+- 旧计划（`volumeBase=remaining`）保持原逻辑；不传 `rebalance` 的旧客户端也保持旧行为。
+- 删除、重排、合计校验在同一个 RPC 内完成，避免中间状态。
+
+#### 改动位置
+
+| 层 | 文件 | 内容 |
+| --- | --- | --- |
+| 前端 | `src/lib/plan.ts` | 新增 `planRebalanceAfterRemove`、`planRebalanceDetail` |
+| 前端 | `src/components/TradeDock.tsx` | 删除档位传 `rebalance: true`，成功提示新的每档/最终止盈比例 |
+| 前端 | `src/components/ChartPanel.tsx` | 图上档位 × 同样传 `rebalance: true` 并提示 |
+| 网关 | `gateway/worker_trading.py` | `_plan_remove` 支持 `rebalance`，删除后按剩余份数重排并校验 |
+| 测试 | `src/lib/plan.test.ts`、`src/components/TradeDock.test.tsx`、`gateway/tests/test_ladder.py` | 3 档 + 止盈删 1 档、无最终止盈、已完成档预算、移保本档、旧计划、最后一档、不带 flag 保持旧比例 |
+| 文档 | `README.md`、`docs/USER_GUIDE.md` | 删档重排说明 |
+
+#### 验证结果
+
+- `npx tsc --noEmit`：通过。
+- `npx vitest run --testTimeout=15000`：953 项通过（103 个文件）。
+- `python -m pytest -q`：1010 项通过。
