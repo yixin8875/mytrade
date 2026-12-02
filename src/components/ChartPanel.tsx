@@ -6,7 +6,19 @@ import { fmtMoney, fmtPrice, fmtSigned, fmtVolume, snapToLevel } from '../lib/fo
 import { requestModify, revertModify } from '../lib/modifyQueue';
 import { cancelOrderWithUndo } from '../lib/orderActions';
 import { roundToTick } from '../lib/orderPrice';
-import { activeSteps, estimateStepLots, stepAtR } from '../lib/plan';
+import {
+  activeSteps,
+  estimateStepLots,
+  remainingPlanBudget,
+  stepAtR,
+} from '../lib/plan';
+import {
+  buildPlanDraft,
+  draftStep,
+  isPlanDraftCrossed,
+  planDraftLots,
+  planDraftProblem,
+} from '../lib/planDraft';
 import { classifyPending } from '../lib/pendingOrder';
 import { CalendarLayer } from '../chart/tv/calendarLayer';
 import { GatewayDatafeed } from '../chart/tv/datafeed';
@@ -54,7 +66,7 @@ import type {
   PineJS,
   ResolutionString,
 } from '../../public/charting_library/charting_library';
-import type { PriceAlert, SymbolInfo } from '../gateway/types';
+import type { Position, PriceAlert, SymbolInfo } from '../gateway/types';
 
 const SIDE_BUY = '#0f7a55';
 const SIDE_SELL = '#c2413a';
@@ -355,6 +367,9 @@ export function ChartPanel({
   const floatingTemplateRef = useRef<(() => void) | null>(null);
   /** 图表顶栏「指标模板」右侧的告警铃铛 */
   const headerAlertRef = useRef<HeaderAlertHandle | null>(null);
+  /** 图上加档草稿正在提交：连点 ✓ 时只发一次 */
+  const [planSubmitting, setPlanSubmitting] = useState<number | null>(null);
+  const planSubmittingRef = useRef<number | null>(null);
 
   /**
    * 拖动落点要先体现在界面上，必须触发一次重渲染：
@@ -408,6 +423,8 @@ export function ChartPanel({
   const theme = useApp((s) => s.theme);
   const calendarOverlay = useApp((s) => s.calendarOverlay);
   const notify = useApp((s) => s.notify);
+  const planDraft = useApp((s) => s.planDraft);
+  const setPlanDraft = useApp((s) => s.setPlanDraft);
 
   const infoRef = useRef<SymbolInfo | undefined>(info);
   infoRef.current = info;
@@ -556,6 +573,90 @@ export function ChartPanel({
       title: draftSlSet ? undefined : '按住向上/向下拖动设置止损',
     },
   ];
+
+  /** 当前图表品种的现价：只认自己的报价，多图时别拿别的品种判断 */
+  const currentPriceOf = (position: Position): number | null => {
+    if (quote?.symbol !== position.symbol) return null;
+    return position.side === 'buy' ? quote.bid : quote.ask;
+  };
+
+  /** 打开一档草稿；rawPrice 为空时用 R 位默认价（单击），有值时用拖拽落点 */
+  const openPlanDraft = (position: Position, rawPrice?: number) => {
+    const state = useApp.getState();
+    const symbolInfo = state.symbols.find((item) => item.name === position.symbol);
+    const result = buildPlanDraft(position, symbolInfo, position.plan ?? null, {
+      ...(rawPrice != null ? { price: rawPrice } : {}),
+      currentPrice: currentPriceOf(position),
+    });
+    if ('error' in result) {
+      notify('info', result.error);
+      return;
+    }
+    setPlanDraft(result.draft);
+  };
+
+  /** 持仓入口小块上的「分批」徽标：点一下加默认档，按住拖到目标价 */
+  const planTag = (position: Position): NonNullable<ChartChip['tags']>[number] => {
+    const full = remainingPlanBudget(position.plan) === 0;
+    return {
+      text: '分批',
+      color: PLAN_COLOR,
+      muted: full,
+      onClick: () => openPlanDraft(position),
+      pull: {
+        color: PLAN_COLOR,
+        format: (price: number) => `新档 ${fmtPrice(price, digits)}`,
+        onPull: (price: number) => openPlanDraft(position, price),
+      },
+      title: full
+        ? '剩余比例已分完；先调整或删除现有档位'
+        : '点击加一档；按住向上/向下拖到目标价',
+    };
+  };
+
+  /** 草稿线/草稿小块拖动：只改价格，比例仍在草稿里 */
+  const movePlanDraftPrice = (position: Position, rawPrice: number) => {
+    const state = useApp.getState();
+    const draft = state.planDraft;
+    if (!draft || draft.ticket !== position.ticket) return;
+    const symbolInfo = state.symbols.find((item) => item.name === position.symbol);
+    state.setPlanDraft({ ...draft, price: roundToTick(rawPrice, symbolInfo) });
+  };
+
+  /** 图上 ✓：校验通过才发 plan.add；失败保留草稿让用户继续改 */
+  const commitPlanDraft = async (position: Position) => {
+    const state = useApp.getState();
+    const draft = state.planDraft;
+    if (!draft || draft.ticket !== position.ticket) return;
+    if (planSubmittingRef.current === position.ticket) return;
+    const symbolInfo = state.symbols.find((item) => item.name === position.symbol);
+    const problem = planDraftProblem(position, draft, symbolInfo);
+    if (problem) {
+      notify('error', problem);
+      return;
+    }
+    const percent = Number(draft.percent);
+    planSubmittingRef.current = position.ticket;
+    setPlanSubmitting(position.ticket);
+    try {
+      await gateway.call('position.plan.add', {
+        ticket: position.ticket,
+        price: draft.price,
+        closePercent: percent,
+        breakevenOffsetPoints: state.breakevenOffset,
+      });
+      state.setPlanDraft(null);
+      notify(
+        'success',
+        `已添加分批：${fmtPrice(draft.price, symbolInfo?.digits ?? digits)}，平 ${percent}%`,
+      );
+    } catch (error) {
+      notify('error', (error as Error).message);
+    } finally {
+      planSubmittingRef.current = null;
+      setPlanSubmitting(null);
+    }
+  };
 
   // 预览回来之前先用 tick 价值估算，拖动时金额不会凭空消失
   const draftRiskEstimate = estimateProfit(info, draft.volume, draftAnchor, draft.sl ?? 0);
@@ -823,6 +924,7 @@ export function ChartPanel({
         position.profit,
         currency,
       )}`,
+      tags: [planTag(position)],
     });
     if (position.sl) {
       chips.push({
@@ -907,6 +1009,43 @@ export function ChartPanel({
           },
         });
       }
+    }
+
+    // 从图上拖出/点出的新档草稿：虚线 + 可拖小块，✓ 才真正写网关
+    const draft = planDraft?.ticket === position.ticket ? planDraft : null;
+    if (draft) {
+      const percent = Number(draft.percent);
+      const preview = planDraftLots(position, draft, info);
+      const crossed = isPlanDraftCrossed(position, draft, currentPriceOf(position), info);
+      const lotsText =
+        preview && !preview.skipped && preview.lots > 0
+          ? ` · ${volume(preview.lots)}手`
+          : '';
+      const r = stepAtR(draftStep(draft), position, position.plan ?? null);
+      const rText = r != null ? ` · ${r.toFixed(1)}R` : '';
+      const percentText = Number.isFinite(percent) ? `${percent}%` : '比例无效';
+      const submitting = planSubmitting === position.ticket;
+      chips.push({
+        key: `plan-draft:${position.ticket}`,
+        price: draft.price,
+        color: crossed ? SIDE_SELL : PLAN_COLOR,
+        text: `${crossed ? '将立即触发' : '新档'} ${percentText}${lotsText}${rText}`,
+        tags: [
+          {
+            text: submitting ? '…' : '✓',
+            color: crossed ? SIDE_SELL : PLAN_COLOR,
+            onClick: submitting ? undefined : () => void commitPlanDraft(position),
+            title: crossed ? '确认并立即触发' : '确认添加这一档',
+          },
+          {
+            text: '×',
+            muted: true,
+            onClick: () => setPlanDraft(null),
+            title: '取消这一档',
+          },
+        ],
+        onMove: (price) => movePlanDraftPrice(position, price),
+      });
     }
   }
 
@@ -1625,6 +1764,18 @@ export function ChartPanel({
             ),
         });
       }
+
+      // 新档草稿：虚线可拖动微调；确认和取消在右侧小块上
+      const draft = planDraft?.ticket === position.ticket ? planDraft : null;
+      if (draft) {
+        specs.set(`plan-draft:${position.ticket}`, {
+          price: draft.price,
+          color: PLAN_COLOR,
+          text: '',
+          dashed: true,
+          onMove: (price) => movePlanDraftPrice(position, price),
+        });
+      }
     }
 
     // 价格告警：虚线、可直接拖动改价；拖动结果写回网关和本地列表
@@ -1642,7 +1793,7 @@ export function ChartPanel({
     layer.sync(specs);
     // draftAnchor 不放进依赖：市价草稿每跳都变，会把价格线同步刷爆。
     // 止损/止盈引导线只在开启划线时按当时报价定位，用户拖动后以拖动结果为准。
-  }, [chart, draft, draftHere, orders, positions, alerts, symbol, notify]);
+  }, [chart, draft, draftHere, orders, positions, alerts, symbol, notify, planDraft]);
 
   const waiting = conn !== 'open' || !health?.connected || !symbol;
 

@@ -494,7 +494,9 @@ export function ChartChips({
       trackTagPull(current, upEvent.clientY);
       const price = current.price;
       stopTagPull();
+      // 3px 内算点按：有 onClick 就执行；拖出去了才生成价格
       if (price != null) spec.onPull(price);
+      else tag.onClick?.();
     };
     const onCancel = (cancelEvent: PointerEvent) => {
       if (cancelEvent.pointerId !== current.pointerId) return;

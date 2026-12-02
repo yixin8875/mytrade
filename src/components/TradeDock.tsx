@@ -12,13 +12,8 @@ import {
   signedClass,
 } from '../lib/format';
 import { validateStops } from '../lib/stops';
-import {
-  activeSteps,
-  equalSharePercent,
-  MAX_PLAN_STEPS,
-  nextStepPrice,
-  validatePlanStep,
-} from '../lib/plan';
+import { activeSteps, equalizePercent, remainingPlanBudget } from '../lib/plan';
+import { buildPlanDraft, planDraftLots, planDraftProblem } from '../lib/planDraft';
 import { cancelOrderWithUndo } from '../lib/orderActions';
 import type {
   BreakevenResult,
@@ -107,6 +102,14 @@ export function TradeDock() {
   const [confirmAll, setConfirmAll] = useState(false);
   const [confirmFlatten, setConfirmFlatten] = useState(false);
   const [detailFor, setDetailFor] = useState<number | null>(null);
+  // 图上/托盘共用一份草稿：确认前不写网关，也不重排已有档位
+  const planDraft = useApp((s) => s.planDraft);
+  const setPlanDraft = useApp((s) => s.setPlanDraft);
+  const draftTicket = planDraft?.ticket ?? null;
+  // 从图上拖出新档时自动展开对应持仓，比例输入就在眼前
+  useEffect(() => {
+    if (draftTicket != null) setDetailFor(draftTicket);
+  }, [draftTicket]);
   const [slInput, setSlInput] = useState('');
   const [tpInput, setTpInput] = useState('');
   const [trailDist, setTrailDist] = useState('20');
@@ -350,15 +353,18 @@ export function TradeDock() {
     }
   };
 
-  /** 把未完成的档位改成等分：有最终止盈时它也算一份 */
+  /** 把未完成的档位改成等分：新口径只分剩余预算，有最终止盈时它也算一份 */
   const equalizePlan = async (position: Position) => {
     const active = activeSteps(position.plan);
     if (active.length === 0) {
       notify('info', '还没有分批档位');
       return;
     }
-    const shares = active.length + (position.tp != null ? 1 : 0);
-    const percent = equalSharePercent(shares);
+    const percent = equalizePercent(position, position.plan ?? null);
+    if (percent < 1) {
+      notify('info', '剩余可分配比例已用满，请先调整或删除现有档位');
+      return;
+    }
     setBusy(position.ticket);
     try {
       for (const step of active) {
@@ -385,28 +391,31 @@ export function TradeDock() {
     }
   };
 
-  const addPlanStep = async (position: Position) => {
-    const info = infoOf(position.symbol);
-    const plan = position.plan ?? null;
-    const active = activeSteps(plan);
-    if (active.length >= MAX_PLAN_STEPS) {
-      notify('info', `最多添加 ${MAX_PLAN_STEPS} 档分批止盈`);
+  /** 加一档：先算好默认价与默认比例并出预览，确认后才提交，不改已有档位 */
+  const startPlanDraft = (position: Position) => {
+    const result = buildPlanDraft(position, infoOf(position.symbol), position.plan ?? null, {
+      currentPrice: priceOf(position),
+    });
+    if ('error' in result) {
+      notify('info', result.error);
       return;
     }
-    const price = nextStepPrice(position, plan, info);
-    // 新增后按「档位 + 最终止盈」均分：两档 + 止盈就是每档 1/3
-    const shares = active.length + 1 + (position.tp != null ? 1 : 0);
-    const percent = equalSharePercent(shares);
-    // 校验时把现有档位虚拟成目标比例，否则合计会误判超过 100%
-    const draftPlan = plan
-      ? {
-          ...plan,
-          steps: plan.steps.map((step) =>
-            step.done || step.skipped ? step : { ...step, closePercent: percent },
-          ),
-        }
-      : null;
-    const problem = validatePlanStep({ price, closePercent: percent }, position, draftPlan, info);
+    // 默认价避开已完成档位和现价已越过的 R 位，避免一加就触发
+    setPlanDraft(result.draft);
+  };
+
+  /** 预览里的手数：把草稿档和其它档位一起估算，只读不提交 */
+  const draftLots = (position: Position) => {
+    if (!planDraft) return null;
+    return planDraftLots(position, planDraft, infoOf(position.symbol));
+  };
+
+  const confirmPlanDraft = async (position: Position) => {
+    const draft = planDraft;
+    if (!draft || draft.ticket !== position.ticket) return;
+    const info = infoOf(position.symbol);
+    const percent = Number(draft.percent);
+    const problem = planDraftProblem(position, draft, info);
     if (problem) {
       notify('error', problem);
       return;
@@ -415,27 +424,14 @@ export function TradeDock() {
     try {
       await gateway.call('position.plan.add', {
         ticket: position.ticket,
-        price,
+        price: draft.price,
         closePercent: percent,
         breakevenOffsetPoints: breakevenOffset,
       });
-      // 新增一档后把已有档位一起均分，避免新档按 1/3、旧档还停在 50%
-      for (const step of active) {
-        if (
-          step.closePercent == null ||
-          Math.abs(step.closePercent - percent) < 0.005
-        ) {
-          continue;
-        }
-        await gateway.call('position.plan.update', {
-          ticket: position.ticket,
-          stepId: step.id,
-          closePercent: percent,
-        });
-      }
+      setPlanDraft(null);
       notify(
         'success',
-        `已添加分批：${fmtPrice(price, info?.digits ?? 5)}，每档 ${percent}%`,
+        `已添加分批：${fmtPrice(draft.price, info?.digits ?? 5)}，平 ${percent}%`,
       );
     } catch (error) {
       notify('error', (error as Error).message);
@@ -838,8 +834,17 @@ export function TradeDock() {
                             <Button
                               variant="secondary"
                               size="xs"
-                              onClick={() => void addPlanStep(position)}
-                              disabled={busy === position.ticket}
+                              onClick={() => startPlanDraft(position)}
+                              disabled={
+                                busy === position.ticket ||
+                                planDraft?.ticket === position.ticket ||
+                                remainingPlanBudget(position.plan) === 0
+                              }
+                              title={
+                                remainingPlanBudget(position.plan) === 0
+                                  ? '剩余可分配比例已用满，请先调整或删除现有档位'
+                                  : '先预览再确认；只新增一档，不改已有档位'
+                              }
                               className="px-2 text-[10px]"
                             >
                               ＋ 加一档
@@ -852,7 +857,7 @@ export function TradeDock() {
                                 busy === position.ticket ||
                                 !position.plan?.steps.some((step) => !step.done && !step.skipped)
                               }
-                              title="按开仓手数均分；有最终止盈时它也占一份"
+                              title="按剩余预算均分未完成档；有最终止盈时它也占一份"
                               className="px-1.5 text-[10px] text-muted-foreground"
                             >
                               均分
@@ -867,6 +872,54 @@ export function TradeDock() {
                               >
                                 清空
                               </Button>
+                            )}
+                            {planDraft?.ticket === position.ticket && (
+                              <div
+                                className="flex flex-wrap items-center gap-1 rounded border border-brand/40 bg-card px-1.5 py-0.5 font-mono text-[10px]"
+                                aria-label="新增分批预览"
+                              >
+                                <span className="text-muted-foreground">新档</span>
+                                <span className="text-foreground">
+                                  {fmtPrice(planDraft.price, digits)}
+                                </span>
+                                <input
+                                  value={planDraft.percent}
+                                  onChange={(event) =>
+                                    setPlanDraft({ ...planDraft, percent: event.target.value })
+                                  }
+                                  inputMode="decimal"
+                                  aria-label="新档平仓比例"
+                                  className="h-5 w-11 rounded border border-border bg-background px-1 text-right text-foreground outline-none focus:border-brand"
+                                />
+                                <span className="text-muted-foreground">%</span>
+                                <span className="text-muted-foreground/80">
+                                  {(() => {
+                                    const preview = draftLots(position);
+                                    if (!preview || preview.skipped || preview.lots <= 0) {
+                                      return '拆不开';
+                                    }
+                                    return `平${fmtVolume(preview.lots)} · 剩${fmtVolume(
+                                      preview.remaining,
+                                    )}`;
+                                  })()}
+                                </span>
+                                <Button
+                                  size="xs"
+                                  onClick={() => void confirmPlanDraft(position)}
+                                  disabled={busy === position.ticket}
+                                  className="px-1.5 text-[10px]"
+                                >
+                                  确认
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="xs"
+                                  onClick={() => setPlanDraft(null)}
+                                  className="px-1.5 text-[10px] text-muted-foreground"
+                                >
+                                  取消
+                                </Button>
+                              </div>
                             )}
                             {position.plan?.steps.map((step) => (
                               <span

@@ -646,3 +646,74 @@ if (buy and price < trigger) or (not buy and price > trigger):
 - 新口径下「均分」只在**未完成**的档位上操作；已完成/已跳过的档不参与份数，也不会被改写。
 - 模板编辑器里的份数 = 设置了比例的平仓阶段数 +（止盈 R > 0 ? 1 : 0）。
 - 面板里份数 = 未完成档位数 +（持仓有 TP ? 1 : 0）。
+
+---
+
+## 15. 加一档改为「安全默认 + 预览确认」（2026-12-02）
+
+### 15.1 问题
+
+已完成档位被 `nextStepPrice` 当成空闲价位，加档默认价落回已经走过的 1R；前后端的同价校验也跳过已完成档，新档被放行后 0.4 秒内立即触发。比例按开仓手数计算，剩余 0.41 手时再平 0.40，只剩 0.01。审计样本：ticket 20081925，03:36:55.775 加档 27251.67（与已完成 1R 同价），03:36:56.278 即平 0.40。
+
+### 15.2 新规则
+
+- **默认价**：跳过所有已有档位（含 done/skipped）的价位，并跳过现价已经越过的 R 位；没有可用 R 位时退回现价前方 0.2%。
+- **默认比例**：只分「100 − 已完成档位 − 未完成档位」的剩余预算，在新档与最终止盈之间平分；不再自动重排已有档位。剩余预算不足 1% 时禁用加档。
+- **预览确认**：点「＋ 加一档」先在面板里显示价格、可编辑比例、预计平仓手数与剩余，点「确认」才调用 `position.plan.add`；不调用 `position.plan.update`。
+- **校验**：前后端同价校验覆盖已完成/已跳过档位；后端合计校验把已完成档位计入预算，skipped 不占预算。
+- **均分**：新计划按剩余预算计算（`100 − 已完成档位` 在未完成档与最终止盈之间均分）；旧计划（`volumeBase=remaining`）保持原逻辑。
+
+### 15.3 改动位置
+
+| 层 | 文件 | 内容 |
+| --- | --- | --- |
+| 前端 | `src/lib/plan.ts` | `nextStepPrice` 增加现价参数并把 done/skipped 计入占用；新增 `usedPlanPercent`/`remainingPlanBudget`/`suggestedStepPercent`/`equalizePercent`；`validatePlanStep` 同价与合计覆盖已完成档 |
+| 前端 | `src/components/TradeDock.tsx` | 加档改为草稿预览 + 确认；比例可编辑、显示预计手数；加档不再重排旧档；「均分」按剩余预算；无预算时禁用加档 |
+| 网关 | `gateway/worker_trading.py` | `_validate_plan_price` 同价检查不再跳过 done/skipped；`_validate_plan_total` 把已完成档计入预算 |
+| 测试 | `src/lib/plan.test.ts`、`src/components/TradeDock.test.tsx`、`gateway/tests/test_ladder.py` | 默认价跳过已完成/已越价、同价拒绝、预算计入已完成档、预览确认流程 |
+| 文档 | `README.md`、`docs/USER_GUIDE.md` | 加档流程与比例口径 |
+
+### 15.4 验证结果
+
+- `npx tsc --noEmit`：通过。
+- `vitest run --testTimeout=15000`：923 项通过。
+- `python -m pytest -q`：995 项通过。
+
+---
+
+## 16. 图上拖拽创建分批止盈（2026-12-02）
+
+### 16.1 交互
+
+- 持仓开仓小块前增加「分批」徽标（复用 `ChartChip.tags[].pull`）：
+  - **点按**：按 `buildPlanDraft` 的安全默认价出草稿；
+  - **按住上下拖**：虚线跟随，松手按落点价出草稿；
+  - 反向、越过最终止盈、重复价、预算用满或超过 8 档：松手时提示，不生成草稿。
+- 草稿在图上是一条虚线 + 右侧小块（`新档 25% · 0.2手 · 2R`），线和小块都可继续拖动微调；点 `✓` 才调用 `position.plan.add`，点 `×` 取消。
+- 草稿越过现价时小块标红「将立即触发」；确认后立即触发，符合用户主动减仓的意图。
+- 托盘与图表共用 `useApp.planDraft`：托盘自动展开对应持仓，预览行可改比例；图和托盘两条确认/取消路径清的是同一份草稿。
+
+### 16.2 改动位置
+
+| 层 | 文件 | 内容 |
+| --- | --- | --- |
+| 前端 | `src/lib/planDraft.ts`（新增） | `PlanDraft`、`buildPlanDraft`、`planDraftLots`、`planDraftProblem`、`isPlanDraftCrossed`、`draftStep` |
+| 前端 | `src/store/useApp.ts` | 新增临时 `planDraft` 状态与 `setPlanDraft`；`setPositions` 在持仓消失时清草稿，切换账户时清空 |
+| 前端 | `src/components/ChartPanel.tsx` | 持仓入口「分批」标签（点按/拖拽）、草稿 chip 与草稿虚线、图上 ✓/×、提交 `position.plan.add` |
+| 前端 | `src/components/TradeDock.tsx` | 草稿从 store 读取；自动展开对应持仓；改用共享校验/手数估算 |
+| 前端 | `src/components/ChartChips.tsx` | pull 标签 3px 内点按触发 `onClick`，拖动仍触发 `onPull` |
+| 测试 | `src/lib/planDraft.test.ts`（新增）、`src/components/TradeDock.test.tsx` | 草稿默认价/校验/越价提示/手数；托盘共享草稿自动展开与确认 |
+| 文档 | `README.md`、`docs/USER_GUIDE.md` | 图上入口、确认方式与越价提示 |
+
+### 16.3 边界
+
+- 网关无需改动；执行仍依赖本机网关运行（与 cTrader 服务器端托管不同）。
+- 已有档位拖价逻辑不变，仍走 `position.plan.update`；新档只走 `position.plan.add`。
+- 多图同品种时共用一份草稿（按 ticket 区分），只有操作的那张图出现拖拽预览。
+- 持仓被平掉或切换账户时草稿自动清空，避免确认到已不存在的持仓。
+
+### 16.4 验证结果
+
+- `npx tsc --noEmit`：通过。
+- `npx vitest run --testTimeout=15000`：937 项通过（103 个文件）。
+- 网关未改动，沿用现有 `position.plan.add` 校验；本次未新增 pytest。

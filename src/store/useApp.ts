@@ -4,6 +4,7 @@ import { DEFAULT_ACCENT, normalizeHex } from '../lib/accent';
 import { fallbackQuickPrice, type ChartQuickAction } from '../lib/chartQuickActions';
 import { roundToTick } from '../lib/orderPrice';
 import { classifyPending } from '../lib/pendingOrder';
+import type { PlanDraft } from '../lib/planDraft';
 import { DEFAULT_TEMPLATE, normalizeTemplateSteps, templateRisk } from '../lib/template';
 import type {
   Account,
@@ -264,6 +265,8 @@ interface AppStore {
   crosshairPrice: number | null;
   /** 图表快捷操作预填的告警；面板应用后清空 */
   alertPrefill: AlertPrefill | null;
+  /** 图上/托盘共用的加档草稿；确认前不写网关 */
+  planDraft: PlanDraft | null;
   /** 自选表 */
   watchlist: string[];
   watchRows: WatchlistRow[];
@@ -300,6 +303,8 @@ interface AppStore {
   setAccount: (account: Account | null) => void;
   setPositions: (positions: Position[]) => void;
   setOrders: (orders: Order[]) => void;
+  /** 设置/取消加档草稿；持仓消失时 setPositions 会顺手清掉 */
+  setPlanDraft: (draft: PlanDraft | null) => void;
   patchDraft: (patch: Partial<DraftOrder>) => void;
   resetDraft: () => void;
   setPreview: (preview: TradePreview | null) => void;
@@ -766,6 +771,7 @@ export const useApp = create<AppStore>((set, get) => ({
   tradeSound: loadPrefs().tradeSound,
   crosshairPrice: null,
   alertPrefill: null,
+  planDraft: null,
   watchlist: loadWatchlist(),
   watchRows: [],
   orderTag: loadTag(),
@@ -838,8 +844,14 @@ export const useApp = create<AppStore>((set, get) => ({
   },
   setQuote: (quote) => set({ quote }),
   setAccount: (account) => set({ account }),
-  setPositions: (positions) => set({ positions }),
+  setPositions: (positions) =>
+    set((state) => {
+      const draft = state.planDraft;
+      const keep = draft != null && positions.some((item) => item.ticket === draft.ticket);
+      return { positions, planDraft: keep ? draft : null };
+    }),
   setOrders: (orders) => set({ orders }),
+  setPlanDraft: (planDraft) => set({ planDraft }),
 
   patchDraft: (patch) =>
     set((state) => {
@@ -1203,6 +1215,7 @@ export const useApp = create<AppStore>((set, get) => ({
       watchRows: [],
       crosshairPrice: null,
       alertPrefill: null,
+      planDraft: null,
       templateArmed: false,
       draft: { ...emptyDraft },
     }),

@@ -1722,8 +1722,7 @@ class WorkerTrading:
         for step in self._plan_steps(plan):
             if step_id and str(step.get("id")) == step_id:
                 continue
-            if step.get("done") or step.get("skipped"):
-                continue
+            # 已完成/已跳过的价位也算占用：新档落回走过的位置会立即触发
             other = self._step_trigger(step, plan)
             if other is not None and abs(other - price) < half:
                 raise GatewayError("PLAN_DUPLICATE", "已有一档在这个价位")
@@ -1750,7 +1749,8 @@ class WorkerTrading:
         for step in WorkerTrading._plan_steps(plan):
             if exclude_step_id and str(step.get("id")) == exclude_step_id:
                 continue
-            if step.get("done") or step.get("skipped"):
+            # 已完成档位已经消耗预算；skipped 没有实际平仓，不占预算
+            if step.get("skipped"):
                 continue
             other = step.get("closePercent")
             if other is None:

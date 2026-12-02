@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { DraftOrder, Quote, TradeTemplate } from '../gateway/types';
+import type { DraftOrder, Position, Quote, TradeTemplate } from '../gateway/types';
 import { DEFAULT_ACCENT } from '../lib/accent';
 import { DEFAULT_TEMPLATE } from '../lib/template';
 import { GOLD_INFO } from '../replay/testUtils';
@@ -79,6 +79,7 @@ function resetStore(): void {
     toast: null,
     ticketOpen: false,
     crosshairPrice: null,
+    planDraft: null,
   });
 }
 
@@ -422,6 +423,41 @@ describe('selectSymbolInfo', () => {
     expect(selectSymbolInfo(useApp.getState())?.name).toBe('XAUUSD');
     useApp.setState({ symbol: 'EURUSD' });
     expect(selectSymbolInfo(useApp.getState())).toBeUndefined();
+  });
+});
+
+describe('planDraft', () => {
+  it('持仓还在时保留草稿，持仓消失时自动清空', () => {
+    const position = {
+      ticket: 1,
+      identifier: 1,
+      symbol: 'XAUUSD',
+      side: 'buy',
+      volume: 0.1,
+      openPrice: 2000,
+      sl: 1990,
+      tp: 2040,
+      profit: 0,
+      swap: 0,
+      commission: 0,
+      magic: 0,
+      comment: '',
+      openTime: 0,
+    } as Position;
+    useApp.setState({
+      positions: [position],
+      planDraft: { ticket: 1, price: 2020, percent: '25' },
+    });
+
+    useApp.getState().setPositions([{ ...position, volume: 0.2 }]);
+    expect(useApp.getState().planDraft).toEqual({
+      ticket: 1,
+      price: 2020,
+      percent: '25',
+    });
+
+    useApp.getState().setPositions([]);
+    expect(useApp.getState().planDraft).toBeNull();
   });
 });
 

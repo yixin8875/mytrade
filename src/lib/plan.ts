@@ -50,6 +50,60 @@ export function activeSteps(plan: PositionPlan | null | undefined): PositionPlan
   return (plan?.steps ?? []).filter((step) => !step.done && !step.skipped);
 }
 
+/** 已完成档位实际消耗的比例；skipped 没有平掉，不占预算。 */
+export function usedPlanPercent(plan?: PositionPlan | null): number {
+  return (plan?.steps ?? [])
+    .filter((step) => step.done && step.closePercent != null)
+    .reduce((sum, step) => sum + (step.closePercent ?? 0), 0);
+}
+
+/**
+ * 新口径下还能分配的比例：100 − 已完成档位 − 未完成档位。
+ * 旧口径按当时剩余仓位计算，没有总额概念，返回 null。
+ */
+export function remainingPlanBudget(plan?: PositionPlan | null): number | null {
+  if (plan?.volumeBase === 'remaining') return null;
+  const allocated = (plan?.steps ?? [])
+    .filter((step) => !step.skipped && step.closePercent != null)
+    .reduce((sum, step) => sum + (step.closePercent ?? 0), 0);
+  return Math.max(0, 100 - allocated);
+}
+
+/**
+ * 新增一档的默认比例：把剩余预算按「新档 + 最终止盈」平均分，
+ * 只给新档、不重排已有档位；预算不足 1% 时返回 0，调用方应禁用加档。
+ */
+export function suggestedStepPercent(
+  position: Position,
+  plan?: PositionPlan | null,
+): number {
+  const budget = remainingPlanBudget(plan);
+  if (budget == null) {
+    const shares = activeSteps(plan).length + 1 + (position.tp != null ? 1 : 0);
+    return Math.min(99, equalSharePercent(shares));
+  }
+  if (budget < 1) return 0;
+  const shares = 1 + (position.tp != null ? 1 : 0);
+  return Math.min(99, Math.max(1, Math.floor((budget / shares) * 100) / 100));
+}
+
+/**
+ * 「均分」按钮的目标比例：新口径把「100 − 已完成档位」在未完成档与最终止盈之间均分；
+ * 旧口径沿用按剩余仓位的份数均分。
+ */
+export function equalizePercent(
+  position: Position,
+  plan?: PositionPlan | null,
+): number {
+  const shares = activeSteps(plan).length + (position.tp != null ? 1 : 0);
+  if (shares <= 0) return 0;
+  if (remainingPlanBudget(plan) == null) {
+    return Math.min(99, equalSharePercent(shares));
+  }
+  const budget = Math.max(0, 100 - usedPlanPercent(plan));
+  return Math.min(99, Math.max(1, Math.floor((budget / shares) * 100) / 100));
+}
+
 export function planSide(position: Position, plan?: PositionPlan | null): Side {
   return plan?.side ?? position.side;
 }
@@ -86,14 +140,21 @@ export function nextStepPrice(
   position: Position,
   plan: PositionPlan | null | undefined,
   info?: SymbolInfo,
+  currentPrice?: number | null,
 ): number {
   const tick = tickOf(info);
+  const half = halfTick(info);
   const side = planSide(position, plan);
   const entry = plan?.entry ?? position.openPrice;
   const risk = planRisk(position, plan);
+  // 已完成/已跳过的价位也算占用：不能让新档再落回已经走过的位置
   const used = new Set(
-    activeSteps(plan).map((step) => Math.round(step.price / tick)),
+    (plan?.steps ?? []).map((step) => Math.round(step.price / tick)),
   );
+  const ahead = (price: number) =>
+    currentPrice == null ||
+    !Number.isFinite(currentPrice) ||
+    (side === 'buy' ? price > currentPrice + half : price < currentPrice - half);
 
   if (risk > 0) {
     for (let index = 1; index <= 8; index++) {
@@ -101,6 +162,8 @@ export function nextStepPrice(
       const price = roundToTick(raw, info);
       if (used.has(Math.round(price / tick))) continue;
       if (!beforeTp(price, position, side, info)) break;
+      // 现价已经越过的档位放上去会立即触发，继续找更远的一档
+      if (!ahead(price)) continue;
       return price;
     }
   }
@@ -110,7 +173,16 @@ export function nextStepPrice(
     : side === 'buy'
       ? entry * 1.002
       : entry * 0.998;
-  return roundToTick(raw, info);
+  const fallback = roundToTick(raw, info);
+  if (ahead(fallback)) return fallback;
+  if (currentPrice != null && Number.isFinite(currentPrice)) {
+    // 可用 R 位都在现价后方时，退回现价前方 0.2%，避免一加就触发
+    return roundToTick(
+      side === 'buy' ? currentPrice * 1.002 : currentPrice * 0.998,
+      info,
+    );
+  }
+  return fallback;
 }
 
 /**
@@ -137,14 +209,20 @@ export function validatePlanStep(
   if (!beforeTp(input.price, position, side, info)) {
     return '该档在最终止盈之后，不会触发';
   }
-  // 新口径按开仓手数计比例，各档合计不能超过 100%；旧计划保持原有语义
+  // 新口径按开仓手数计比例：已完成档位已经消耗预算，skipped 没有实际平仓
   if (plan?.volumeBase !== 'remaining') {
-    const used = activeSteps(plan)
-      .filter((step) => step.id !== excludeStepId && step.closePercent != null)
+    const used = (plan?.steps ?? [])
+      .filter(
+        (step) =>
+          step.id !== excludeStepId &&
+          !step.skipped &&
+          step.closePercent != null,
+      )
       .reduce((sum, step) => sum + (step.closePercent ?? 0), 0);
     if (used + percent > 100.0001) return '各档合计不能超过 100%';
   }
-  const duplicate = activeSteps(plan).some(
+  // 已完成/已跳过的价位也算占用：新档不能再放在走过的位置上
+  const duplicate = (plan?.steps ?? []).some(
     (step) =>
       step.id !== excludeStepId &&
       Math.abs(step.price - input.price) < Math.max(half, tickOf(info) * 1e-6),

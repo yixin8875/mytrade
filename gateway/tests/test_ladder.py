@@ -219,6 +219,16 @@ def test_add_rejects_duplicate_price(monkeypatch):
     assert exc.value.code == "PLAN_DUPLICATE"
 
 
+def test_add_rejects_price_of_done_step(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+    seed_plan(worker, step={"price": 1.105, "done": True})
+
+    with pytest.raises(GatewayError) as exc:
+        worker._plan_add({"ticket": 11, "price": 1.105, "closePercent": 20})
+
+    assert exc.value.code == "PLAN_DUPLICATE"
+
+
 def test_add_rejects_bad_percent(monkeypatch):
     worker, _, _ = make_worker(monkeypatch)
 
@@ -355,6 +365,35 @@ def test_percent_sum_cannot_exceed_100(monkeypatch):
         worker._plan_add({"ticket": 11, "price": 1.14, "closePercent": 50})
 
     assert exc.value.code == "PLAN_PERCENT_SUM"
+
+
+def test_percent_sum_counts_done_steps(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+    seed_plan(
+        worker,
+        volumeBase="initial",
+        initialVolume=1.0,
+        step={"price": 1.105, "closePercent": 60, "done": True},
+    )
+
+    with pytest.raises(GatewayError) as exc:
+        worker._plan_add({"ticket": 11, "price": 1.12, "closePercent": 50})
+
+    assert exc.value.code == "PLAN_PERCENT_SUM"
+
+
+def test_percent_sum_allows_filling_remaining_budget(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+    seed_plan(
+        worker,
+        volumeBase="initial",
+        initialVolume=1.0,
+        step={"price": 1.105, "closePercent": 50, "done": True},
+    )
+
+    out = worker._plan_add({"ticket": 11, "price": 1.12, "closePercent": 50})
+
+    assert [step["closePercent"] for step in out["plan"]["steps"]] == [50, 50]
 
 
 def test_initial_base_eats_sub_min_remainder(monkeypatch):

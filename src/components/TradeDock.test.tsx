@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
-import type { Position } from '../gateway/types';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { gateway } from '../gateway/client';
+import type { Position, PositionPlan } from '../gateway/types';
 import { useApp } from '../store/useApp';
 import { TradeDock } from './TradeDock';
 
@@ -33,11 +34,13 @@ function reset() {
     dockTab: 'positions',
     dockCollapsed: false,
     dockHeight: 208,
+    planDraft: null,
   });
 }
 
 describe('TradeDock', () => {
   beforeEach(reset);
+  afterEach(() => vi.restoreAllMocks());
 
   it('显示四个页签和空态', () => {
     render(<TradeDock />);
@@ -72,6 +75,102 @@ describe('TradeDock', () => {
 
     expect(screen.getByLabelText('XAUUSD 止损价')).toHaveValue('1990.00000');
     expect(screen.getByLabelText('XAUUSD 止盈价')).toHaveValue('2020.00000');
+  });
+
+  it('加一档先出预览，确认后才提交且不改已有档位', async () => {
+    const plan: PositionPlan = {
+      entry: 2000,
+      risk: 10,
+      side: 'buy',
+      initialVolume: 0.1,
+      volumeBase: 'initial',
+      steps: [
+        {
+          id: 'done-1r',
+          price: 2010,
+          closePercent: 50,
+          moveBreakeven: false,
+          done: true,
+          skipped: false,
+          atR: 1,
+        },
+      ],
+      source: 'manual',
+    };
+    useApp.setState({ positions: [{ ...POSITION, tp: 2040, plan }] });
+    const call = vi.spyOn(gateway, 'call').mockResolvedValue({});
+    const user = userEvent.setup();
+    render(<TradeDock />);
+
+    await user.click(screen.getByText('XAUUSD'));
+    await user.click(screen.getByRole('button', { name: /加一档/ }));
+
+    // 默认价跳过已完成的 1R，落在 2R；比例只分剩余预算，与最终止盈平分
+    expect(screen.getByText('2020.00000')).toBeInTheDocument();
+    expect(screen.getByLabelText('新档平仓比例')).toHaveValue('25');
+    expect(call.mock.calls.some(([method]) => method === 'position.plan.add')).toBe(
+      false,
+    );
+
+    await user.click(screen.getByRole('button', { name: '确认' }));
+
+    const adds = call.mock.calls.filter(([method]) => method === 'position.plan.add');
+    expect(adds).toHaveLength(1);
+    expect(adds[0][1]).toEqual({
+      ticket: 1,
+      price: 2020,
+      closePercent: 25,
+      breakevenOffsetPoints: expect.any(Number),
+    });
+    // 加档只新增，不能顺手改写已有档位
+    expect(call.mock.calls.some(([method]) => method === 'position.plan.update')).toBe(
+      false,
+    );
+  });
+
+  it('图上拖出的草稿会自动展开持仓，确认后清掉共享草稿', async () => {
+    const plan: PositionPlan = {
+      entry: 2000,
+      risk: 10,
+      side: 'buy',
+      initialVolume: 0.1,
+      volumeBase: 'initial',
+      steps: [
+        {
+          id: 'done-1r',
+          price: 2010,
+          closePercent: 50,
+          moveBreakeven: false,
+          done: true,
+          skipped: false,
+          atR: 1,
+        },
+      ],
+      source: 'manual',
+    };
+    useApp.setState({
+      positions: [{ ...POSITION, tp: 2040, plan }],
+      planDraft: { ticket: 1, price: 2020, percent: '25' },
+    });
+    const call = vi.spyOn(gateway, 'call').mockResolvedValue({});
+    const user = userEvent.setup();
+    render(<TradeDock />);
+
+    // 不需要手动点开持仓：草稿一到就展开并显示预览
+    expect(screen.getByLabelText('新增分批预览')).toBeInTheDocument();
+    expect(screen.getByLabelText('新档平仓比例')).toHaveValue('25');
+
+    await user.click(screen.getByRole('button', { name: '确认' }));
+
+    const adds = call.mock.calls.filter(([method]) => method === 'position.plan.add');
+    expect(adds).toHaveLength(1);
+    expect(adds[0][1]).toEqual({
+      ticket: 1,
+      price: 2020,
+      closePercent: 25,
+      breakevenOffsetPoints: expect.any(Number),
+    });
+    expect(useApp.getState().planDraft).toBeNull();
   });
 
   it('清仓按钮写清作用域，二次点击才确认', async () => {

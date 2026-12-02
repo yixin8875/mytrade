@@ -4,10 +4,14 @@ import type { Position, PositionPlan, PositionPlanStep } from '../gateway/types'
 import {
   MAX_PLAN_STEPS,
   equalSharePercent,
+  equalizePercent,
   estimateStepLots,
   nextStepPrice,
   planSummary,
+  remainingPlanBudget,
   stepAtR,
+  suggestedStepPercent,
+  usedPlanPercent,
   validatePlanStep,
 } from './plan';
 
@@ -80,6 +84,25 @@ describe('nextStepPrice', () => {
     const position = makePosition({ side: 'sell', sl: 110, tp: 70 });
     expect(nextStepPrice(position, makePlan([], { side: 'sell' }), GOLD_INFO)).toBe(90);
   });
+
+  it('已完成档位仍然算占用，不会把新档放回走过的位置', () => {
+    const plan = makePlan([makeStep({ done: true })]);
+    expect(nextStepPrice(makePosition(), plan, GOLD_INFO)).toBe(120);
+  });
+
+  it('跳过现价已经越过的 R 位', () => {
+    // 现价 125 已越过 1R(110)、2R(120)，下一档应落在 3R(130)
+    expect(
+      nextStepPrice(makePosition({ tp: 200 }), null, GOLD_INFO, 125),
+    ).toBe(130);
+  });
+
+  it('没有可用 R 位时退到现价前方，避免一加就触发', () => {
+    // 1R–8R(110–180) 全被现价 185 越过后，退回开仓价与止盈的中点(200)
+    const price = nextStepPrice(makePosition({ tp: 300 }), null, GOLD_INFO, 185);
+    expect(price).toBe(200);
+    expect(price).toBeGreaterThan(185);
+  });
 });
 
 describe('validatePlanStep', () => {
@@ -118,6 +141,17 @@ describe('validatePlanStep', () => {
     ).toBe('已有一档在这个价位');
   });
 
+  it('与已完成档位同价时也拒绝', () => {
+    expect(
+      validatePlanStep(
+        { price: 110, closePercent: 20 },
+        makePosition(),
+        makePlan([makeStep({ done: true })]),
+        GOLD_INFO,
+      ),
+    ).toBe('已有一档在这个价位');
+  });
+
   it('修改自身时可以保持原价', () => {
     expect(
       validatePlanStep(
@@ -149,6 +183,16 @@ describe('validatePlanStep', () => {
     ).toBe('各档合计不能超过 100%');
   });
 
+  it('已完成档位的比例也计入合计', () => {
+    const plan = makePlan([makeStep({ done: true, closePercent: 60 })], {
+      volumeBase: 'initial',
+      initialVolume: 1,
+    });
+    expect(
+      validatePlanStep({ price: 120, closePercent: 50 }, makePosition(), plan, GOLD_INFO),
+    ).toBe('各档合计不能超过 100%');
+  });
+
   it('旧计划不受合计限制', () => {
     const plan = makePlan([makeStep({ closePercent: 60 })], { volumeBase: 'remaining' });
     expect(
@@ -161,6 +205,61 @@ describe('equalSharePercent', () => {
   it('两档 + 最终止盈按三份均分', () => {
     expect(equalSharePercent(3)).toBe(33.33);
     expect(equalSharePercent(4)).toBe(25);
+  });
+});
+
+describe('remainingPlanBudget / suggestedStepPercent / equalizePercent', () => {
+  it('已完成档位消耗预算，skipped 不占', () => {
+    const plan = makePlan(
+      [
+        makeStep({ id: 'done', done: true, closePercent: 50 }),
+        makeStep({ id: 'skip', price: 120, skipped: true, closePercent: 20 }),
+        makeStep({ id: 'live', price: 130, closePercent: 30 }),
+      ],
+      { volumeBase: 'initial', initialVolume: 1 },
+    );
+    expect(usedPlanPercent(plan)).toBe(50);
+    expect(remainingPlanBudget(plan)).toBe(20);
+  });
+
+  it('没有计划时按整仓分配默认比例', () => {
+    expect(suggestedStepPercent(makePosition({ tp: null }), null)).toBe(99);
+    expect(suggestedStepPercent(makePosition(), null)).toBe(50);
+  });
+
+  it('已完成一半后，新档只拿剩余预算', () => {
+    const plan = makePlan([makeStep({ done: true, closePercent: 50 })], {
+      volumeBase: 'initial',
+      initialVolume: 1,
+    });
+    // 没有最终止盈：剩余 50% 全给新档
+    expect(suggestedStepPercent(makePosition({ tp: null }), plan)).toBe(50);
+    // 有最终止盈：新档与止盈平分剩余 50%
+    expect(suggestedStepPercent(makePosition(), plan)).toBe(25);
+  });
+
+  it('预算用满时返回 0，调用方应禁用加档', () => {
+    const plan = makePlan(
+      [
+        makeStep({ id: 'done', done: true, closePercent: 60 }),
+        makeStep({ id: 'live', price: 120, closePercent: 40 }),
+      ],
+      { volumeBase: 'initial', initialVolume: 1 },
+    );
+    expect(remainingPlanBudget(plan)).toBe(0);
+    expect(suggestedStepPercent(makePosition(), plan)).toBe(0);
+  });
+
+  it('均分按剩余预算算，不再按 100% 算', () => {
+    const plan = makePlan(
+      [
+        makeStep({ id: 'done', done: true, closePercent: 50 }),
+        makeStep({ id: 'live', price: 120, closePercent: 50 }),
+      ],
+      { volumeBase: 'initial', initialVolume: 1 },
+    );
+    // 剩 50% 预算，未完成 1 档 + 最终止盈 1 份 = 各 25%
+    expect(equalizePercent(makePosition(), plan)).toBe(25);
   });
 });
 
