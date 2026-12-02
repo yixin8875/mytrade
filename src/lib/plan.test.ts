@@ -7,6 +7,7 @@ import {
   equalizePercent,
   estimateStepLots,
   nextStepPrice,
+  planRebalance,
   planSummary,
   remainingPlanBudget,
   stepAtR,
@@ -238,16 +239,24 @@ describe('remainingPlanBudget / suggestedStepPercent / equalizePercent', () => {
     expect(suggestedStepPercent(makePosition(), plan)).toBe(25);
   });
 
-  it('预算用满时返回 0，调用方应禁用加档', () => {
-    const plan = makePlan(
-      [
-        makeStep({ id: 'done', done: true, closePercent: 60 }),
-        makeStep({ id: 'live', price: 120, closePercent: 40 }),
-      ],
-      { volumeBase: 'initial', initialVolume: 1 },
-    );
-    expect(remainingPlanBudget(plan)).toBe(0);
+  it('剩余预算不足 1% 时返回 0，调用方应禁用加档', () => {
+    const plan = makePlan([makeStep({ id: 'done', done: true, closePercent: 99 })], {
+      volumeBase: 'initial',
+      initialVolume: 1,
+    });
+    expect(remainingPlanBudget(plan)).toBe(1);
     expect(suggestedStepPercent(makePosition(), plan)).toBe(0);
+  });
+
+  it('加第二档时已有档位和最终止盈一起均分', () => {
+    const plan = makePlan([makeStep({ id: 'a', price: 110, closePercent: 50 })], {
+      volumeBase: 'initial',
+      initialVolume: 1,
+    });
+    // 新档 + 已有 1 档 + 最终止盈 = 3 份
+    expect(suggestedStepPercent(makePosition(), plan)).toBe(33.33);
+    // 「均分」只处理已有档位：1 档 + 最终止盈 = 2 份
+    expect(equalizePercent(makePosition(), plan)).toBe(50);
   });
 
   it('均分按剩余预算算，不再按 100% 算', () => {
@@ -260,6 +269,82 @@ describe('remainingPlanBudget / suggestedStepPercent / equalizePercent', () => {
     );
     // 剩 50% 预算，未完成 1 档 + 最终止盈 1 份 = 各 25%
     expect(equalizePercent(makePosition(), plan)).toBe(25);
+  });
+});
+
+describe('planRebalance', () => {
+  it('第二档把已有档位和最终止盈一起均分', () => {
+    const plan = makePlan([makeStep({ id: 'a', price: 110, closePercent: 50 })], {
+      volumeBase: 'initial',
+      initialVolume: 1,
+    });
+    const target = planRebalance(makePosition(), plan, 1);
+
+    expect(target).toMatchObject({
+      perStep: 33.33,
+      stepShares: 2,
+      tpPercent: 33.34,
+      tail: 0,
+      budget: 100,
+      hasTp: true,
+    });
+    expect(target?.entries).toEqual([
+      { stepId: 'a', oldPercent: 50, newPercent: 33.33 },
+    ]);
+  });
+
+  it('已完成档位先扣预算，剩余部分再均分', () => {
+    const plan = makePlan(
+      [
+        makeStep({ id: 'done', done: true, closePercent: 50 }),
+        makeStep({ id: 'live', price: 120, closePercent: 25 }),
+      ],
+      { volumeBase: 'initial', initialVolume: 1 },
+    );
+    const target = planRebalance(makePosition(), plan, 1);
+
+    expect(target?.budget).toBe(50);
+    expect(target?.stepShares).toBe(2);
+    expect(target?.perStep).toBe(16.66);
+    expect(target?.tpPercent).toBe(16.68);
+  });
+
+  it('没有最终止盈时把零头给最后一档', () => {
+    const plan = makePlan(
+      [
+        makeStep({ id: 'a', price: 110, closePercent: 30 }),
+        makeStep({ id: 'b', price: 120, closePercent: 30 }),
+      ],
+      { volumeBase: 'initial', initialVolume: 1 },
+    );
+    const target = planRebalance(makePosition({ tp: null }), plan, 1);
+
+    expect(target?.perStep).toBe(33.33);
+    expect(target?.stepShares).toBe(3);
+    expect(target?.tail).toBe(0.01);
+    expect(target?.tpPercent).toBe(0);
+  });
+
+  it('只移保本的档位不占份数', () => {
+    const plan = makePlan(
+      [
+        makeStep({ id: 'move', price: 110, closePercent: null, moveBreakeven: true }),
+        makeStep({ id: 'live', price: 120, closePercent: 50 }),
+      ],
+      { volumeBase: 'initial', initialVolume: 1 },
+    );
+    const target = planRebalance(makePosition(), plan, 1);
+
+    expect(target?.stepShares).toBe(2);
+    expect(target?.perStep).toBe(33.33);
+    expect(target?.entries.map((entry) => entry.stepId)).toEqual(['live']);
+  });
+
+  it('旧口径不重排', () => {
+    const plan = makePlan([makeStep({ closePercent: 50 })], {
+      volumeBase: 'remaining',
+    });
+    expect(planRebalance(makePosition(), plan, 1)).toBeNull();
   });
 });
 

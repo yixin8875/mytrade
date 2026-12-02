@@ -66,6 +66,17 @@ describe('buildPlanDraft', () => {
     });
   });
 
+  it('已有未完成档位时，新档按三份均分', () => {
+    const plan = makePlan([makeStep({ id: 'live', price: 2010, closePercent: 50 })]);
+    const result = buildPlanDraft(makePosition({ plan }), GOLD_INFO, plan, {
+      currentPrice: 2005,
+    });
+
+    expect(result).toEqual({
+      draft: { ticket: 1, price: 2020, percent: '33.33' },
+    });
+  });
+
   it('拖拽落点按 tick 对齐，比例仍用剩余预算', () => {
     const result = buildPlanDraft(makePosition(), GOLD_INFO, null, {
       price: 2007.4,
@@ -105,13 +116,13 @@ describe('buildPlanDraft', () => {
     expect(result).toEqual({ error: '已有一档在这个价位' });
   });
 
-  it('比例预算用满时不再生成草稿', () => {
-    const plan = makePlan([makeStep({ id: 'full', closePercent: 100 })]);
+  it('剩余预算不足 1% 时不再生成草稿', () => {
+    const plan = makePlan([makeStep({ id: 'done', done: true, closePercent: 99 })]);
     const result = buildPlanDraft(makePosition({ plan }), GOLD_INFO, plan, {
       currentPrice: 2001,
     });
 
-    expect(result).toEqual({ error: '剩余可分配比例已用满，请先调整或删除现有档位' });
+    expect(result).toEqual({ error: '剩余比例不足，无法再加一档' });
   });
 
   it('超过档数上限时拒绝', () => {
@@ -126,7 +137,7 @@ describe('buildPlanDraft', () => {
 });
 
 describe('planDraftProblem', () => {
-  it('草稿比例加上已有档位超过 100% 时拒绝', () => {
+  it('已有档位比例较高时，按重排后的目标比例校验', () => {
     const plan = makePlan([makeStep({ id: 'a', price: 2010, closePercent: 80 })]);
     const position = makePosition({ plan });
     const problem = planDraftProblem(
@@ -135,7 +146,7 @@ describe('planDraftProblem', () => {
       GOLD_INFO,
     );
 
-    expect(problem).toBe('各档合计不能超过 100%');
+    expect(problem).toBeNull();
   });
 
   it('手数拆不开时拒绝', () => {
@@ -154,11 +165,11 @@ describe('planDraftLots', () => {
   it('按开仓手数估算这一档能平多少', () => {
     const row = planDraftLots(
       makePosition(),
-      { ticket: 1, price: 2020, percent: '25' },
+      { ticket: 1, price: 2020, percent: '50' },
       GOLD_INFO,
     );
 
-    expect(row).toMatchObject({ id: '__draft__', lots: 0.02, skipped: false });
+    expect(row).toMatchObject({ id: '__draft__', lots: 0.05, skipped: false });
   });
 });
 

@@ -9,6 +9,7 @@ import {
   estimateStepLots,
   halfTick,
   nextStepPrice,
+  planRebalance,
   roundToTick,
   suggestedStepPercent,
   validatePlanStep,
@@ -54,9 +55,14 @@ export function buildPlanDraft(
   if (position.volume <= (info?.minVolume ?? 0.01) + 1e-9) {
     return { error: '仓位已是最小手数，无法分批' };
   }
-  const percent = suggestedStepPercent(position, plan);
+  const rebalance = planRebalance(position, plan, 1);
+  const percent = rebalance?.perStep ?? suggestedStepPercent(position, plan);
   if (percent < 1) {
-    return { error: '剩余可分配比例已用满，请先调整或删除现有档位' };
+    return {
+      error: rebalance
+        ? '剩余比例不足，无法再加一档'
+        : '剩余可分配比例已用满，请先调整或删除现有档位',
+    };
   }
   const price =
     options.price != null && Number.isFinite(options.price)
@@ -67,6 +73,8 @@ export function buildPlanDraft(
     position,
     plan,
     info,
+    undefined,
+    { rebalance: rebalance != null },
   );
   if (problem) return { error: problem };
   return { draft: { ticket: position.ticket, price, percent: String(percent) } };
@@ -79,11 +87,13 @@ export function planDraftLots(
   info?: SymbolInfo,
 ): PlanLotEstimate | null {
   if (draft.ticket !== position.ticket) return null;
-  const percent = Number(draft.percent);
+  const target = planRebalance(position, position.plan ?? null, 1);
+  const percent = target ? target.perStep : Number(draft.percent);
   if (!Number.isFinite(percent) || percent <= 0) return null;
+  const effective = { ...draft, percent: String(percent) };
   const { rows } = estimateStepLots(
     position.volume,
-    [...(position.plan?.steps ?? []), draftStep(draft)],
+    [...(position.plan?.steps ?? []), draftStep(effective)],
     info,
     position.side,
     position.plan ?? null,
@@ -98,14 +108,23 @@ export function planDraftProblem(
   info?: SymbolInfo,
 ): string | null {
   if (draft.ticket !== position.ticket) return '找不到对应的持仓';
+  const target = planRebalance(position, position.plan ?? null, 1);
+  const percent = target ? target.perStep : Number(draft.percent);
+  if (target && percent < 1) return '剩余比例不足，无法再加一档';
   const problem = validatePlanStep(
-    { price: draft.price, closePercent: Number(draft.percent) },
+    { price: draft.price, closePercent: percent },
     position,
     position.plan ?? null,
     info,
+    undefined,
+    { rebalance: target != null },
   );
   if (problem) return problem;
-  const preview = planDraftLots(position, draft, info);
+  const preview = planDraftLots(
+    position,
+    { ...draft, percent: String(percent) },
+    info,
+  );
   if (!preview || preview.skipped || preview.lots <= 0) return '这一档按当前手数拆不开';
   return null;
 }

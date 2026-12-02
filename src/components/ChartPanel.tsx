@@ -9,8 +9,9 @@ import { roundToTick } from '../lib/orderPrice';
 import {
   activeSteps,
   estimateStepLots,
-  remainingPlanBudget,
+  planRebalance,
   stepAtR,
+  suggestedStepPercent,
 } from '../lib/plan';
 import {
   buildPlanDraft,
@@ -597,7 +598,7 @@ export function ChartPanel({
 
   /** 持仓入口小块上的「分批」徽标：点一下加默认档，按住拖到目标价 */
   const planTag = (position: Position): NonNullable<ChartChip['tags']>[number] => {
-    const full = remainingPlanBudget(position.plan) === 0;
+    const full = suggestedStepPercent(position, position.plan ?? null) < 1;
     return {
       text: '分批',
       color: PLAN_COLOR,
@@ -609,8 +610,8 @@ export function ChartPanel({
         onPull: (price: number) => openPlanDraft(position, price),
       },
       title: full
-        ? '剩余比例已分完；先调整或删除现有档位'
-        : '点击加一档；按住向上/向下拖到目标价',
+        ? '剩余比例不足，无法再加一档'
+        : '点击加一档并均分；按住向上/向下拖到目标价',
     };
   };
 
@@ -635,7 +636,9 @@ export function ChartPanel({
       notify('error', problem);
       return;
     }
-    const percent = Number(draft.percent);
+    const target = planRebalance(position, position.plan ?? null, 1);
+    const rebalance = target != null;
+    const percent = target ? target.perStep : Number(draft.percent);
     planSubmittingRef.current = position.ticket;
     setPlanSubmitting(position.ticket);
     try {
@@ -644,11 +647,14 @@ export function ChartPanel({
         price: draft.price,
         closePercent: percent,
         breakevenOffsetPoints: state.breakevenOffset,
+        rebalance,
       });
       state.setPlanDraft(null);
       notify(
         'success',
-        `已添加分批：${fmtPrice(draft.price, symbolInfo?.digits ?? digits)}，平 ${percent}%`,
+        rebalance
+          ? `已加档并均分：${fmtPrice(draft.price, symbolInfo?.digits ?? digits)}，每档 ${percent}%`
+          : `已添加分批：${fmtPrice(draft.price, symbolInfo?.digits ?? digits)}，平 ${percent}%`,
       );
     } catch (error) {
       notify('error', (error as Error).message);
@@ -1014,7 +1020,8 @@ export function ChartPanel({
     // 从图上拖出/点出的新档草稿：虚线 + 可拖小块，✓ 才真正写网关
     const draft = planDraft?.ticket === position.ticket ? planDraft : null;
     if (draft) {
-      const percent = Number(draft.percent);
+      const rebalance = planRebalance(position, position.plan ?? null, 1);
+      const percent = rebalance ? rebalance.perStep : Number(draft.percent);
       const preview = planDraftLots(position, draft, info);
       const crossed = isPlanDraftCrossed(position, draft, currentPriceOf(position), info);
       const lotsText =
@@ -1024,18 +1031,24 @@ export function ChartPanel({
       const r = stepAtR(draftStep(draft), position, position.plan ?? null);
       const rText = r != null ? ` · ${r.toFixed(1)}R` : '';
       const percentText = Number.isFinite(percent) ? `${percent}%` : '比例无效';
+      const rebalanceText =
+        rebalance && rebalance.entries.length > 0 ? ' · 均分' : '';
       const submitting = planSubmitting === position.ticket;
       chips.push({
         key: `plan-draft:${position.ticket}`,
         price: draft.price,
         color: crossed ? SIDE_SELL : PLAN_COLOR,
-        text: `${crossed ? '将立即触发' : '新档'} ${percentText}${lotsText}${rText}`,
+        text: `${crossed ? '将立即触发' : '新档'} ${percentText}${lotsText}${rText}${rebalanceText}`,
         tags: [
           {
             text: submitting ? '…' : '✓',
             color: crossed ? SIDE_SELL : PLAN_COLOR,
             onClick: submitting ? undefined : () => void commitPlanDraft(position),
-            title: crossed ? '确认并立即触发' : '确认添加这一档',
+            title: crossed
+              ? '确认并立即触发'
+              : rebalance
+                ? '确认并均分已有档位'
+                : '确认添加这一档',
           },
           {
             text: '×',

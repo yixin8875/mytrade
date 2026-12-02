@@ -658,7 +658,7 @@ if (buy and price < trigger) or (not buy and price > trigger):
 ### 15.2 新规则
 
 - **默认价**：跳过所有已有档位（含 done/skipped）的价位，并跳过现价已经越过的 R 位；没有可用 R 位时退回现价前方 0.2%。
-- **默认比例**：只分「100 − 已完成档位 − 未完成档位」的剩余预算，在新档与最终止盈之间平分；不再自动重排已有档位。剩余预算不足 1% 时禁用加档。
+- **默认比例**：只分「100 − 已完成档位 − 未完成档位」的剩余预算，在新档与最终止盈之间平分；不再自动重排已有档位。剩余预算不足 1% 时禁用加档。**（后续变更：第 17 节改为加档时把未完成平仓档和最终止盈一起均分。）**
 - **预览确认**：点「＋ 加一档」先在面板里显示价格、可编辑比例、预计平仓手数与剩余，点「确认」才调用 `position.plan.add`；不调用 `position.plan.update`。
 - **校验**：前后端同价校验覆盖已完成/已跳过档位；后端合计校验把已完成档位计入预算，skipped 不占预算。
 - **均分**：新计划按剩余预算计算（`100 − 已完成档位` 在未完成档与最终止盈之间均分）；旧计划（`volumeBase=remaining`）保持原逻辑。
@@ -668,7 +668,7 @@ if (buy and price < trigger) or (not buy and price > trigger):
 | 层 | 文件 | 内容 |
 | --- | --- | --- |
 | 前端 | `src/lib/plan.ts` | `nextStepPrice` 增加现价参数并把 done/skipped 计入占用；新增 `usedPlanPercent`/`remainingPlanBudget`/`suggestedStepPercent`/`equalizePercent`；`validatePlanStep` 同价与合计覆盖已完成档 |
-| 前端 | `src/components/TradeDock.tsx` | 加档改为草稿预览 + 确认；比例可编辑、显示预计手数；加档不再重排旧档；「均分」按剩余预算；无预算时禁用加档 |
+| 前端 | `src/components/TradeDock.tsx` | 加档改为草稿预览 + 确认；比例可编辑、显示预计手数；加档不再重排旧档；「均分」按剩余预算；无预算时禁用加档。**（第 17 节已改为自动均分旧档，比例只读）** |
 | 网关 | `gateway/worker_trading.py` | `_validate_plan_price` 同价检查不再跳过 done/skipped；`_validate_plan_total` 把已完成档计入预算 |
 | 测试 | `src/lib/plan.test.ts`、`src/components/TradeDock.test.tsx`、`gateway/tests/test_ladder.py` | 默认价跳过已完成/已越价、同价拒绝、预算计入已完成档、预览确认流程 |
 | 文档 | `README.md`、`docs/USER_GUIDE.md` | 加档流程与比例口径 |
@@ -689,7 +689,7 @@ if (buy and price < trigger) or (not buy and price > trigger):
   - **点按**：按 `buildPlanDraft` 的安全默认价出草稿；
   - **按住上下拖**：虚线跟随，松手按落点价出草稿；
   - 反向、越过最终止盈、重复价、预算用满或超过 8 档：松手时提示，不生成草稿。
-- 草稿在图上是一条虚线 + 右侧小块（`新档 25% · 0.2手 · 2R`），线和小块都可继续拖动微调；点 `✓` 才调用 `position.plan.add`，点 `×` 取消。
+- 草稿在图上是一条虚线 + 右侧小块（`新档 25% · 0.2手 · 2R`；第 17 节后按均分目标，例如 `新档 33.33%`），线和小块都可继续拖动微调；点 `✓` 才调用 `position.plan.add`，点 `×` 取消。
 - 草稿越过现价时小块标红「将立即触发」；确认后立即触发，符合用户主动减仓的意图。
 - 托盘与图表共用 `useApp.planDraft`：托盘自动展开对应持仓，预览行可改比例；图和托盘两条确认/取消路径清的是同一份草稿。
 
@@ -707,7 +707,7 @@ if (buy and price < trigger) or (not buy and price > trigger):
 
 ### 16.3 边界
 
-- 网关无需改动；执行仍依赖本机网关运行（与 cTrader 服务器端托管不同）。
+- 本节实施时网关无需改动；第 17 节增加了 `rebalance` 原子重排。执行仍依赖本机网关运行（与 cTrader 服务器端托管不同）。
 - 已有档位拖价逻辑不变，仍走 `position.plan.update`；新档只走 `position.plan.add`。
 - 多图同品种时共用一份草稿（按 ticket 区分），只有操作的那张图出现拖拽预览。
 - 持仓被平掉或切换账户时草稿自动清空，避免确认到已不存在的持仓。
@@ -717,3 +717,39 @@ if (buy and price < trigger) or (not buy and price > trigger):
 - `npx tsc --noEmit`：通过。
 - `npx vitest run --testTimeout=15000`：937 项通过（103 个文件）。
 - 网关未改动，沿用现有 `position.plan.add` 校验；本次未新增 pytest。
+
+---
+
+## 17. 加档改为「均分重排」（2026-12-02）
+
+### 17.1 问题
+
+第 15 节的「只新增、不改旧档」导致拖第二档时只按「新档 + 最终止盈」两份分剩余预算：第一档 50%，第二档 25%，旧档仍是 50%，最终止盈 25%。用户预期是「已有未完成档 + 新档 + 最终止盈」三份各 1/3，且旧档 50% 一起改成 33.33%。
+
+### 17.2 新规则
+
+- 加档时把「100 − 已完成档位」在**已有未完成平仓档 + 新档 + 最终止盈**之间均分；旧档的 `closePercent` 一起改。
+- 已完成档位：不动，已消耗比例从预算扣掉；已跳过档位：不动，不占预算。
+- 只统计有平仓比例的档位；「只移保本」的档位不参与均分。
+- 有最终止盈时它拿舍入后的剩余（100/3 → 两档各 33.33%，止盈 33.34%）；没有最终止盈时，零头给最后触发的一档，合计 100%；只有一档且没有最终止盈时保留 99% 上限，余下留仓。
+- 旧计划（`volumeBase=remaining`）保持原逻辑，不重排，避免影响老仓位。
+- 前端预览显示「均分后每档 X%（已有 N 档将改为 X%）· 最终止盈 Y%」；自动均分模式下新档比例只读。
+- 网关 `position.plan.add` 新增 `rebalance: true`：在同一个 RPC 内先改旧档、再追加新档、最后统一校验并保存，避免「先加新档瞬间超过 100%」被拒或前端分步更新留下半成品。
+
+### 17.3 改动位置
+
+| 层 | 文件 | 内容 |
+| --- | --- | --- |
+| 前端 | `src/lib/plan.ts` | 新增 `activeCloseSteps`、`planRebalance`；`suggestedStepPercent`/`equalizePercent` 按未完成平仓档计算；`validatePlanStep` 支持 `rebalance` 跳过当前合计校验 |
+| 前端 | `src/lib/planDraft.ts` | 草稿比例/校验/手数预览按重排目标计算 |
+| 前端 | `src/components/TradeDock.tsx` | 预览显示均分结果；比例只读；确认传 `rebalance: true`；按钮按目标比例判断能否加档 |
+| 前端 | `src/components/ChartPanel.tsx` | 图上草稿显示均分目标与「均分」提示；确认传 `rebalance: true` |
+| 网关 | `gateway/worker_trading.py` | `_plan_add` 支持 `rebalance`；新增 `_plan_active_close_steps`/`_plan_used_percent`；无最终止盈时补零头 |
+| 测试 | `src/lib/plan.test.ts`、`src/lib/planDraft.test.ts`、`src/components/TradeDock.test.tsx`、`gateway/tests/test_ladder.py` | 1/3 均分、已完成档扣预算、无最终止盈补零头、移动保本档排除、旧口径不重排、原子性 |
+| 文档 | `README.md`、`docs/USER_GUIDE.md` | 加档规则与预览说明 |
+
+### 17.4 验证结果
+
+- `npx tsc --noEmit`：通过。
+- `npx vitest run --testTimeout=15000`：945 项通过（103 个文件）。
+- `python -m pytest -q`：1003 项通过。

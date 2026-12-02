@@ -77,7 +77,7 @@ describe('TradeDock', () => {
     expect(screen.getByLabelText('XAUUSD 止盈价')).toHaveValue('2020.00000');
   });
 
-  it('加一档先出预览，确认后才提交且不改已有档位', async () => {
+  it('加一档先出预览，确认后才提交', async () => {
     const plan: PositionPlan = {
       entry: 2000,
       risk: 10,
@@ -121,11 +121,58 @@ describe('TradeDock', () => {
       price: 2020,
       closePercent: 25,
       breakevenOffsetPoints: expect.any(Number),
+      rebalance: true,
     });
-    // 加档只新增，不能顺手改写已有档位
+    // 重排由网关在同一次 plan.add 内完成，前端不单独 update
     expect(call.mock.calls.some(([method]) => method === 'position.plan.update')).toBe(
       false,
     );
+  });
+
+  it('第二档把已有档位和最终止盈一起均分', async () => {
+    const plan: PositionPlan = {
+      entry: 2000,
+      risk: 10,
+      side: 'buy',
+      initialVolume: 0.1,
+      volumeBase: 'initial',
+      steps: [
+        {
+          id: 'live-1r',
+          price: 2010,
+          closePercent: 50,
+          moveBreakeven: false,
+          done: false,
+          skipped: false,
+          atR: 1,
+        },
+      ],
+      source: 'manual',
+    };
+    useApp.setState({ positions: [{ ...POSITION, tp: 2040, plan }] });
+    const call = vi.spyOn(gateway, 'call').mockResolvedValue({});
+    const user = userEvent.setup();
+    render(<TradeDock />);
+
+    await user.click(screen.getByText('XAUUSD'));
+    await user.click(screen.getByRole('button', { name: /加一档/ }));
+
+    const input = screen.getByLabelText('新档平仓比例');
+    expect(input).toHaveValue('33.33');
+    expect(input).toHaveAttribute('readonly');
+    expect(screen.getByText(/均分后每档 33.33%/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '确认' }));
+
+    const adds = call.mock.calls.filter(([method]) => method === 'position.plan.add');
+    expect(adds).toHaveLength(1);
+    expect(adds[0][1]).toEqual({
+      ticket: 1,
+      price: 2020,
+      closePercent: 33.33,
+      breakevenOffsetPoints: expect.any(Number),
+      rebalance: true,
+    });
   });
 
   it('图上拖出的草稿会自动展开持仓，确认后清掉共享草稿', async () => {
@@ -169,6 +216,7 @@ describe('TradeDock', () => {
       price: 2020,
       closePercent: 25,
       breakevenOffsetPoints: expect.any(Number),
+      rebalance: true,
     });
     expect(useApp.getState().planDraft).toBeNull();
   });

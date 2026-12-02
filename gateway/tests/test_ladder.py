@@ -312,6 +312,177 @@ def test_sell_steps_sort_descending(monkeypatch):
     assert [step["price"] for step in steps] == [1.05, 1.02]
 
 
+# ---------- 加档重排 ----------
+
+
+def test_add_rebalance_thirds_with_take_profit(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+
+    first = worker._plan_add(
+        {"ticket": 11, "price": 1.15, "closePercent": 50, "rebalance": True}
+    )
+    assert first["plan"]["steps"][0]["closePercent"] == 50
+
+    out = worker._plan_add(
+        {"ticket": 11, "price": 1.17, "closePercent": 33.33, "rebalance": True}
+    )
+    steps = out["plan"]["steps"]
+    assert [step["closePercent"] for step in steps] == [33.33, 33.33]
+    assert 100 - sum(step["closePercent"] for step in steps) == pytest.approx(33.34)
+
+
+def test_add_rebalance_updates_high_existing_percents_atomically(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+    plan = seed_plan(
+        worker,
+        volumeBase="initial",
+        initialVolume=1.0,
+        step={"price": 1.13, "closePercent": 40},
+    )
+    plan["steps"].append(
+        {
+            "id": "step2",
+            "price": 1.15,
+            "atR": None,
+            "closePercent": 40,
+            "moveBreakeven": False,
+            "done": False,
+            "skipped": False,
+        }
+    )
+
+    out = worker._plan_add(
+        {"ticket": 11, "price": 1.17, "closePercent": 25, "rebalance": True}
+    )
+
+    # 80 + 25 会被旧校验拒绝；重排后三档各 25%
+    assert [step["closePercent"] for step in out["plan"]["steps"]] == [25, 25, 25]
+
+
+def test_add_rebalance_done_steps_consume_budget(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+    seed_plan(
+        worker,
+        volumeBase="initial",
+        initialVolume=1.0,
+        step={"price": 1.13, "closePercent": 50, "done": True},
+    )
+
+    out = worker._plan_add(
+        {"ticket": 11, "price": 1.15, "closePercent": 25, "rebalance": True}
+    )
+
+    assert [step["closePercent"] for step in out["plan"]["steps"]] == [50, 25]
+
+
+def test_add_rebalance_without_take_profit_fills_remainder(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch, positions=[position(tp=0)])
+    plan = seed_plan(
+        worker,
+        volumeBase="initial",
+        initialVolume=1.0,
+        step={"price": 1.15, "closePercent": 30},
+    )
+    plan["steps"].append(
+        {
+            "id": "step2",
+            "price": 1.17,
+            "atR": None,
+            "closePercent": 20,
+            "moveBreakeven": False,
+            "done": False,
+            "skipped": False,
+        }
+    )
+
+    out = worker._plan_add(
+        {"ticket": 11, "price": 1.19, "closePercent": 33.33, "rebalance": True}
+    )
+
+    assert [step["closePercent"] for step in out["plan"]["steps"]] == [
+        33.33,
+        33.33,
+        33.34,
+    ]
+
+
+def test_add_rebalance_ignores_move_only_steps(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+    plan = seed_plan(
+        worker,
+        volumeBase="initial",
+        initialVolume=1.0,
+        step={"price": 1.15, "closePercent": 50},
+    )
+    plan["steps"].append(
+        {
+            "id": "move",
+            "price": 1.13,
+            "atR": None,
+            "closePercent": None,
+            "moveBreakeven": True,
+            "done": False,
+            "skipped": False,
+        }
+    )
+
+    out = worker._plan_add(
+        {"ticket": 11, "price": 1.17, "closePercent": 33.33, "rebalance": True}
+    )
+
+    percents = {step["id"]: step["closePercent"] for step in out["plan"]["steps"]}
+    assert percents["step1"] == 33.33
+    assert percents["move"] is None
+    assert percents[out["plan"]["steps"][-1]["id"]] == 33.33
+
+
+def test_add_rebalance_ignored_for_legacy_plans(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+    seed_plan(worker, volumeBase="remaining", step={"price": 1.15, "closePercent": 50})
+
+    out = worker._plan_add(
+        {"ticket": 11, "price": 1.17, "closePercent": 30, "rebalance": True}
+    )
+
+    assert [step["closePercent"] for step in out["plan"]["steps"]] == [50, 30]
+
+
+def test_add_rebalance_rejects_insufficient_budget(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+    seed_plan(
+        worker,
+        volumeBase="initial",
+        initialVolume=1.0,
+        step={"price": 1.15, "closePercent": 99, "done": True},
+    )
+
+    with pytest.raises(GatewayError) as exc:
+        worker._plan_add(
+            {"ticket": 11, "price": 1.17, "closePercent": 1, "rebalance": True}
+        )
+
+    assert exc.value.code == "PLAN_PERCENT_SUM"
+    assert worker._auto_be[11]["steps"][0]["closePercent"] == 99
+
+
+def test_add_rebalance_does_not_mutate_on_bad_price(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+    seed_plan(
+        worker,
+        volumeBase="initial",
+        initialVolume=1.0,
+        step={"price": 1.15, "closePercent": 50},
+    )
+
+    with pytest.raises(GatewayError) as exc:
+        worker._plan_add(
+            {"ticket": 11, "price": 1.15, "closePercent": 33.33, "rebalance": True}
+        )
+
+    assert exc.value.code == "PLAN_DUPLICATE"
+    assert worker._auto_be[11]["steps"][0]["closePercent"] == 50
+
+
 # ---------- 执行 ----------
 
 

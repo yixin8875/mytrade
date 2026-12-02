@@ -50,6 +50,13 @@ export function activeSteps(plan: PositionPlan | null | undefined): PositionPlan
   return (plan?.steps ?? []).filter((step) => !step.done && !step.skipped);
 }
 
+/** 未完成、未跳过、且有平仓比例的档位；只移保本的档位不算一份 */
+export function activeCloseSteps(plan?: PositionPlan | null): PositionPlanStep[] {
+  return (plan?.steps ?? []).filter(
+    (step) => !step.done && !step.skipped && step.closePercent != null,
+  );
+}
+
 /** 已完成档位实际消耗的比例；skipped 没有平掉，不占预算。 */
 export function usedPlanPercent(plan?: PositionPlan | null): number {
   return (plan?.steps ?? [])
@@ -69,39 +76,113 @@ export function remainingPlanBudget(plan?: PositionPlan | null): number | null {
   return Math.max(0, 100 - allocated);
 }
 
+export interface PlanRebalanceEntry {
+  stepId: string;
+  oldPercent: number;
+  newPercent: number;
+}
+
+export interface PlanRebalanceResult {
+  /** 每个平仓档的目标比例（向下取到 2 位） */
+  perStep: number;
+  /** 参与均分的平仓档数：已有未完成档 + 新增档 */
+  stepShares: number;
+  /** 有最终止盈时它拿的比例；没有最终止盈时为 0 */
+  tpPercent: number;
+  /** 无最终止盈时最后一档要补的余数；其它情况为 0 */
+  tail: number;
+  /** 无最终止盈且只有一档时，99% 上限外留下的比例 */
+  unallocated: number;
+  /** 均分后的零头（不向上取整） */
+  remainder: number;
+  /** 可分配预算：100 − 已完成档比例 */
+  budget: number;
+  hasTp: boolean;
+  entries: PlanRebalanceEntry[];
+}
+
 /**
- * 新增一档的默认比例：把剩余预算按「新档 + 最终止盈」平均分，
- * 只给新档、不重排已有档位；预算不足 1% 时返回 0，调用方应禁用加档。
+ * 加档重排：把「100 − 已完成档位」在未完成平仓档 + 新增档 + 最终止盈之间均分。
+ * 旧口径按当时剩余仓位执行，没有总额概念，返回 null。
+ */
+export function planRebalance(
+  position: Position,
+  plan?: PositionPlan | null,
+  extraSteps = 1,
+): PlanRebalanceResult | null {
+  if (remainingPlanBudget(plan) == null) return null;
+  const extra = Math.max(0, Math.floor(extraSteps));
+  const active = activeCloseSteps(plan);
+  const stepShares = active.length + extra;
+  if (stepShares <= 0) return null;
+
+  const budget = Math.max(0, 100 - usedPlanPercent(plan));
+  const hasTp = position.tp != null;
+  const totalShares = stepShares + (hasTp ? 1 : 0);
+  const perStep = Math.min(99, Math.floor((budget / totalShares) * 100) / 100);
+  const entries = active.map((step) => ({
+    stepId: step.id,
+    oldPercent: step.closePercent ?? 0,
+    newPercent: perStep,
+  }));
+  if (perStep < 1) {
+    return {
+      perStep: 0,
+      stepShares,
+      tpPercent: 0,
+      tail: 0,
+      unallocated: 0,
+      remainder: 0,
+      budget,
+      hasTp,
+      entries,
+    };
+  }
+
+  const remainder = Math.max(
+    0,
+    Number((budget - perStep * stepShares).toFixed(2)),
+  );
+  return {
+    perStep,
+    stepShares,
+    tpPercent: hasTp ? remainder : 0,
+    tail: !hasTp && stepShares > 1 ? remainder : 0,
+    unallocated: !hasTp && stepShares <= 1 ? remainder : 0,
+    remainder,
+    budget,
+    hasTp,
+    entries,
+  };
+}
+
+/**
+ * 新增一档的默认比例：把剩余预算按「已有未完成平仓档 + 新档 + 最终止盈」均分，
+ * 加档后已有档位会一起改成这个比例；预算不足 1% 时返回 0，调用方应禁用加档。
  */
 export function suggestedStepPercent(
   position: Position,
   plan?: PositionPlan | null,
 ): number {
-  const budget = remainingPlanBudget(plan);
-  if (budget == null) {
-    const shares = activeSteps(plan).length + 1 + (position.tp != null ? 1 : 0);
-    return Math.min(99, equalSharePercent(shares));
-  }
-  if (budget < 1) return 0;
-  const shares = 1 + (position.tp != null ? 1 : 0);
-  return Math.min(99, Math.max(1, Math.floor((budget / shares) * 100) / 100));
+  const rebalance = planRebalance(position, plan, 1);
+  if (rebalance) return rebalance.perStep;
+  const shares = activeSteps(plan).length + 1 + (position.tp != null ? 1 : 0);
+  return Math.min(99, equalSharePercent(shares));
 }
 
 /**
- * 「均分」按钮的目标比例：新口径把「100 − 已完成档位」在未完成档与最终止盈之间均分；
+ * 「均分」按钮的目标比例：新口径把「100 − 已完成档位」在未完成平仓档与最终止盈之间均分；
  * 旧口径沿用按剩余仓位的份数均分。
  */
 export function equalizePercent(
   position: Position,
   plan?: PositionPlan | null,
 ): number {
-  const shares = activeSteps(plan).length + (position.tp != null ? 1 : 0);
-  if (shares <= 0) return 0;
   if (remainingPlanBudget(plan) == null) {
-    return Math.min(99, equalSharePercent(shares));
+    const shares = activeSteps(plan).length + (position.tp != null ? 1 : 0);
+    return shares > 0 ? Math.min(99, equalSharePercent(shares)) : 0;
   }
-  const budget = Math.max(0, 100 - usedPlanPercent(plan));
-  return Math.min(99, Math.max(1, Math.floor((budget / shares) * 100) / 100));
+  return planRebalance(position, plan, 0)?.perStep ?? 0;
 }
 
 export function planSide(position: Position, plan?: PositionPlan | null): Side {
@@ -185,6 +266,11 @@ export function nextStepPrice(
   return fallback;
 }
 
+export interface PlanStepValidationOptions {
+  /** 加档会自动重排已有档位时，跳过“当前合计 ≤100”，由网关校验重排后的结果 */
+  rebalance?: boolean;
+}
+
 /**
  * 添加/修改一档时的本地校验，规则与服务端一致：
  * 盈利方向、早于最终止盈、不与其它档同价、比例 1–99。
@@ -195,6 +281,7 @@ export function validatePlanStep(
   plan: PositionPlan | null | undefined,
   info?: SymbolInfo,
   excludeStepId?: string,
+  options: PlanStepValidationOptions = {},
 ): string | null {
   if (!Number.isFinite(input.price) || input.price <= 0) return '触发价无效';
   const percent = input.closePercent;
@@ -210,7 +297,8 @@ export function validatePlanStep(
     return '该档在最终止盈之后，不会触发';
   }
   // 新口径按开仓手数计比例：已完成档位已经消耗预算，skipped 没有实际平仓
-  if (plan?.volumeBase !== 'remaining') {
+  // 自动重排时已有档位会被一起改小，不能按“当前合计”提前拒绝
+  if (!options.rebalance && plan?.volumeBase !== 'remaining') {
     const used = (plan?.steps ?? [])
       .filter(
         (step) =>

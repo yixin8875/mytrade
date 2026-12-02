@@ -1813,6 +1813,30 @@ class WorkerTrading:
             return None
         return self._plan_payload(plan)
 
+    @staticmethod
+    def _plan_active_close_steps(plan: dict) -> list[dict]:
+        """未完成、未跳过、且有平仓比例的档位；只移保本的档位不算一份。"""
+        return [
+            step
+            for step in WorkerTrading._plan_steps(plan)
+            if not step.get("done")
+            and not step.get("skipped")
+            and step.get("closePercent") is not None
+        ]
+
+    @staticmethod
+    def _plan_used_percent(plan: dict) -> float:
+        """已完成档位实际消耗的比例；skipped 没有平仓，不占预算。"""
+        total = 0.0
+        for step in WorkerTrading._plan_steps(plan):
+            if not step.get("done") or step.get("closePercent") is None:
+                continue
+            try:
+                total += float(step["closePercent"])
+            except (TypeError, ValueError):
+                continue
+        return total
+
     def _plan_add(self, p: dict) -> dict:
         ticket = int(p.get("ticket") or 0)
         if ticket <= 0:
@@ -1825,8 +1849,28 @@ class WorkerTrading:
             raise GatewayError("PLAN_LIMIT", f"分批止盈最多 {MAX_PLAN_STEPS} 档")
         info = self._ensure_symbol(position.symbol)
         price = self._validate_plan_price(plan, position, info, p.get("price"))
-        percent = self._validate_plan_percent(p.get("closePercent"))
-        self._validate_plan_total(plan, percent)
+        rebalance = (
+            bool(p.get("rebalance"))
+            and str(plan.get("volumeBase") or "remaining") == "initial"
+        )
+        has_tp = False
+        step_shares = 0
+        budget = 0.0
+        if rebalance:
+            active_close = self._plan_active_close_steps(plan)
+            budget = max(0.0, 100.0 - self._plan_used_percent(plan))
+            has_tp = float(getattr(position, "tp", 0) or 0) > 0
+            step_shares = len(active_close) + 1
+            total_shares = step_shares + (1 if has_tp else 0)
+            percent = min(99.0, math.floor((budget / total_shares) * 100) / 100)
+            if percent < 1:
+                raise GatewayError("PLAN_PERCENT_SUM", "剩余比例不足，无法再加一档")
+            # 同一个 RPC 内先把已有未完成平仓档改成目标比例，再追加新档
+            for item in active_close:
+                item["closePercent"] = percent
+        else:
+            percent = self._validate_plan_percent(p.get("closePercent"))
+            self._validate_plan_total(plan, percent)
         step = {
             "id": uuid.uuid4().hex[:8],
             "price": price,
@@ -1841,6 +1885,19 @@ class WorkerTrading:
                 p.get("breakevenOffsetPoints")
             )
         plan["steps"] = self._sort_plan_steps([*steps, step], plan)
+        if rebalance:
+            # 没有最终止盈时，把均分后的零头给最后触发的一档，保证合计 100%；
+            # 只有一档时保留 99% 上限，余下的比例留仓。
+            if not has_tp and step_shares > 1:
+                closing = self._plan_active_close_steps(plan)
+                if closing:
+                    last = closing[-1]
+                    last["closePercent"] = round(
+                        float(last.get("closePercent") or 0)
+                        + (budget - percent * step_shares),
+                        2,
+                    )
+            self._validate_plan_total(plan, 0.0)
         self._auto_be[ticket] = plan
         self._save_auto_be()
         self._poll_trade_state()
@@ -1852,6 +1909,7 @@ class WorkerTrading:
                 "stepId": step["id"],
                 "price": price,
                 "closePercent": percent,
+                "rebalance": rebalance,
                 "source": payload["source"],
                 "steps": payload["steps"],
             },

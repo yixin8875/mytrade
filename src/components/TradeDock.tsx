@@ -12,7 +12,12 @@ import {
   signedClass,
 } from '../lib/format';
 import { validateStops } from '../lib/stops';
-import { activeSteps, equalizePercent, remainingPlanBudget } from '../lib/plan';
+import {
+  activeCloseSteps,
+  equalizePercent,
+  planRebalance,
+  suggestedStepPercent,
+} from '../lib/plan';
 import { buildPlanDraft, planDraftLots, planDraftProblem } from '../lib/planDraft';
 import { cancelOrderWithUndo } from '../lib/orderActions';
 import type {
@@ -353,16 +358,16 @@ export function TradeDock() {
     }
   };
 
-  /** 把未完成的档位改成等分：新口径只分剩余预算，有最终止盈时它也算一份 */
+  /** 把未完成的平仓档改成等分：新口径只分剩余预算，有最终止盈时它也算一份 */
   const equalizePlan = async (position: Position) => {
-    const active = activeSteps(position.plan);
+    const active = activeCloseSteps(position.plan);
     if (active.length === 0) {
-      notify('info', '还没有分批档位');
+      notify('info', '还没有可均分的平仓档位');
       return;
     }
     const percent = equalizePercent(position, position.plan ?? null);
     if (percent < 1) {
-      notify('info', '剩余可分配比例已用满，请先调整或删除现有档位');
+      notify('info', '剩余比例不足 1%，无法均分');
       return;
     }
     setBusy(position.ticket);
@@ -391,7 +396,7 @@ export function TradeDock() {
     }
   };
 
-  /** 加一档：先算好默认价与默认比例并出预览，确认后才提交，不改已有档位 */
+  /** 加一档：先算好默认价与均分比例并出预览，确认后由网关原子重排旧档 */
   const startPlanDraft = (position: Position) => {
     const result = buildPlanDraft(position, infoOf(position.symbol), position.plan ?? null, {
       currentPrice: priceOf(position),
@@ -414,7 +419,9 @@ export function TradeDock() {
     const draft = planDraft;
     if (!draft || draft.ticket !== position.ticket) return;
     const info = infoOf(position.symbol);
-    const percent = Number(draft.percent);
+    const target = planRebalance(position, position.plan ?? null, 1);
+    const rebalance = target != null;
+    const percent = target ? target.perStep : Number(draft.percent);
     const problem = planDraftProblem(position, draft, info);
     if (problem) {
       notify('error', problem);
@@ -427,11 +434,14 @@ export function TradeDock() {
         price: draft.price,
         closePercent: percent,
         breakevenOffsetPoints: breakevenOffset,
+        rebalance,
       });
       setPlanDraft(null);
       notify(
         'success',
-        `已添加分批：${fmtPrice(draft.price, info?.digits ?? 5)}，平 ${percent}%`,
+        rebalance
+          ? `已加档并均分：${fmtPrice(draft.price, info?.digits ?? 5)}，每档 ${percent}%`
+          : `已添加分批：${fmtPrice(draft.price, info?.digits ?? 5)}，平 ${percent}%`,
       );
     } catch (error) {
       notify('error', (error as Error).message);
@@ -655,6 +665,9 @@ export function TradeDock() {
                 const digits = info?.digits ?? 5;
                 const current = priceOf(position);
                 const expanded = detailFor === position.ticket;
+                const planTarget = planRebalance(position, position.plan ?? null, 1);
+                const canAddPlan =
+                  suggestedStepPercent(position, position.plan ?? null) >= 1;
                 const aiPrice = current ?? position.openPrice;
                 const aiRisk =
                   position.sl != null ? Math.abs(position.openPrice - position.sl) : 0;
@@ -838,12 +851,12 @@ export function TradeDock() {
                               disabled={
                                 busy === position.ticket ||
                                 planDraft?.ticket === position.ticket ||
-                                remainingPlanBudget(position.plan) === 0
+                                !canAddPlan
                               }
                               title={
-                                remainingPlanBudget(position.plan) === 0
-                                  ? '剩余可分配比例已用满，请先调整或删除现有档位'
-                                  : '先预览再确认；只新增一档，不改已有档位'
+                                canAddPlan
+                                  ? '先预览再确认；加档会自动均分未完成档位和最终止盈'
+                                  : '剩余比例不足，无法再加一档'
                               }
                               className="px-2 text-[10px]"
                             >
@@ -855,7 +868,7 @@ export function TradeDock() {
                               onClick={() => void equalizePlan(position)}
                               disabled={
                                 busy === position.ticket ||
-                                !position.plan?.steps.some((step) => !step.done && !step.skipped)
+                                activeCloseSteps(position.plan).length === 0
                               }
                               title="按剩余预算均分未完成档；有最终止盈时它也占一份"
                               className="px-1.5 text-[10px] text-muted-foreground"
@@ -887,9 +900,18 @@ export function TradeDock() {
                                   onChange={(event) =>
                                     setPlanDraft({ ...planDraft, percent: event.target.value })
                                   }
+                                  readOnly={planTarget != null}
+                                  title={
+                                    planTarget
+                                      ? '自动均分比例，确认后已有档位会一起调整'
+                                      : undefined
+                                  }
                                   inputMode="decimal"
                                   aria-label="新档平仓比例"
-                                  className="h-5 w-11 rounded border border-border bg-background px-1 text-right text-foreground outline-none focus:border-brand"
+                                  className={clsx(
+                                    'h-5 w-11 rounded border border-border bg-background px-1 text-right outline-none focus:border-brand',
+                                    planTarget ? 'text-muted-foreground' : 'text-foreground',
+                                  )}
                                 />
                                 <span className="text-muted-foreground">%</span>
                                 <span className="text-muted-foreground/80">
@@ -903,6 +925,20 @@ export function TradeDock() {
                                     )}`;
                                   })()}
                                 </span>
+                                {planTarget && planTarget.perStep >= 1 && (
+                                  <span className="basis-full text-[10px] text-muted-foreground/80">
+                                    均分后每档 {planTarget.perStep}%
+                                    {planTarget.entries.length > 0 &&
+                                      `（已有 ${planTarget.entries.length} 档将改为 ${planTarget.perStep}%）`}
+                                    {planTarget.hasTp
+                                      ? ` · 最终止盈 ${planTarget.tpPercent}%`
+                                      : planTarget.stepShares > 1
+                                        ? planTarget.tail > 0
+                                          ? ` · 最后一档补 ${planTarget.tail}%`
+                                          : ' · 合计 100%'
+                                        : ` · 余 ${planTarget.unallocated}% 留仓`}
+                                  </span>
+                                )}
                                 <Button
                                   size="xs"
                                   onClick={() => void confirmPlanDraft(position)}
