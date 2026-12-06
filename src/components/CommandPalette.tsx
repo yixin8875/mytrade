@@ -204,7 +204,7 @@ export function CommandPalette() {
       <DialogPopup
         data-modal
         showCloseButton={false}
-        className="mt-[10vh] w-[560px] max-w-full gap-0 self-start overflow-hidden rounded-xl border border-border/60 bg-[var(--toolbar-material)]! p-0 shadow-[0_24px_64px_rgb(0_0_0/18%)] backdrop-blur-2xl backdrop-saturate-150"
+        className="material-surface mt-[10vh] w-[560px] max-w-full gap-0 self-start overflow-hidden rounded-xl border border-border/60 bg-[var(--surface-material)]! p-0 shadow-[0_24px_64px_rgb(0_0_0/18%)]"
       >
         <DialogTitle className="sr-only">命令面板</DialogTitle>
         <DialogDescription className="sr-only">

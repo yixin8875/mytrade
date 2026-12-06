@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { clsx } from 'clsx';
 import { cn } from '@/lib/utils';
 import { modKey } from '../lib/platform';
@@ -271,6 +271,12 @@ export function SettingsPanel() {
   const section = useApp((s) => s.settingsSection);
   const setSection = useApp((s) => s.setSettingsSection);
   const settingsReturn = useApp((s) => s.settingsReturn);
+  const windowActive = useApp((s) => s.windowActive);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    rootRef.current?.focus();
+  }, []);
 
   const active = NAV.find((item) => item.id === section) ?? NAV[0];
 
@@ -279,10 +285,18 @@ export function SettingsPanel() {
       data-page="settings"
       className="console-scope flex h-full min-h-0 bg-background p-4 text-foreground"
     >
-      <div className="mx-auto flex h-full w-full max-w-[1120px] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-[0_18px_50px_rgb(0_0_0/12%)]">
+      <div
+        ref={rootRef}
+        tabIndex={-1}
+        role="region"
+        aria-labelledby="settings-title"
+        className="mx-auto flex h-full w-full max-w-[1120px] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-[0_18px_50px_rgb(0_0_0/12%)] outline-none"
+      >
         <header className="material-toolbar flex h-[52px] shrink-0 items-center gap-3 border-b border-border px-4">
           <div className="min-w-0 flex-1">
-            <div className="text-card-title font-semibold leading-none">设置</div>
+            <div id="settings-title" className="text-card-title font-semibold leading-none">
+              设置
+            </div>
             <div className="mt-1 text-[11px] leading-none text-muted-foreground">Tally · MT5</div>
           </div>
           <Button
@@ -297,7 +311,7 @@ export function SettingsPanel() {
         </header>
 
         <div className="flex min-h-0 flex-1">
-          <aside className="flex w-[220px] shrink-0 flex-col overflow-y-auto border-r border-border bg-background/60 px-3 py-4">
+          <aside className="flex w-[220px] shrink-0 flex-col overflow-y-auto border-r border-border bg-background px-3 py-4">
             <nav className="space-y-0.5">
               {NAV.map((item, index) => {
                 const Icon = item.icon;
@@ -311,17 +325,25 @@ export function SettingsPanel() {
                     )}
                     <button
                       onClick={() => setSection(item.id)}
+                      aria-current={section === item.id ? 'page' : undefined}
                       className={clsx(
-                        'flex h-[34px] w-full items-center gap-2.5 rounded-lg px-2.5 text-left transition-colors',
+                        'flex h-[34px] w-full items-center gap-2.5 rounded-lg px-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
                         section === item.id
-                          ? 'bg-primary font-medium text-primary-foreground hover:bg-primary/90'
+                          ? windowActive
+                            ? 'bg-primary font-medium text-primary-foreground hover:bg-primary/90'
+                            : 'bg-foreground/10 font-medium text-foreground hover:bg-foreground/15'
                           : 'text-muted-foreground hover:bg-accent hover:text-foreground',
                       )}
                     >
                       <Icon size={16} strokeWidth={1.5} className="shrink-0" />
                       <span className="flex-1 truncate text-[13px]">{item.label}</span>
                       {section === item.id && (
-                        <span className="h-1.5 w-1.5 rounded-full bg-primary-foreground/70" />
+                        <span
+                          className={clsx(
+                            'h-1.5 w-1.5 rounded-full',
+                            windowActive ? 'bg-primary-foreground/70' : 'bg-foreground/40',
+                          )}
+                        />
                       )}
                     </button>
                   </div>
@@ -809,27 +831,27 @@ const THEME_PREVIEWS: Record<
 > = {
   system: {
     label: '跟随系统',
-    shell: 'border-[#c9d3df] bg-[linear-gradient(135deg,#eef1f5_50%,#14161b_50%)]',
-    rail: 'bg-[#dde4ec]',
-    bar: 'bg-white',
-    line: 'bg-[#c9d3df]',
-    faint: 'bg-[#39414d]',
+    shell: 'border-[#c8c8c8] bg-[linear-gradient(135deg,#ececec_50%,#1c1c1e_50%)]',
+    rail: 'bg-[linear-gradient(135deg,#f6f6f6_50%,#1e1e20_50%)]',
+    bar: 'bg-[linear-gradient(135deg,#ffffff_50%,#242426_50%)]',
+    line: 'bg-[#c8c8c8]',
+    faint: 'bg-[linear-gradient(135deg,#d9d9d9_50%,#2c2c2e_50%)]',
   },
   light: {
     label: '浅色',
-    shell: 'border-[#e3e8ee] bg-[#eef1f5]',
-    rail: 'bg-[#dde4ec]',
+    shell: 'border-[#d4d4d4] bg-[#ececec]',
+    rail: 'bg-[#f6f6f6]',
     bar: 'bg-white',
-    line: 'bg-[#c9d3df]',
-    faint: 'bg-[#d7dde5]',
+    line: 'bg-[#c8c8c8]',
+    faint: 'bg-[#d9d9d9]',
   },
   dark: {
     label: '深色',
-    shell: 'border-[#2a2f38] bg-[#14161b]',
-    rail: 'bg-[#1f232a]',
-    bar: 'bg-[#22262e]',
-    line: 'bg-[#39414d]',
-    faint: 'bg-[#2a2f38]',
+    shell: 'border-[#3a3a3c] bg-[#1c1c1e]',
+    rail: 'bg-[#1e1e20]',
+    bar: 'bg-[#242426]',
+    line: 'bg-[#3a3a3c]',
+    faint: 'bg-[#2c2c2e]',
   },
 };
 
@@ -855,7 +877,7 @@ function AppearanceSection() {
     <>
       <Card
         title="主题"
-        description="默认跟随系统外观，也可以固定成浅色冷灰或深色墨面。字体、间距和语义色一致，只有底材不同；设置保存在本机，重启后保留。"
+        description="默认跟随系统外观，也可以固定成浅色或深色。字体、间距和语义色一致，只有底材不同；设置保存在本机，重启后保留。"
       >
         <div className="grid grid-cols-3 gap-3">
           {THEMES.map((value) => {

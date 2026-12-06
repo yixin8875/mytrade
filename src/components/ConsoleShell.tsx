@@ -92,6 +92,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
   const railPinned = useApp((s) => s.railPinned);
   const setRailPinned = useApp((s) => s.setRailPinned);
   const compactRail = useApp((s) => s.compactRail);
+  const windowActive = useApp((s) => s.windowActive);
   const notices = useApp((s) => s.notices);
   const noticesOpen = useApp((s) => s.noticesOpen);
   const setNoticesOpen = useApp((s) => s.setNoticesOpen);
@@ -320,7 +321,9 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
                     className={cn(
                       'h-8.5 w-full justify-start gap-2.5 px-2.5 text-left text-[13px] font-normal',
                       active &&
-                        'bg-primary font-medium text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground data-pressed:bg-primary/90',
+                        (windowActive
+                          ? 'bg-primary font-medium text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground data-pressed:bg-primary/90'
+                          : 'bg-foreground/10 font-medium text-foreground hover:bg-foreground/15 data-pressed:bg-foreground/15'),
                     )}
                   >
                     <Icon
@@ -328,7 +331,11 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
                       strokeWidth={1.5}
                       className={cn(
                         'shrink-0',
-                        active ? 'text-primary-foreground' : 'text-muted-foreground',
+                        active
+                          ? windowActive
+                            ? 'text-primary-foreground'
+                            : 'text-foreground'
+                          : 'text-muted-foreground',
                       )}
                     />
                     <span className="flex-1">{item.label}</span>
@@ -336,7 +343,11 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
                       <span
                         className={cn(
                           'num text-[11px]',
-                          active ? 'text-primary-foreground/75' : 'text-muted-foreground',
+                          active
+                            ? windowActive
+                              ? 'text-primary-foreground/75'
+                              : 'text-foreground/70'
+                            : 'text-muted-foreground',
                         )}
                       >
                         {badge}
@@ -386,7 +397,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
               <TooltipTrigger
                 render={
                   <Button
-                    variant={active ? 'default' : 'ghost'}
+                    variant={active ? (windowActive ? 'default' : 'secondary') : 'ghost'}
                     size="icon"
                     onClick={() => go(item.page)}
                     aria-label={item.label}

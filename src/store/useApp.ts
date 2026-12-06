@@ -43,7 +43,7 @@ export interface ChartSync {
   time: boolean;
 }
 
-/** 浅色 = 冷灰仪器台，深色 = 墨色阶梯 */
+/** 浅色 = Mac 窗口灰 + 白色内容层，深色 = 近黑窗口 + 深灰内容层 */
 export type Theme = 'light' | 'dark';
 
 /** 用户选择的外观：跟随系统，或固定为某一种底材 */
@@ -220,6 +220,8 @@ interface AppStore {
   calendarOverlay: boolean;
   /** Ctrl+K 命令面板 */
   paletteOpen: boolean;
+  /** 应用窗口是否处于前台；失焦时侧栏/设置选中态降为中性灰 */
+  windowActive: boolean;
   /** 全部下单模板（风险 %、止盈 R、分批止盈阶段），存 localStorage */
   templates: TradeTemplate[];
   /** 下单票当前使用的模板 id */
@@ -321,6 +323,7 @@ interface AppStore {
   setAiOpen: (open: boolean) => void;
   setCalendarOverlay: (enabled: boolean) => void;
   setPaletteOpen: (open: boolean) => void;
+  setWindowActive: (active: boolean) => void;
   setActiveTemplate: (id: string) => void;
   /** 修改指定模板；id / name 之外走同一套清洗规则 */
   updateTemplate: (id: string, patch: Partial<Omit<TradeTemplate, 'id'>>) => void;
@@ -784,6 +787,7 @@ export const useApp = create<AppStore>((set, get) => ({
   aiOpen: false,
   calendarOverlay: loadCalendarOverlay(),
   paletteOpen: false,
+  windowActive: true,
   ...loadTemplates(),
   templateArmed: false,
   settingsSection: 'appearance',
@@ -930,6 +934,7 @@ export const useApp = create<AppStore>((set, get) => ({
     set({ calendarOverlay });
   },
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
+  setWindowActive: (windowActive) => set({ windowActive }),
   setActiveTemplate: (id) =>
     set((state) => {
       if (!state.templates.some((item) => item.id === id)) return {};

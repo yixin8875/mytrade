@@ -537,7 +537,7 @@ export function OrderTicket() {
                   role="menuitemradio"
                   aria-checked={entryMode === value}
                   onClick={() => chooseMode(value)}
-                  className="flex w-full items-start gap-2 px-2.5 py-1.5 text-left outline-none hover:bg-accent focus-visible:bg-accent"
+                  className="flex w-full items-start gap-2 px-2.5 py-1.5 text-left outline-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                 >
                   <Check
                     size={13}

@@ -265,7 +265,7 @@ export function TopBar() {
           <PopoverPopup
             align="end"
             sideOffset={8}
-            className="w-[280px] border-border/60 bg-[var(--toolbar-material)]! p-0 shadow-[0_16px_40px_rgb(0_0_0/14%)] backdrop-blur-2xl backdrop-saturate-150"
+            className="material-surface w-[280px] border-border/60 bg-[var(--surface-material)]! p-0 shadow-[0_16px_40px_rgb(0_0_0/14%)]"
           >
             <div className="border-b border-border px-3 py-2.5">
               <div className="flex items-center justify-between text-[11px] text-muted-foreground">
@@ -293,7 +293,7 @@ export function TopBar() {
                   setCalendarOpen(!calendarOpen);
                   setMoreOpen(false);
                 }}
-                className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-foreground outline-none transition-colors hover:bg-accent focus-visible:bg-accent"
+                className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-foreground outline-none transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               >
                 <CalendarDays size={15} strokeWidth={1.5} className="text-muted-foreground" />
                 <span className="flex-1">财经日历</span>
@@ -306,7 +306,7 @@ export function TopBar() {
                   setAiOpen(!aiOpen);
                   setMoreOpen(false);
                 }}
-                className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-foreground outline-none transition-colors hover:bg-accent focus-visible:bg-accent"
+                className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-foreground outline-none transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               >
                 <Sparkles size={15} strokeWidth={1.5} className="text-muted-foreground" />
                 <span className="flex-1">AI 盘面</span>
@@ -319,7 +319,7 @@ export function TopBar() {
                   openSettings(settingsSection);
                   setMoreOpen(false);
                 }}
-                className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-foreground outline-none transition-colors hover:bg-accent focus-visible:bg-accent"
+                className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-foreground outline-none transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               >
                 <SettingsIcon size={15} strokeWidth={1.5} className="text-muted-foreground" />
                 <span className="flex-1">设置…</span>
@@ -331,7 +331,7 @@ export function TopBar() {
                   setPaletteOpen(true);
                   setMoreOpen(false);
                 }}
-                className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-foreground outline-none transition-colors hover:bg-accent focus-visible:bg-accent"
+                className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-foreground outline-none transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               >
                 <Search size={15} strokeWidth={1.5} className="text-muted-foreground" />
                 <span className="flex-1">搜索命令</span>

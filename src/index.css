@@ -207,6 +207,7 @@
   --separator: rgb(0 0 0 / 10%);
   --sidebar-material: rgb(246 246 246 / 78%);
   --toolbar-material: rgb(250 250 250 / 72%);
+  --surface-material: rgb(250 250 250 / 78%);
 
   --background: var(--window);
   --foreground: var(--label);
@@ -269,6 +270,7 @@ html[data-theme="dark"] {
   --separator: rgb(255 255 255 / 10%);
   --sidebar-material: rgb(30 30 32 / 72%);
   --toolbar-material: rgb(36 36 38 / 72%);
+  --surface-material: rgb(36 36 38 / 78%);
 
   --background: var(--window);
   --foreground: var(--label);
@@ -322,6 +324,19 @@ html[data-theme="dark"] {
 
 /* 提高对比度：发丝线与辅助文字一起加深/提亮 */
 @media (prefers-contrast: more) {
+  :root,
+  html[data-theme="dark"] {
+    /* 高对比下功能层改为不透明底，避免模糊把文字压回背景 */
+    --sidebar-material: var(--window);
+    --toolbar-material: var(--window);
+    --surface-material: var(--content);
+  }
+  .material-sidebar,
+  .material-toolbar,
+  .material-surface {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
   :root {
     --label-2: #454545;
     --separator: rgb(0 0 0 / 22%);
@@ -419,6 +434,12 @@ html[data-theme="dark"] {
     background: var(--toolbar-material);
   }
 
+  /* 浮层表面：命令面板、Toast、工具栏「更多」 */
+  .material-surface {
+    -webkit-backdrop-filter: blur(40px) saturate(1.5);
+    backdrop-filter: blur(40px) saturate(1.5);
+  }
+
   .figure {
     font-family: var(--font-sans);
     font-variant-numeric: tabular-nums;
@@ -427,11 +448,29 @@ html[data-theme="dark"] {
 }
 
 @media (prefers-reduced-transparency: reduce) {
+  :root,
+  html[data-theme="dark"] {
+    --sidebar-material: var(--window);
+    --toolbar-material: var(--window);
+    --surface-material: var(--content);
+  }
   .material-sidebar,
-  .material-toolbar {
-    background: var(--window);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+  .material-toolbar,
+  .material-surface {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+/* 减少动态效果：保留状态变化，去掉位移、循环和长过渡 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

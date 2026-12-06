@@ -272,6 +272,43 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleGlobalShortcut);
   }, []);
 
+  // 窗口失焦时把选中态降为中性灰，模拟 macOS 非活动窗口。
+  // 图表是同源 iframe：点图内也会让父窗口收到 blur，但应用仍在前台，
+  // 所以等焦点落定后再判断，iframe 文档自己还有焦点就不算失焦。
+  useEffect(() => {
+    const sync = (active: boolean) => {
+      useApp.getState().setWindowActive(active);
+      document.documentElement.dataset.windowActive = active ? 'true' : 'false';
+    };
+    sync(true);
+    let blurTimer: number | undefined;
+    const onFocus = () => {
+      window.clearTimeout(blurTimer);
+      sync(true);
+    };
+    const onBlur = () => {
+      window.clearTimeout(blurTimer);
+      blurTimer = window.setTimeout(() => {
+        const el = document.activeElement;
+        if (el instanceof HTMLIFrameElement) {
+          try {
+            if (el.contentWindow?.document.hasFocus()) return;
+          } catch {
+            // 跨域 iframe 读不到焦点状态，按真正失焦处理
+          }
+        }
+        sync(false);
+      }, 0);
+    };
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.clearTimeout(blurTimer);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
+
   // 账户切换后重新拉账户、品种、持仓与告警；图表按 activeAccountId 重新挂载
   useEffect(() => {
     const onSwitch = () => void refresh();
