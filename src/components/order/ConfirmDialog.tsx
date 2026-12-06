@@ -160,7 +160,7 @@ export function ConfirmDialog({
                   onChange={(event) => onSwitchPlaybook(event.target.value)}
                   disabled={gateLoading}
                   aria-label="切换开仓清单"
-                  className="h-6 max-w-[180px] rounded border border-input bg-card px-1 text-[11px] text-foreground outline-none disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground"
+                  className="h-6 max-w-[180px] rounded border border-input bg-card px-1 text-[11px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground"
                 >
                   <option value="">不关联清单</option>
                   {gatePlaybooks.map((book) => (

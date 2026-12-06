@@ -3,7 +3,7 @@
 import type { ScoreComponent } from '../gateway/types';
 
 export function scoreTone(score: number | null): string {
-  if (score == null) return 'text-muted-foreground/60';
+  if (score == null) return 'text-muted-foreground';
   if (score >= 75) return 'text-success-foreground';
   if (score >= 50) return 'text-brand';
   return 'text-warning-foreground';

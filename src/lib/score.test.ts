@@ -32,8 +32,8 @@ describe('scoreTone', () => {
     expect(scoreTone(49.9)).toBe('text-warning-foreground');
   });
 
-  it('没有分数时用弱化色', () => {
-    expect(scoreTone(null)).toBe('text-muted-foreground/60');
+  it('没有分数时用可读的次级色', () => {
+    expect(scoreTone(null)).toBe('text-muted-foreground');
   });
 });
 

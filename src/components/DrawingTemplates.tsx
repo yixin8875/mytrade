@@ -506,7 +506,7 @@ export function DrawingTemplates({
                         role="menuitem"
                         onClick={() => apply(template)}
                         title="应用到当前选中的画线"
-                        className="min-w-0 flex-1 truncate px-2.5 py-1.5 text-left text-[13px] text-foreground outline-none"
+                        className="min-w-0 flex-1 truncate px-2.5 py-1.5 text-left text-[13px] text-foreground outline-none focus-visible:bg-accent focus-visible:text-accent-foreground"
                       >
                         {template.name}
                       </button>
