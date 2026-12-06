@@ -145,7 +145,7 @@ export function AuditPanel() {
               {loading ? '查询中…' : '查询'}
             </Button>
             <span className="flex-1" />
-            <span className="num pb-2 font-mono text-[11px] text-muted-foreground/60">
+            <span className="num pb-2 font-mono text-[11px] text-muted-foreground">
               {rows.length} 条
             </span>
           </div>
@@ -159,11 +159,11 @@ export function AuditPanel() {
         <Card className="mt-4 overflow-hidden">
           <div className="flex items-baseline justify-between border-b border-border px-5 py-3.5">
             <span className="text-[13px] font-semibold">记录</span>
-            <span className="num font-mono text-[11px] text-muted-foreground/60">{date}</span>
+            <span className="num font-mono text-[11px] text-muted-foreground">{date}</span>
           </div>
 
           {rows.length === 0 && !loading ? (
-            <div className="px-5 py-14 text-center text-[12px] text-muted-foreground/60">
+            <div className="px-5 py-14 text-center text-[12px] text-muted-foreground">
               这个日期没有匹配的审计记录
             </div>
           ) : (
@@ -180,7 +180,7 @@ export function AuditPanel() {
                     <span className="shrink-0 rounded-md border border-border bg-sidebar px-1.5 py-0.5 font-mono text-[11px] text-foreground/80">
                       {record.kind}
                     </span>
-                    <span className="truncate font-mono text-[11px] text-muted-foreground/60">
+                    <span className="truncate font-mono text-[11px] text-muted-foreground">
                       {JSON.stringify(record.payload)}
                     </span>
                   </summary>
@@ -193,7 +193,7 @@ export function AuditPanel() {
           )}
         </Card>
 
-        <p className="mt-4 text-[11px] text-muted-foreground/60">
+        <p className="mt-4 text-[11px] text-muted-foreground">
           {loading ? '正在读取审计文件…' : '审计记录由网关写入 gateway/audit，按 UTC 日期分文件。'}
         </p>
     </>

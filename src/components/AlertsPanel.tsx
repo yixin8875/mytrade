@@ -14,7 +14,7 @@ import { Empty, EmptyDescription } from './ui/empty';
 import type { PriceAlert } from '../gateway/types';
 
 const inputClass =
-  'h-7 min-w-0 rounded-lg border border-input bg-background px-2 font-mono text-[12px] text-foreground outline-none transition-[border-color,box-shadow] placeholder:text-muted-foreground/60 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:opacity-40';
+  'h-7 min-w-0 rounded-lg border border-input bg-background px-2 font-mono text-[12px] text-foreground outline-none transition-[border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:opacity-40';
 
 /** 稳定的空数组：选择器每次返回新 [] 会触发 useSyncExternalStore 无限重渲染 */
 const NO_CHANNELS: string[] = [];
@@ -440,7 +440,7 @@ export function AlertsPanel() {
               <div className="truncate font-mono text-foreground">
                 {alert.symbol} · {fmtPrice(alert.price, digitsFor(alert.symbol))}
                 {alert.repeat ? (
-                  <span className="ml-1.5 font-mono text-[11px] text-muted-foreground/60">
+                  <span className="ml-1.5 font-mono text-[11px] text-muted-foreground">
                     ×{alert.cooldown_sec}s
                   </span>
                 ) : null}
@@ -533,7 +533,7 @@ export function AlertsPanel() {
         </div>
       )}
 
-      <div className="shrink-0 border-t border-border px-4 py-2.5 text-[11px] leading-relaxed text-muted-foreground/60">
+      <div className="shrink-0 border-t border-border px-4 py-2.5 text-[11px] leading-relaxed text-muted-foreground">
         第三方推送：{channels.length > 0 ? channels.join(' / ') : '未配置（设置 → 告警）'}。
         声音与桌面通知需要页面保持打开。
       </div>

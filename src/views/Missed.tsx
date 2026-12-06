@@ -201,7 +201,7 @@ export function MissedView() {
         {summary && (
           <Card className="mt-5 flex flex-row flex-wrap items-center gap-x-5 gap-y-1 px-4 py-2.5 text-[12px] text-muted-foreground">
             <span>{summaryLine(summary)}</span>
-            <span className="text-[11px] text-muted-foreground/60">
+            <span className="text-[11px] text-muted-foreground">
               理论值，不含点差 / 滑点 / 手续费；不进入任何绩效统计
             </span>
           </Card>
@@ -332,7 +332,7 @@ export function MissedView() {
 
         {data && data.missed.length === 0 ? (
           <Card className="mt-5 flex flex-col items-center gap-3 px-6 py-16 text-center">
-            <Target size={26} strokeWidth={1.4} className="text-muted-foreground/60" />
+            <Target size={26} strokeWidth={1.4} className="text-muted-foreground" />
             <div>
               <p className="text-[14px] font-medium">还没有记录</p>
               <p className="mt-1 text-[12px] text-muted-foreground">
@@ -366,7 +366,7 @@ export function MissedView() {
                       {item.side === 'buy' ? '多' : '空'}
                     </span>
                     {item.playbookId && (
-                      <span className="truncate text-[10px] text-muted-foreground/60">
+                      <span className="truncate text-[10px] text-muted-foreground">
                         {books.find((book) => book.id === item.playbookId)?.name ?? '策略'}
                       </span>
                     )}
@@ -380,7 +380,7 @@ export function MissedView() {
                     {fmtMissedTime(toUtcEpoch(item.observedAt, rowOffset))}
                     {!offsetKnown && ' · 时区未知'}
                   </span>
-                  <span className="num font-mono text-[11px] text-muted-foreground/60">
+                  <span className="num font-mono text-[11px] text-muted-foreground">
                     计划 {fmtPrice(item.entryPrice)} → 止损 {fmtPrice(item.sl)} · 目标{' '}
                     {fmtPrice(item.tp)}
                   </span>
@@ -407,10 +407,10 @@ export function MissedView() {
                         )}
                       </>
                     ) : (
-                      <span className="text-[10px] text-muted-foreground/60">未模拟</span>
+                      <span className="text-[10px] text-muted-foreground">未模拟</span>
                     )}
                     {item.accountCurrent === false ? (
-                      <span className="text-[10px] text-muted-foreground/60">
+                      <span className="text-[10px] text-muted-foreground">
                         其他账户只读
                       </span>
                     ) : (
@@ -458,14 +458,14 @@ export function MissedView() {
                   </div>
                 </div>
                 {(item.note || item.sim?.note) && (
-                  <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground/60">
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
                     {item.note}
                     {item.note && item.sim?.note ? ' · ' : ''}
                     {item.sim?.note}
                   </p>
                 )}
                 {item.sim && item.sim.status !== 'no_entry' && item.sim.status !== 'no_data' && (
-                  <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-muted-foreground/60">
+                  <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-muted-foreground">
                     {item.sim.entryPrice != null && item.sim.entryAt != null && (
                       <span>
                         入场 {fmtPrice(item.sim.entryPrice)} ·{' '}

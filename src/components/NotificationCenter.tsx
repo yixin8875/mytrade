@@ -308,7 +308,7 @@ export function NotificationCenter() {
               <span className={cn('min-w-0 flex-1 leading-relaxed', style.text)}>
                 {notice.text}
               </span>
-              <span className="num mt-0.5 shrink-0 font-mono text-[10px] text-muted-foreground/60">
+              <span className="num mt-0.5 shrink-0 font-mono text-[10px] text-muted-foreground">
                 {clockOf(notice.at)}
               </span>
             </div>
@@ -316,7 +316,7 @@ export function NotificationCenter() {
         })}
       </div>
 
-      <div className="shrink-0 border-t border-border px-4 py-2 text-[10.5px] leading-relaxed text-muted-foreground/60">
+      <div className="shrink-0 border-t border-border px-4 py-2 text-[10.5px] leading-relaxed text-muted-foreground">
         通知只保留本次运行，最多 {NOTICE_LIMIT} 条；桌面弹窗沿用「设置 → 告警 → 桌面通知」。
       </div>
     </aside>

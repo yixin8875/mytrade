@@ -373,7 +373,7 @@ export function DiaryView() {
                 <span className="ml-1 opacity-60">{item.summary.trades}</span>
               </Button>
             ))}
-            <span className="ml-auto text-[11px] text-muted-foreground/60">
+            <span className="ml-auto text-[11px] text-muted-foreground">
               金额按币种分开统计，不跨币种相加；当天明细仍按当前账户
             </span>
           </div>
@@ -477,7 +477,7 @@ export function DiaryView() {
             </div>
           ))}
           {!calendar && (
-            <div className="px-4 py-16 text-center text-[12px] text-muted-foreground/60">
+            <div className="px-4 py-16 text-center text-[12px] text-muted-foreground">
               {loading ? '读取中…' : '还没有数据'}
             </div>
           )}
@@ -529,7 +529,7 @@ export function DiaryView() {
 
             <Table className="w-full min-w-[680px] border-collapse text-[12px]">
               <TableHeader>
-                <TableRow className="border-0 border-b border-border text-left text-[11px] text-muted-foreground/60 hover:bg-transparent">
+                <TableRow className="border-0 border-b border-border text-left text-[11px] text-muted-foreground hover:bg-transparent">
                   <TableHead className="h-auto px-4 py-2 font-normal">平仓</TableHead>
                   <TableHead className="h-auto px-2 py-2 font-normal">品种 / 方向</TableHead>
                   <TableHead className="h-auto px-3 py-2 text-right font-normal">盈亏</TableHead>
@@ -541,7 +541,7 @@ export function DiaryView() {
               <TableBody>
                 {(detail?.records.length ?? 0) === 0 && (
                   <TableRow>
-                    <TableCell colSpan={6} className="px-4 py-12 text-center text-[12px] text-muted-foreground/60">
+                    <TableCell colSpan={6} className="px-4 py-12 text-center text-[12px] text-muted-foreground">
                       {dayLoading ? '读取中…' : '这天没有已平仓交易，也可以在右侧写当天笔记'}
                     </TableCell>
                   </TableRow>
@@ -592,13 +592,13 @@ export function DiaryView() {
                             {record.annotation.playbookName ?? '未关联策略'}
                           </span>
                           {record.annotation.rules.length > 0 && (
-                            <span className="num font-mono text-muted-foreground/60">
+                            <span className="num font-mono text-muted-foreground">
                               ✓{record.annotation.followed} ✗{record.annotation.broken}
                             </span>
                           )}
                         </span>
                       ) : (
-                        <span className="text-[11px] text-muted-foreground/60">未复盘</span>
+                        <span className="text-[11px] text-muted-foreground">未复盘</span>
                       )}
                     </TableCell>
                     <TableCell className="px-4 py-2.5 text-right">
@@ -634,7 +634,7 @@ export function DiaryView() {
                 <NotebookPen size={15} strokeWidth={1.5} className="text-muted-foreground" />
                 当天笔记
               </div>
-              <span className="text-[11px] text-muted-foreground/60">
+              <span className="text-[11px] text-muted-foreground">
                 {savedAt ? '已保存' : noteText || mood ? '自动保存' : ' '}
               </span>
             </div>
@@ -765,7 +765,7 @@ function DayCell({
           {Number(day.date.slice(8))}
         </span>
         {day.trades > 0 && (
-          <span className="num font-mono text-[10px] text-muted-foreground/60">{day.trades} 笔</span>
+          <span className="num font-mono text-[10px] text-muted-foreground">{day.trades} 笔</span>
         )}
       </span>
       {day.trades > 0 && (
@@ -783,7 +783,7 @@ function DayCell({
             {fmtSigned(day.net)}
           </span>
           {day.rTrades > 0 && (
-            <span className="num font-mono text-[10px] text-muted-foreground/60">{fmtR(day.r)}</span>
+            <span className="num font-mono text-[10px] text-muted-foreground">{fmtR(day.r)}</span>
           )}
         </>
       )}
@@ -813,7 +813,7 @@ function Stat({
       >
         {value}
       </div>
-      <div className="mt-2 truncate text-[11px] text-muted-foreground/60">{hint ?? ' '}</div>
+      <div className="mt-2 truncate text-[11px] text-muted-foreground">{hint ?? ' '}</div>
     </div>
   );
 }

@@ -107,12 +107,12 @@ export function ScoreView() {
                   data?.sample.rTrades ?? 0
                 } 笔可折算 R`}
             </p>
-            <p className="mt-2 text-[11px] text-muted-foreground/60">
+            <p className="mt-2 text-[11px] text-muted-foreground">
               样本门槛 20 笔；当前参与权重 {(weight * 100).toFixed(0)}%
               {data ? ` · 公式版本 v${data.version}` : ''}
             </p>
           </div>
-          <div className="grid min-w-[200px] grid-cols-2 gap-x-6 gap-y-2 text-[11px] text-muted-foreground/60">
+          <div className="grid min-w-[200px] grid-cols-2 gap-x-6 gap-y-2 text-[11px] text-muted-foreground">
             <div>
               <div>交易笔数</div>
               <div className="num mt-0.5 font-mono text-[14px] text-foreground">
@@ -143,7 +143,7 @@ export function ScoreView() {
         <Card className="mt-4 overflow-hidden">
           <div className="flex items-center justify-between border-b border-border px-5 py-3">
             <h2 className="text-[13px] font-medium">分量明细</h2>
-            <span className="text-[11px] text-muted-foreground/60">权重按参与分量重新归一化</span>
+            <span className="text-[11px] text-muted-foreground">权重按参与分量重新归一化</span>
           </div>
           <div className="divide-y divide-border/60">
             {(data?.components ?? []).map((component) => (
@@ -152,7 +152,7 @@ export function ScoreView() {
                   <span
                     className={cn(
                       'w-[80px] shrink-0 text-[13px]',
-                      component.included ? 'text-foreground' : 'text-muted-foreground/60',
+                      component.included ? 'text-foreground' : 'text-muted-foreground',
                     )}
                   >
                     {component.label}
@@ -160,13 +160,13 @@ export function ScoreView() {
                   <span className="num font-mono text-[12px] text-muted-foreground">
                     {componentValue(component)}
                   </span>
-                  <span className="num ml-auto font-mono text-[12px] text-muted-foreground/60">
+                  <span className="num ml-auto font-mono text-[12px] text-muted-foreground">
                     权重 {(component.weight * 100).toFixed(0)}%
                   </span>
                   <span
                     className={cn(
                       'num w-[46px] text-right font-mono text-[13px]',
-                      component.score == null ? 'text-muted-foreground/60' : scoreTone(component.score),
+                      component.score == null ? 'text-muted-foreground' : scoreTone(component.score),
                     )}
                   >
                     {component.score == null ? '—' : Math.round(component.score)}
@@ -188,14 +188,14 @@ export function ScoreView() {
                       style={{ width: componentBarWidth(component.score) }}
                     />
                   </div>
-                  <span className="min-w-[180px] text-[10px] text-muted-foreground/60">
+                  <span className="min-w-[180px] text-[10px] text-muted-foreground">
                     {component.included ? component.rule : component.reason}
                   </span>
                 </div>
               </div>
             ))}
             {!data && (
-              <div className="flex h-[160px] items-center justify-center text-[12px] text-muted-foreground/60">
+              <div className="flex h-[160px] items-center justify-center text-[12px] text-muted-foreground">
                 {loading ? '读取中…' : '暂无数据'}
               </div>
             )}
@@ -215,7 +215,7 @@ export function ScoreView() {
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground/60">
+          <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
             总分 = 各分量得分 × 权重之和 ÷ 参与权重合计；样本不足的分量会被剔除，不用 0 分冒充。
             区间交易少于 20 笔时不给总分。评分只用于检查流程，不写回交易数据，也不影响下单。
           </p>
@@ -265,7 +265,7 @@ function ScoreRing({ score }: { score: number | null }) {
         <span className={cn('num font-mono text-[30px] leading-none', scoreTone(score))}>
           {score == null ? '—' : Math.round(score)}
         </span>
-        <span className="mt-1 text-[10px] text-muted-foreground/60">/ 100</span>
+        <span className="mt-1 text-[10px] text-muted-foreground">/ 100</span>
       </div>
     </div>
   );

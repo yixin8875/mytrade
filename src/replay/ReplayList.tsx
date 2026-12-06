@@ -334,7 +334,7 @@ export function ReplayList({ onCreate }: { onCreate: () => void }) {
                 <TableRow>
                   <TableCell
                     colSpan={10}
-                    className="px-4 py-8 text-center text-[11px] whitespace-normal text-muted-foreground/60"
+                    className="px-4 py-8 text-center text-[11px] whitespace-normal text-muted-foreground"
                   >
                     {source === 'journal'
                       ? '还没有从实盘交易创建的会话。到交易日志点「回放」即可。'

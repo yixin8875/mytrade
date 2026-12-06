@@ -132,7 +132,7 @@ export function OrderFields({
                 <span className="text-[11px] text-muted-foreground">
                   {risk.mode === 'percent' ? '风险比例' : '风险金额'}
                 </span>
-                <span className="text-[10px] text-muted-foreground/60">
+                <span className="text-[10px] text-muted-foreground">
                   余额 {fmtMoney(balance)} {currency}
                 </span>
               </div>
@@ -157,7 +157,7 @@ export function OrderFields({
                     }}
                     className={clsx(inputClass, 'pr-7 text-center')}
                   />
-                  <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground/60">
+                  <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">
                     {risk.mode === 'percent' ? '%' : currency}
                   </span>
                 </div>
@@ -177,7 +177,7 @@ export function OrderFields({
                 <span
                   className={clsx(
                     'text-[10px]',
-                    slSet ? 'text-muted-foreground/60' : 'text-warning-foreground',
+                    slSet ? 'text-muted-foreground' : 'text-warning-foreground',
                   )}
                 >
                   {slDistancePoints != null
@@ -213,7 +213,7 @@ export function OrderFields({
                     onClick={() => patchOrder({ sl: null })}
                     aria-label="清除止损"
                     title="清除止损"
-                    className="flex h-7 w-5 shrink-0 items-center justify-center rounded text-muted-foreground/60 hover:text-destructive-foreground"
+                    className="flex h-7 w-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-destructive-foreground"
                   >
                     <X size={11} strokeWidth={2} />
                   </button>
@@ -224,7 +224,7 @@ export function OrderFields({
             <div>
               <div className="mb-1 flex items-baseline justify-between gap-2">
                 <span className="text-[11px] text-brand">止盈价</span>
-                <span className="text-[10px] text-muted-foreground/60">
+                <span className="text-[10px] text-muted-foreground">
                   {rrShown != null ? `1 : ${rrShown.toFixed(2)}` : '可选'}
                 </span>
               </div>
@@ -260,7 +260,7 @@ export function OrderFields({
                     }}
                     aria-label="清除止盈"
                     title="清除止盈"
-                    className="flex h-7 w-5 shrink-0 items-center justify-center rounded text-muted-foreground/60 hover:text-destructive-foreground"
+                    className="flex h-7 w-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-destructive-foreground"
                   >
                     <X size={11} strokeWidth={2} />
                   </button>
@@ -284,7 +284,7 @@ export function OrderFields({
               />
             </div>
             {!slSet && (
-              <div className="text-[10px] leading-4 text-muted-foreground/60">
+              <div className="text-[10px] leading-4 text-muted-foreground">
                 填写止损价后按风险金额自动算手数
               </div>
             )}
@@ -309,7 +309,7 @@ export function OrderFields({
                   ? 'bg-brand/10 text-brand'
                   : risk.auto
                     ? 'bg-muted text-muted-foreground'
-                    : 'text-muted-foreground/60',
+                    : 'text-muted-foreground',
               )}
             >
               {autoLots ? '模板自动' : risk.auto ? '风险自动' : '手动'}
@@ -345,7 +345,7 @@ export function OrderFields({
             </button>
           </div>
           {risk.auto && !draft.sl && (
-            <div className="mt-1 text-[10px] leading-4 text-muted-foreground/60">
+            <div className="mt-1 text-[10px] leading-4 text-muted-foreground">
               设置止损后按模板风险自动算手数
             </div>
           )}
@@ -381,7 +381,7 @@ export function OrderFields({
                 onClick={() => patchOrder({ sl: null })}
                 aria-label="清除止损"
                 title="清除止损"
-                className="flex h-7 w-5 shrink-0 items-center justify-center rounded text-muted-foreground/60 hover:text-destructive-foreground"
+                className="flex h-7 w-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-destructive-foreground"
               >
                 <X size={11} strokeWidth={2} />
               </button>
@@ -420,7 +420,7 @@ export function OrderFields({
                 }}
                 aria-label="清除止盈"
                 title="清除止盈"
-                className="flex h-7 w-5 shrink-0 items-center justify-center rounded text-muted-foreground/60 hover:text-destructive-foreground"
+                className="flex h-7 w-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-destructive-foreground"
               >
                 <X size={11} strokeWidth={2} />
               </button>

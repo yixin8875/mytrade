@@ -555,7 +555,7 @@ export function TradeDock() {
             {TABS.map((tab) => (
               <TabsTab key={tab.key} value={tab.key} className="h-6 gap-1.5 px-3 text-[12px]">
                 {tab.label}
-                <span className="num font-mono text-[10px] text-muted-foreground/60">
+                <span className="num font-mono text-[10px] text-muted-foreground">
                   {counts[tab.key]}
                 </span>
               </TabsTab>
@@ -659,7 +659,7 @@ export function TradeDock() {
             <>
               <div
                 className={clsx(
-                  'sticky top-0 z-[1] grid items-center gap-2 border-b border-border bg-card px-2 py-1 text-[10px] text-muted-foreground/60',
+                  'sticky top-0 z-[1] grid items-center gap-2 border-b border-border bg-card px-2 py-1 text-[10px] text-muted-foreground',
                   GRID_POSITION,
                 )}
               >
@@ -778,7 +778,7 @@ export function TradeDock() {
                     {expanded && (
                       <div className="grid grid-cols-[1fr_1fr_1fr] gap-3 border-t border-border/60 bg-muted/40 px-3 py-2">
                         <div>
-                          <div className="mb-1 text-[10px] text-muted-foreground/60">止损 / 止盈</div>
+                          <div className="mb-1 text-[10px] text-muted-foreground">止损 / 止盈</div>
                           <div className="flex items-center gap-1">
                             <input
                               value={slInput}
@@ -806,7 +806,7 @@ export function TradeDock() {
                         </div>
 
                         <div>
-                          <div className="mb-1 text-[10px] text-muted-foreground/60">
+                          <div className="mb-1 text-[10px] text-muted-foreground">
                             移动止损
                             {position.trailing ? `（${position.trailing.distancePoints} 点）` : ''}
                           </div>
@@ -818,7 +818,7 @@ export function TradeDock() {
                               aria-label={`${position.symbol} 移动止损距离`}
                               className="h-6 w-[64px] rounded border border-border bg-card px-1.5 font-mono text-[11px] text-foreground outline-none focus:border-brand"
                             />
-                            <span className="text-[10px] text-muted-foreground/60">点</span>
+                            <span className="text-[10px] text-muted-foreground">点</span>
                             <Button
                               variant="secondary"
                               size="xs"
@@ -844,7 +844,7 @@ export function TradeDock() {
 
                         <div>
                           <div
-                            className="mb-1 flex items-center gap-1.5 text-[10px] text-muted-foreground/60"
+                            className="mb-1 flex items-center gap-1.5 text-[10px] text-muted-foreground"
                             title="比例按开仓手数计；有最终止盈时它也算一份"
                           >
                             分批止盈
@@ -929,7 +929,7 @@ export function TradeDock() {
                                   )}
                                 />
                                 <span className="text-muted-foreground">%</span>
-                                <span className="text-muted-foreground/80">
+                                <span className="text-muted-foreground">
                                   {(() => {
                                     const preview = draftLots(position);
                                     if (!preview || preview.skipped || preview.lots <= 0) {
@@ -941,7 +941,7 @@ export function TradeDock() {
                                   })()}
                                 </span>
                                 {planTarget && planTarget.perStep >= 1 && (
-                                  <span className="basis-full text-[10px] text-muted-foreground/80">
+                                  <span className="basis-full text-[10px] text-muted-foreground">
                                     均分后每档 {planTarget.perStep}%
                                     {planTarget.entries.length > 0 &&
                                       `（已有 ${planTarget.entries.length} 档将改为 ${planTarget.perStep}%）`}
@@ -978,7 +978,7 @@ export function TradeDock() {
                                 className={clsx(
                                   'flex items-center gap-1 rounded bg-card px-1.5 py-0.5 font-mono text-[10px]',
                                   step.done || step.skipped
-                                    ? 'text-muted-foreground/60 line-through'
+                                    ? 'text-muted-foreground line-through'
                                     : 'text-foreground',
                                 )}
                                 title={
@@ -991,7 +991,7 @@ export function TradeDock() {
                                   <button
                                     onClick={() => void removePlanStep(position, step)}
                                     aria-label={`删除 ${step.price} 分批`}
-                                    className="text-muted-foreground/60 hover:text-destructive-foreground"
+                                    className="text-muted-foreground hover:text-destructive-foreground"
                                   >
                                     <X size={10} strokeWidth={2} />
                                   </button>
@@ -1047,7 +1047,7 @@ export function TradeDock() {
             <>
               <div
                 className={clsx(
-                  'sticky top-0 z-[1] grid items-center gap-2 border-b border-border bg-card px-2 py-1 text-[10px] text-muted-foreground/60',
+                  'sticky top-0 z-[1] grid items-center gap-2 border-b border-border bg-card px-2 py-1 text-[10px] text-muted-foreground',
                   GRID_ORDER,
                 )}
               >
@@ -1114,7 +1114,7 @@ export function TradeDock() {
             <>
               <div
                 className={clsx(
-                  'sticky top-0 z-[1] grid items-center gap-2 border-b border-border bg-card px-2 py-1 text-[10px] text-muted-foreground/60',
+                  'sticky top-0 z-[1] grid items-center gap-2 border-b border-border bg-card px-2 py-1 text-[10px] text-muted-foreground',
                   GRID_DEAL,
                 )}
               >
@@ -1167,7 +1167,7 @@ export function TradeDock() {
             <>
               <div
                 className={clsx(
-                  'sticky top-0 z-[1] grid items-center gap-2 border-b border-border bg-card px-2 py-1 text-[10px] text-muted-foreground/60',
+                  'sticky top-0 z-[1] grid items-center gap-2 border-b border-border bg-card px-2 py-1 text-[10px] text-muted-foreground',
                   GRID_CLOSED,
                 )}
               >
@@ -1213,7 +1213,7 @@ export function TradeDock() {
                     <span className="text-right text-[10px] text-muted-foreground">
                       {closedByLabel(row.closed_by)}
                     </span>
-                    <span className="num text-right font-mono text-muted-foreground/60">
+                    <span className="num text-right font-mono text-muted-foreground">
                       {row.duration_sec >= 3600
                         ? `${(row.duration_sec / 3600).toFixed(1)}h`
                         : `${Math.max(1, Math.round(row.duration_sec / 60))}m`}

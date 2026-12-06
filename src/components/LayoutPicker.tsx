@@ -53,7 +53,7 @@ export function LayoutGallery({
 
   const renderRow = (count: number | string, presets: LayoutPreset[], label?: string) => (
     <div key={`${label ?? 'group'}-${count}`} className="flex items-center gap-2.5">
-      <span className="w-5 shrink-0 select-none text-right font-mono text-[11px] text-muted-foreground/60">
+      <span className="w-5 shrink-0 select-none text-right font-mono text-[11px] text-muted-foreground">
         {count}
       </span>
       <div className="flex flex-wrap items-center gap-1">
@@ -200,7 +200,7 @@ export function LayoutPickerButton() {
         >
           <div className="mb-2 flex items-baseline justify-between px-1">
             <span className="text-[12px] font-medium text-foreground">图表布局</span>
-            <span className="num font-mono text-[11px] text-muted-foreground/60">
+            <span className="num font-mono text-[11px] text-muted-foreground">
               {preset.count} 图 · {preset.label}
             </span>
           </div>

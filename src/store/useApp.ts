@@ -46,6 +46,9 @@ export interface ChartSync {
 /** 浅色 = 冷灰仪器台，白色 = 纯白底材，深色 = 墨色阶梯 */
 export type Theme = 'light' | 'white' | 'dark';
 
+/** 用户选择的外观：跟随系统，或固定为某一种底材 */
+export type ThemeMode = Theme | 'system';
+
 /** 图表快捷操作写入的告警预填；AlertsPanel 应用后清空 */
 export interface AlertPrefill {
   symbol: string;
@@ -55,7 +58,7 @@ export interface AlertPrefill {
   nonce: number;
 }
 
-export const THEMES: Theme[] = ['light', 'white', 'dark'];
+export const THEMES: ThemeMode[] = ['system', 'light', 'white', 'dark'];
 
 /** 控制台页面：概览 / 交易台 / 复盘 / 记录 / 分析 / 纪律 / 设置 */
 export type Page =
@@ -249,8 +252,10 @@ interface AppStore {
   statsScope: StatsScope;
   layout: ChartLayout;
   layoutSync: ChartSync;
-  /** 深色 / 浅色主题，存 localStorage */
+  /** 实际生效的底材：由 themeMode 解析而来，跟随系统时会随系统外观变化 */
   theme: Theme;
+  /** 用户选的外观偏好（含“跟随系统”），存 localStorage */
+  themeMode: ThemeMode;
   /** 保本偏移（点）：补偿手续费/隔夜利息/滑点，存 localStorage */
   breakevenOffset: number;
   /** 隐私模式：除交易台外把金额显示成 ••••，存 localStorage */
@@ -331,7 +336,9 @@ interface AppStore {
   setSettingsSection: (section: SettingsSection) => void;
   setLayout: (layout: ChartLayout) => void;
   setLayoutSync: (patch: Partial<ChartSync>) => void;
-  setTheme: (theme: Theme) => void;
+  setTheme: (mode: ThemeMode) => void;
+  /** 系统外观变化时只更新解析后的底材，不改用户偏好 */
+  setResolvedTheme: (theme: Theme) => void;
   /** 0–500 的整数点；非法值按 0 */
   setBreakevenOffset: (points: number) => void;
   setPrivacy: (privacy: boolean) => void;
@@ -571,9 +578,23 @@ function loadLayout(): ChartLayout {
   return next;
 }
 
-function loadTheme(): Theme {
-  const raw = readJson<unknown>(THEME_KEY, 'light');
-  return raw === 'dark' || raw === 'white' ? raw : 'light';
+function systemPrefersDark(): boolean {
+  try {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  } catch {
+    return false;
+  }
+}
+
+/** 把用户选的模式解析成实际底材；system 取当前系统外观 */
+export function resolveTheme(mode: ThemeMode): Theme {
+  if (mode !== 'system') return mode;
+  return systemPrefersDark() ? 'dark' : 'light';
+}
+
+function loadThemeMode(): ThemeMode {
+  const raw = readJson<unknown>(THEME_KEY, 'system');
+  return raw === 'dark' || raw === 'white' || raw === 'light' || raw === 'system' ? raw : 'system';
 }
 
 function loadPrivacy(): boolean {
@@ -726,6 +747,8 @@ export function statsScopeArg(scope: StatsScope): { scope?: StatsScope } {
 let toastSeq = 0;
 let noticeSeq = 0;
 
+const initialThemeMode = loadThemeMode();
+
 export const useApp = create<AppStore>((set, get) => ({
   page: routeFromHash(),
   conn: 'closed',
@@ -762,7 +785,8 @@ export const useApp = create<AppStore>((set, get) => ({
   statsScope: loadStatsScope(),
   layout: loadLayout(),
   layoutSync: loadLayoutSync(),
-  theme: loadTheme(),
+  theme: resolveTheme(initialThemeMode),
+  themeMode: initialThemeMode,
   breakevenOffset: loadBreakevenOffset(),
   privacy: loadPrivacy(),
   accentColor: normalizeHex(readJson<unknown>(ACCENT_KEY, DEFAULT_ACCENT)) ?? DEFAULT_ACCENT,
@@ -1000,10 +1024,11 @@ export const useApp = create<AppStore>((set, get) => ({
       writeJson(LAYOUT_SYNC_KEY, layoutSync);
       return { layoutSync };
     }),
-  setTheme: (theme) => {
-    writeJson(THEME_KEY, theme);
-    set({ theme });
+  setTheme: (mode) => {
+    writeJson(THEME_KEY, mode);
+    set({ themeMode: mode, theme: resolveTheme(mode) });
   },
+  setResolvedTheme: (theme) => set({ theme }),
   setBreakevenOffset: (points) => {
     const breakevenOffset = Number.isFinite(points)
       ? Math.min(Math.max(Math.round(points), 0), 500)

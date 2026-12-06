@@ -163,7 +163,7 @@ export function RoutinesView() {
 
         {empty ? (
           <Card className="mt-6 flex flex-col items-center gap-3 px-6 py-16 text-center">
-            <ListChecks size={26} strokeWidth={1.4} className="text-muted-foreground/60" />
+            <ListChecks size={26} strokeWidth={1.4} className="text-muted-foreground" />
             <div>
               <p className="text-[14px] font-medium">还没有例行清单</p>
               <p className="mt-1 text-[12px] text-muted-foreground">
@@ -206,7 +206,7 @@ export function RoutinesView() {
                     <div className="text-[13px] font-medium">
                       {day ? dateLabel(day.date, day.today) : '—'}
                     </div>
-                    <div className="num font-mono text-[10px] text-muted-foreground/60">{day?.date ?? ''}</div>
+                    <div className="num font-mono text-[10px] text-muted-foreground">{day?.date ?? ''}</div>
                   </div>
                   <Tooltip>
                     <TooltipTrigger
@@ -232,7 +232,7 @@ export function RoutinesView() {
                 </div>
                 <div className="flex items-center gap-3">
                   {day && !day.editable && (
-                    <span className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground/60">
+                    <span className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">
                       只读
                     </span>
                   )}
@@ -245,7 +245,7 @@ export function RoutinesView() {
                     </div>
                     <span className="num font-mono text-[12px] text-muted-foreground">
                       {day ? `${day.summary.done}/${day.summary.total}` : '—'}
-                      <span className="ml-1 text-muted-foreground/60">
+                      <span className="ml-1 text-muted-foreground">
                         {rateText(day?.summary.rate ?? null)}
                       </span>
                     </span>
@@ -265,7 +265,7 @@ export function RoutinesView() {
               ))}
 
               {day && day.items.length === 0 && (
-                <p className="px-1 text-[12px] text-muted-foreground/60">
+                <p className="px-1 text-[12px] text-muted-foreground">
                   这一天没有需要执行的例行。
                   {day.editable ? '可以在「管理清单」里调整星期安排。' : ''}
                 </p>
@@ -312,14 +312,14 @@ function PhaseLane({
       <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
         <div className="flex items-baseline gap-2">
           <h2 className="text-[13px] font-medium">{PHASE_LABELS[phase]}</h2>
-          <span className="text-[11px] text-muted-foreground/60">{PHASE_HINTS[phase]}</span>
+          <span className="text-[11px] text-muted-foreground">{PHASE_HINTS[phase]}</span>
         </div>
-        <span className="num font-mono text-[11px] text-muted-foreground/60">
+        <span className="num font-mono text-[11px] text-muted-foreground">
           {items.filter((item) => item.done).length}/{items.length}
         </span>
       </div>
       {items.length === 0 ? (
-        <p className="px-4 py-3 text-[12px] text-muted-foreground/60">这一组今天没有安排</p>
+        <p className="px-4 py-3 text-[12px] text-muted-foreground">这一组今天没有安排</p>
       ) : (
         <ul className="divide-y divide-border/60">
           {items.map((item) => (
@@ -347,13 +347,13 @@ function PhaseLane({
                 <span
                   className={cn(
                     'min-w-0 flex-1 text-[13px]',
-                    item.done ? 'text-muted-foreground/60 line-through' : 'text-foreground',
+                    item.done ? 'text-muted-foreground line-through' : 'text-foreground',
                   )}
                 >
                   {item.title}
                 </span>
                 {item.weekdays.length < 7 && (
-                  <span className="shrink-0 text-[10px] text-muted-foreground/60">
+                  <span className="shrink-0 text-[10px] text-muted-foreground">
                     {weekdayMaskText(item.weekdays)}
                   </span>
                 )}
@@ -386,7 +386,7 @@ function Heatmap({ heat }: { heat: RoutineHeatmap | null }) {
             {rateText(heat?.summary.rate ?? null)}
           </span>
         </div>
-        <p className="mt-1 text-[11px] text-muted-foreground/60">
+        <p className="mt-1 text-[11px] text-muted-foreground">
           {heat
             ? `${streakText(heat.summary.streak)} · 共完成 ${heat.summary.done}/${heat.summary.due}`
             : '读取中…'}
@@ -396,7 +396,7 @@ function Heatmap({ heat }: { heat: RoutineHeatmap | null }) {
         <div className="flex gap-2">
           <div className="flex flex-col justify-between py-[1px]">
             {WEEKDAYS.map((label) => (
-              <span key={label} className="h-[14px] text-[9px] leading-[14px] text-muted-foreground/60">
+              <span key={label} className="h-[14px] text-[9px] leading-[14px] text-muted-foreground">
                 {label}
               </span>
             ))}
@@ -428,7 +428,7 @@ function Heatmap({ heat }: { heat: RoutineHeatmap | null }) {
             )}
           </div>
         </div>
-        <div className="mt-3 flex items-center justify-between text-[10px] text-muted-foreground/60">
+        <div className="mt-3 flex items-center justify-between text-[10px] text-muted-foreground">
           <span>越接近绿色完成度越高</span>
           <div className="flex items-center gap-1">
             <span className="h-[10px] w-[10px] rounded-[2px] bg-border/25" />
@@ -540,7 +540,7 @@ function RoutineManager({
           <div className="flex items-center justify-between">
             <div>
               <DialogTitle className="text-[15px]">管理例行清单</DialogTitle>
-              <p className="mt-0.5 text-[11px] text-muted-foreground/60">
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
                 星期决定哪天出现；归档不删除历史打勾记录。
               </p>
             </div>
@@ -554,7 +554,7 @@ function RoutineManager({
         </DialogHeader>
 
         <DialogPanel className="space-y-2">
-          {list === null && <p className="text-[12px] text-muted-foreground/60">读取中…</p>}
+          {list === null && <p className="text-[12px] text-muted-foreground">读取中…</p>}
           {active.map((routine) => {
             const key = String(routine.id);
             const draft = drafts[key];
@@ -576,7 +576,7 @@ function RoutineManager({
             );
           })}
           {list !== null && active.length === 0 && !creating && (
-            <p className="py-4 text-center text-[12px] text-muted-foreground/60">还没有例行，先加一条。</p>
+            <p className="py-4 text-center text-[12px] text-muted-foreground">还没有例行，先加一条。</p>
           )}
 
           {creating ? (
@@ -613,7 +613,7 @@ function RoutineManager({
                 {archived.map((routine) => (
                   <div
                     key={routine.id}
-                    className="flex items-center justify-between rounded border border-border/60 px-3 py-1.5 text-[12px] text-muted-foreground/60"
+                    className="flex items-center justify-between rounded border border-border/60 px-3 py-1.5 text-[12px] text-muted-foreground"
                   >
                     <span className="truncate">
                       {PHASE_LABELS[routine.phase]} · {routine.title}

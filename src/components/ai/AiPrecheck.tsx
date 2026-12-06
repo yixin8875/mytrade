@@ -114,7 +114,7 @@ export function AiPrecheck({
       <div className="flex items-center gap-1.5">
         <Sparkles size={12} strokeWidth={1.5} className="text-muted-foreground" />
         <span className="text-[10px] font-medium text-foreground">下单前检查</span>
-        <span className="text-[9px] text-muted-foreground/70">可跳过</span>
+        <span className="text-[9px] text-muted-foreground">可跳过</span>
         <Button
           variant="ghost"
           size="xs"
@@ -128,7 +128,7 @@ export function AiPrecheck({
           variant="ghost"
           size="xs"
           onClick={() => void loadPreview()}
-          className="h-6 px-1 text-[10px] font-normal text-muted-foreground/70"
+          className="h-6 px-1 text-[10px] font-normal text-muted-foreground"
         >
           发送内容
         </Button>
@@ -142,7 +142,7 @@ export function AiPrecheck({
               <span className="text-foreground">{field.text}</span>
             </div>
           ))}
-          <div className="num mt-1 text-right font-mono text-[9px] text-muted-foreground/70">
+          <div className="num mt-1 text-right font-mono text-[9px] text-muted-foreground">
             {previewResult.bytes} B
           </div>
         </div>
@@ -155,7 +155,7 @@ export function AiPrecheck({
       {result && (
         <div className="mt-1.5 space-y-1.5 border-t border-border/60 pt-1.5">
           <Sections text={result.text} />
-          <div className="text-[9px] text-muted-foreground/70">
+          <div className="text-[9px] text-muted-foreground">
             {result.disclaimer} · {result.provider} / {result.model}
             {result.cached ? ' · 缓存' : ''}
           </div>

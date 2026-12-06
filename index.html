@@ -6,14 +6,21 @@
     <meta name="theme-color" content="#eef1f5" />
     <title>Tally</title>
     <script>
-      // 在首屏绘制前恢复主题，避免启动页闪一下另一种底色
+      // 在首屏绘制前恢复主题，避免启动页闪一下另一种底色；system 跟系统外观走
       (function () {
+        var mode = 'system';
         try {
-          var stored = JSON.parse(localStorage.getItem('mytrade.theme') || '"light"');
-          document.documentElement.dataset.theme = stored === 'dark' ? 'dark' : 'light';
-        } catch (_) {
-          document.documentElement.dataset.theme = 'light';
-        }
+          mode = JSON.parse(localStorage.getItem('mytrade.theme') || '"system"');
+        } catch (_) {}
+        if (mode !== 'light' && mode !== 'white' && mode !== 'dark') mode = 'system';
+        var dark =
+          mode === 'dark' ||
+          (mode === 'system' &&
+            window.matchMedia &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', dark ? '#14161b' : '#eef1f5');
       })();
     </script>
     <style>

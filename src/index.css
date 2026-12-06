@@ -64,6 +64,13 @@
   --color-brand: var(--brand);
   --color-brand-soft: var(--brand-soft);
 
+  /* 填充按钮专用：白字在亮绿/亮红上只有 2.5–3.8:1，
+     装饰点仍用 --success / --destructive，按钮底色改用这组深色。 */
+  --color-success-solid: var(--success-solid);
+  --color-success-solid-hover: var(--success-solid-hover);
+  --color-destructive-solid: var(--destructive-solid);
+  --color-destructive-solid-hover: var(--destructive-solid-hover);
+
   /* 旧别名：实时台 */
   --color-tv-bg: var(--sidebar);
   --color-tv-panel: var(--card);
@@ -214,6 +221,11 @@
   --chart-5: var(--color-amber-500);
   --brand: #1f5fd6;
   --brand-soft: color-mix(in srgb, #1f5fd6 11%, #ffffff);
+  /* 白字对比度：5.5:1 / 6.5:1（悬停更深） */
+  --success-solid: #047857;
+  --success-solid-hover: #036345;
+  --destructive-solid: #b91c1c;
+  --destructive-solid-hover: #991b1b;
 }
 
 /* 纯白：画布与卡片同为白色，只靠发丝线分面 */
@@ -240,7 +252,8 @@ html[data-theme="dark"] {
   --secondary: --alpha(var(--color-white) / 4%);
   --secondary-foreground: var(--color-neutral-100);
   --muted: --alpha(var(--color-white) / 4%);
-  --muted-foreground: color-mix(in srgb, var(--color-neutral-500) 90%, var(--color-white));
+  /* 80% 白：在 #1b1b1b 卡片上由 4.42:1 提到 5.4:1，悬停底色上也 ≥4.8 */
+  --muted-foreground: color-mix(in srgb, var(--color-neutral-500) 80%, var(--color-white));
   --accent: --alpha(var(--color-white) / 4%);
   --accent-foreground: var(--color-neutral-100);
   --destructive: color-mix(in srgb, var(--color-red-500) 90%, var(--color-white));
@@ -272,6 +285,11 @@ html[data-theme="dark"] {
   --chart-5: var(--color-rose-500);
   --brand: #7ba1ff;
   --brand-soft: #1e2a45;
+  /* 深色下填充不变，白字仍为 5.5:1 / 6.5:1 */
+  --success-solid: #047857;
+  --success-solid-hover: #036345;
+  --destructive-solid: #b91c1c;
+  --destructive-solid-hover: #991b1b;
 }
 
 /* ------------------------------ 基础样式 ------------------------------ */
@@ -307,6 +325,13 @@ html[data-theme="dark"] {
 
   ::selection {
     background: color-mix(in srgb, var(--brand) 22%, transparent);
+  }
+
+  /* 键盘焦点：原生可聚焦元素统一给可见焦点环。
+     组件自带的 focus-visible:ring 在 utilities 层，会优先生效。 */
+  :where(a, button, summary, [role="button"], [tabindex]:not([tabindex="-1"])):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
   }
 
   ::-webkit-scrollbar {

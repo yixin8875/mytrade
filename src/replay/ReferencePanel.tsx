@@ -31,7 +31,7 @@ function fmtDuration(sec: number): string {
 function ruleMark(followed: boolean | null): { text: string; tone: string } {
   if (followed === true) return { text: '遵守', tone: 'text-success-foreground' };
   if (followed === false) return { text: '违反', tone: 'text-destructive-foreground' };
-  return { text: '未评估', tone: 'text-muted-foreground/60' };
+  return { text: '未评估', tone: 'text-muted-foreground' };
 }
 
 /** 实盘交易的只读摘要；参照面板与报告共用同一份字段与文案 */
@@ -85,7 +85,7 @@ export function ReferenceSummary({
           {fmtPrice(reference.exit, digits)}
         </b>
       </span>
-      <span className="col-span-2 font-mono text-muted-foreground/60">
+      <span className="col-span-2 font-mono text-muted-foreground">
         {fmtDateTime(reference.openTs)} → {fmtDateTime(reference.closeTs)}
       </span>
       <span>
@@ -212,7 +212,7 @@ export function ReferencePanel({
           </Button>
         </div>
         {accountMismatch && (
-          <div className="mt-1 text-[10px] text-muted-foreground/60">
+          <div className="mt-1 text-[10px] text-muted-foreground">
             账户 {reference.login} · 当前终端为 {currentLogin}
           </div>
         )}
@@ -228,7 +228,7 @@ export function ReferencePanel({
           </div>
           <table className="mt-2 w-full text-[10px]">
             <thead>
-              <tr className="text-left text-muted-foreground/60">
+              <tr className="text-left text-muted-foreground">
                 <th className="pb-1 font-normal">时间</th>
                 <th className="pb-1 font-normal">方向</th>
                 <th className="pb-1 text-right font-normal">手数</th>
@@ -252,7 +252,7 @@ export function ReferencePanel({
                   <td
                     className={cn(
                       'py-1 text-right font-mono',
-                      fill.entry === 'in' ? 'text-muted-foreground/60' : signedClass(fill.profit),
+                      fill.entry === 'in' ? 'text-muted-foreground' : signedClass(fill.profit),
                     )}
                   >
                     {fill.entry === 'in' ? '—' : fmtSigned(fill.profit)}
@@ -261,7 +261,7 @@ export function ReferencePanel({
               ))}
             </tbody>
           </table>
-          <p className="mt-1.5 text-[10px] leading-4 text-muted-foreground/60">
+          <p className="mt-1.5 text-[10px] leading-4 text-muted-foreground">
             来自网关执行记录；图表上的灰色标记只在游标走过之后出现。
           </p>
         </div>

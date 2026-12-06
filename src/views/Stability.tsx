@@ -159,7 +159,7 @@ export function StabilityPanel() {
       )}
 
       {!data && !loading && !error && (
-        <Card className="mt-4 px-5 py-10 text-center text-[12px] text-muted-foreground/60">
+        <Card className="mt-4 px-5 py-10 text-center text-[12px] text-muted-foreground">
           连接网关后显示稳定性数据
         </Card>
       )}
@@ -299,7 +299,7 @@ export function StabilityPanel() {
           <Card className="mt-4 overflow-hidden">
             <div className="flex items-baseline justify-between border-b border-border px-5 py-3.5">
               <span className="text-[13px] font-semibold">按日</span>
-              <span className="num font-mono text-[11px] text-muted-foreground/60">
+              <span className="num font-mono text-[11px] text-muted-foreground">
                 本机时区 · {data.days} 天
               </span>
             </div>
@@ -360,12 +360,12 @@ export function StabilityPanel() {
           <Card className="mt-4 overflow-hidden">
             <div className="flex items-baseline justify-between border-b border-border px-5 py-3.5">
               <span className="text-[13px] font-semibold">近期告警</span>
-              <span className="num font-mono text-[11px] text-muted-foreground/60">
+              <span className="num font-mono text-[11px] text-muted-foreground">
                 {data.recent.length} 条
               </span>
             </div>
             {data.recent.length === 0 ? (
-              <div className="px-5 py-10 text-center text-[12px] text-muted-foreground/60">
+              <div className="px-5 py-10 text-center text-[12px] text-muted-foreground">
                 这段时间没有 warn / error 事件
               </div>
             ) : (
@@ -388,7 +388,7 @@ export function StabilityPanel() {
                       >
                         {event.kind}
                       </span>
-                      <span className="truncate font-mono text-[11px] text-muted-foreground/60">
+                      <span className="truncate font-mono text-[11px] text-muted-foreground">
                         {event.method ? `${event.method} · ` : ''}
                         {JSON.stringify(event.detail)}
                       </span>
@@ -405,7 +405,7 @@ export function StabilityPanel() {
       )}
 
       {loading && !data && (
-        <p className="mt-4 text-[11px] text-muted-foreground/60">正在读取稳定性数据…</p>
+        <p className="mt-4 text-[11px] text-muted-foreground">正在读取稳定性数据…</p>
       )}
     </section>
   );

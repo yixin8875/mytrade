@@ -92,7 +92,7 @@ export function TradeDetailModal({
               {record.tag}
             </span>
           )}
-          {closedBy && <span className="text-[11px] text-muted-foreground/60">平仓：{closedBy}</span>}
+          {closedBy && <span className="text-[11px] text-muted-foreground">平仓：{closedBy}</span>}
           <span className="flex-1" />
 
           <Button
@@ -158,7 +158,7 @@ export function TradeDetailModal({
                   {entryLabel} <span className="num">{fmtPrice(record.entry_price, digits)}</span>
                   <span className="mx-1.5 text-white/40">·</span>
                   {exitLabel} <span className="num">{fmtPrice(record.exit_price, digits)}</span>
-                  <span className="ml-2 text-white/60">旧截图没有坐标信息，无法在图上定位</span>
+                  <span className="ml-2 text-white/85">旧截图没有坐标信息，无法在图上定位</span>
                 </div>
               )}
             </div>
@@ -189,7 +189,7 @@ function ShotAnnotations({ meta, record }: { meta: ShotMeta; record: JournalReco
       <PriceMarker
         y={exit.y}
         edge={exit.edge}
-        color={record.profit >= 0 ? '#059669' : '#dc2626'}
+        color={record.profit >= 0 ? '#047857' : '#dc2626'}
         side="right"
         label={`${exitLabel} ${fmtPrice(record.exit_price, meta.digits)}`}
       />

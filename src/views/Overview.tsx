@@ -184,13 +184,13 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
             </div>
 
             {recent.length === 0 ? (
-              <div className="px-5 py-12 text-center text-[12px] text-muted-foreground/60">
+              <div className="px-5 py-12 text-center text-[12px] text-muted-foreground">
                 {loading ? '读取中…' : '还没有已平仓交易，去交易台开始第一笔'}
               </div>
             ) : (
               <Table className="w-full border-collapse text-[12px]">
                 <TableHeader>
-                  <TableRow className="border-0 text-left text-[11px] text-muted-foreground/60 hover:bg-transparent">
+                  <TableRow className="border-0 text-left text-[11px] text-muted-foreground hover:bg-transparent">
                     <TableHead className="h-auto px-5 py-2 font-normal">平仓时间</TableHead>
                     <TableHead className="h-auto px-2 py-2 font-normal">品种</TableHead>
                     <TableHead className="h-auto px-2 py-2 font-normal">方向</TableHead>
@@ -298,7 +298,7 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
                   />
                 </div>
                 {lossLimit > 0 && (
-                  <div className="mt-1.5 text-right text-[11px] text-muted-foreground/60">
+                  <div className="mt-1.5 text-right text-[11px] text-muted-foreground">
                     剩余 {fmtMoney(risk?.remaining ?? 0)}
                   </div>
                 )}
@@ -339,11 +339,11 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
                 <Layers size={16} strokeWidth={1.5} className="text-muted-foreground" />
                 <span className="text-[13px] font-semibold">当前持仓</span>
                 <span className="flex-1" />
-                <span className="num font-mono text-[11px] text-muted-foreground/60">{positions.length}</span>
+                <span className="num font-mono text-[11px] text-muted-foreground">{positions.length}</span>
               </div>
 
               {positions.length === 0 ? (
-                <div className="py-7 text-center text-[12px] text-muted-foreground/60">暂无持仓</div>
+                <div className="py-7 text-center text-[12px] text-muted-foreground">暂无持仓</div>
               ) : (
                 <div className="mt-3 divide-y divide-border/70">
                   {positions.slice(0, 4).map((position) => (
@@ -408,7 +408,7 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
                     <ArrowUpRight
                       size={12}
                       strokeWidth={1.5}
-                      className="text-muted-foreground/60 transition-colors group-hover:text-foreground"
+                      className="text-muted-foreground transition-colors group-hover:text-foreground"
                     />
                   </span>
                   <span className="mt-1 block text-[12px] leading-relaxed text-muted-foreground">
@@ -579,7 +579,7 @@ function TodayBoard({ onNavigate }: { onNavigate: (page: Page) => void }) {
           icon={ListChecks}
           title="今天例行"
           aside={total > 0 ? `${done} / ${total}` : '未建立'}
-          asideTone={total > 0 && done >= total ? 'text-success-foreground' : 'text-muted-foreground/60'}
+          asideTone={total > 0 && done >= total ? 'text-success-foreground' : 'text-muted-foreground'}
         >
           {total === 0 ? (
             <p className="text-[12px] leading-relaxed text-muted-foreground">
@@ -595,7 +595,7 @@ function TodayBoard({ onNavigate }: { onNavigate: (page: Page) => void }) {
                   <div key={key}>
                     <div className="flex items-baseline justify-between text-[11px] text-muted-foreground">
                       <span>{label}</span>
-                      <span className="num font-mono text-muted-foreground/60">
+                      <span className="num font-mono text-muted-foreground">
                         {items.length > 0 ? `${finished} / ${items.length}` : '—'}
                       </span>
                     </div>
@@ -634,7 +634,7 @@ function TodayBoard({ onNavigate }: { onNavigate: (page: Page) => void }) {
             {MODE_TEXT[mode]}
             {override.mode ? '（账户覆盖）' : ''}
           </p>
-          <p className="mt-1 truncate text-[11px] text-muted-foreground/60" title={playbookId || undefined}>
+          <p className="mt-1 truncate text-[11px] text-muted-foreground" title={playbookId || undefined}>
             {playbookName ?? (playbookId || '还没有默认清单')}
           </p>
           <TodayAction onClick={() => openSettings('discipline')}>
@@ -646,10 +646,10 @@ function TodayBoard({ onNavigate }: { onNavigate: (page: Page) => void }) {
           icon={BookOpen}
           title="今日交易"
           aside={today ? `${today.trades} 笔` : '—'}
-          asideTone="text-muted-foreground/60"
+          asideTone="text-muted-foreground"
         >
           {today == null ? (
-            <p className="text-[12px] text-muted-foreground/60">读取中…</p>
+            <p className="text-[12px] text-muted-foreground">读取中…</p>
           ) : (
             <div className="space-y-1">
               <div className="flex items-baseline justify-between text-[12px]">
@@ -672,7 +672,7 @@ function TodayBoard({ onNavigate }: { onNavigate: (page: Page) => void }) {
                 </span>
               </div>
               {today.trades === 0 && (
-                <p className="text-[11px] leading-relaxed text-muted-foreground/60">
+                <p className="text-[11px] leading-relaxed text-muted-foreground">
                   今天还没有已平仓交易。开仓前先过一遍门禁清单。
                 </p>
               )}
@@ -687,14 +687,14 @@ function TodayBoard({ onNavigate }: { onNavigate: (page: Page) => void }) {
           icon={PlayCircle}
           title="继续复盘"
           aside={resumable ? resumable.status === 'paused' ? '已暂停' : '未结束' : '无进行中'}
-          asideTone="text-muted-foreground/60"
+          asideTone="text-muted-foreground"
         >
           {resumable ? (
             <>
               <p className="truncate text-[12px] font-medium" title={resumable.name}>
                 {resumable.name}
               </p>
-              <p className="mt-1 text-[11px] text-muted-foreground/60">
+              <p className="mt-1 text-[11px] text-muted-foreground">
                 {resumable.symbol} · 更新于 {fmtLocalTime(resumable.updatedAt / 1000, 0)}
               </p>
             </>
@@ -800,7 +800,7 @@ function ScoreCard({ onNavigate }: { onNavigate: (page: Page) => void }) {
         <Gauge size={16} strokeWidth={1.5} className="text-muted-foreground" />
         <span className="text-[13px] font-semibold">过程评分</span>
         <span className="flex-1" />
-        {score && <span className="num font-mono text-[10px] text-muted-foreground/60">v{score.version}</span>}
+        {score && <span className="num font-mono text-[10px] text-muted-foreground">v{score.version}</span>}
       </div>
 
       <div className="mt-3 flex items-end gap-3">
@@ -853,7 +853,7 @@ function Metric({
       >
         {value}
       </div>
-      <div className="mt-2 truncate text-[11px] text-muted-foreground/60">{hint ?? ' '}</div>
+      <div className="mt-2 truncate text-[11px] text-muted-foreground">{hint ?? ' '}</div>
     </div>
   );
 }
@@ -861,7 +861,7 @@ function Metric({
 function MiniStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg bg-accent/70 px-3 py-2.5">
-      <div className="text-[11px] text-muted-foreground/60">{label}</div>
+      <div className="text-[11px] text-muted-foreground">{label}</div>
       <div className="num mt-1 font-mono text-[13px] font-medium">{value}</div>
     </div>
   );

@@ -104,7 +104,7 @@ export function TrendsSection({
 
       <ScatterCard trades={trades} points={scatter} notice={scatterNotice} loading={loading} />
 
-      <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground/60">
+      <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground">
         滚动窗口按平仓时间排序；胜率以盈亏 ±0.005 为分界，期望是窗口内平均每笔盈亏。
         R 只用带止损的交易折算，没有止损的交易不参与 R 曲线与散点。
       </p>
@@ -138,7 +138,7 @@ function RollCard({
       <div className="flex items-baseline justify-between border-b border-border px-4 py-3">
         <div>
           <div className="text-[13px] font-medium">{title}</div>
-          <div className="mt-0.5 text-[11px] text-muted-foreground/60">{hint}</div>
+          <div className="mt-0.5 text-[11px] text-muted-foreground">{hint}</div>
         </div>
         <span
           className={cn(
@@ -150,7 +150,7 @@ function RollCard({
         </span>
       </div>
       {notice ? (
-        <div className="flex h-[150px] items-center justify-center px-5 text-center text-[12px] leading-relaxed text-muted-foreground/60">
+        <div className="flex h-[150px] items-center justify-center px-5 text-center text-[12px] leading-relaxed text-muted-foreground">
           {loading ? '读取中…' : notice}
         </div>
       ) : (
@@ -273,7 +273,7 @@ function ScatterCard({
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border px-5 py-3">
         <div>
           <h2 className="text-[13px] font-medium">交易散点</h2>
-          <p className="mt-0.5 text-[11px] text-muted-foreground/60">
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
             横轴持仓时长（平方根刻度），纵轴实现 R；绿点盈利，红点亏损
           </p>
         </div>
@@ -282,11 +282,11 @@ function ScatterCard({
 
       {notice ? (
         <div className="px-5 py-6">
-          <p className="text-[12px] text-muted-foreground/60">{loading ? '读取中…' : notice}</p>
+          <p className="text-[12px] text-muted-foreground">{loading ? '读取中…' : notice}</p>
           {recent.length > 0 && (
             <Table className="mt-3 w-full text-[11px]">
               <TableHeader>
-                <TableRow className="border-0 text-left text-muted-foreground/60 hover:bg-transparent">
+                <TableRow className="border-0 text-left text-muted-foreground hover:bg-transparent">
                   <TableHead className="h-auto py-1 font-normal">交易</TableHead>
                   <TableHead className="h-auto py-1 font-normal">时长</TableHead>
                   <TableHead className="h-auto py-1 text-right font-normal">R</TableHead>
@@ -386,7 +386,7 @@ function ScatterCard({
               </>
             )}
           </svg>
-          <div className="mt-2 flex items-center justify-between text-[10px] text-muted-foreground/60">
+          <div className="mt-2 flex items-center justify-between text-[10px] text-muted-foreground">
             <div className="flex gap-3">
               {geometry &&
                 durationTicks(geometry.maxMinutes).map((tick) => (
@@ -419,7 +419,7 @@ function ScatterCard({
               </div>
             </div>
           ) : (
-            <p className="mt-2 text-[10px] text-muted-foreground/60">
+            <p className="mt-2 text-[10px] text-muted-foreground">
               点一个散点查看这笔交易，并可直接打开当时的回放。
             </p>
           )}

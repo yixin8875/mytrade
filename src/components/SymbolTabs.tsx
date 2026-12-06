@@ -95,7 +95,7 @@ export function SymbolTabs() {
                         ? 'text-success-foreground'
                         : change < 0
                           ? 'text-destructive-foreground'
-                          : 'text-muted-foreground/60',
+                          : 'text-muted-foreground',
                     )}
                   >
                     {change > 0 ? '+' : ''}
@@ -108,7 +108,7 @@ export function SymbolTabs() {
                 size="icon-xs"
                 onClick={() => closeOpenSymbol(name)}
                 className={cn(
-                  'ml-0.5 h-5 w-5 text-muted-foreground/60 hover:bg-border/60 hover:text-foreground',
+                  'ml-0.5 h-5 w-5 text-muted-foreground hover:bg-border/60 hover:text-foreground',
                   active ? 'opacity-70' : 'opacity-0 group-hover:opacity-70',
                 )}
                 aria-label={`关闭 ${name}`}
@@ -143,7 +143,7 @@ export function SymbolTabs() {
           />
           <div className="absolute left-0 top-9 z-50 w-[320px] overflow-hidden rounded-lg border border-border bg-popover shadow-lg/5">
             <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-              <Search size={14} strokeWidth={1.5} className="text-muted-foreground/60" />
+              <Search size={14} strokeWidth={1.5} className="text-muted-foreground" />
               <input
                 ref={inputRef}
                 value={query}
@@ -154,7 +154,7 @@ export function SymbolTabs() {
                 }}
                 placeholder="搜索品种 / 名称"
                 aria-label="搜索品种"
-                className="h-6 flex-1 bg-transparent text-[12px] text-foreground outline-none placeholder:text-muted-foreground/60"
+                className="h-6 flex-1 bg-transparent text-[12px] text-foreground outline-none placeholder:text-muted-foreground"
               />
             </div>
             <div className="max-h-72 overflow-y-auto py-1">
@@ -185,7 +185,7 @@ export function SymbolTabs() {
                             ? 'text-success-foreground'
                             : row.changePct < 0
                               ? 'text-destructive-foreground'
-                              : 'text-muted-foreground/60',
+                              : 'text-muted-foreground',
                         )}
                       >
                         {row.changePct > 0 ? '+' : ''}

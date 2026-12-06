@@ -483,7 +483,7 @@ export function AccountManager() {
               >
                 取消
               </Button>
-              <span className="ml-auto text-[11px] text-muted-foreground/60">
+              <span className="ml-auto text-[11px] text-muted-foreground">
                 保存后如需使用新账户，请在列表里点「使用」。
               </span>
             </div>
@@ -518,7 +518,7 @@ export function AccountManager() {
                         自动登录
                       </span>
                     ) : (
-                      <span className="text-[11px] text-muted-foreground/60">终端登录</span>
+                      <span className="text-[11px] text-muted-foreground">终端登录</span>
                     )}
                     {item.connected && (
                       <span className="flex items-center gap-1 text-[11px] text-success-foreground">
@@ -531,7 +531,7 @@ export function AccountManager() {
                     {item.login || '未设置登录号'}
                     {item.server ? ` · ${item.server}` : ' · 未设置服务器'}
                   </div>
-                  <div className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground/60">
+                  <div className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">
                     {item.terminalPath || '未设置终端路径'}
                   </div>
                   {current && backfill && (backfill.running || backfill.written > 0 || backfill.error) && (
@@ -579,7 +579,7 @@ export function AccountManager() {
                     disabled={current || !gatewayOnline || !!busy}
                     className={cn(
                       'text-[11px] font-normal',
-                      current && 'text-muted-foreground/60',
+                      current && 'text-muted-foreground',
                     )}
                   >
                     {busy === `switch:${item.id}` ? '切换中…' : current ? '使用中' : '使用'}
@@ -626,7 +626,7 @@ export function AccountManager() {
           })}
         </div>
 
-        <div className="mt-4 text-[11px] leading-relaxed text-muted-foreground/60">
+        <div className="mt-4 text-[11px] leading-relaxed text-muted-foreground">
           顶部账户菜单也可快速切换。账户列表写入 gateway/config.json；密码单独保存到
           gateway/data/credentials.json，仅当前 Windows 用户可解密。
         </div>

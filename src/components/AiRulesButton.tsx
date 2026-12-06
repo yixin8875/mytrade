@@ -134,7 +134,7 @@ export function AiRulesButton({ books, defaultBookId, onSaved }: Props) {
             </DialogHeader>
 
             <DialogPanel className="space-y-3">
-              <p className="text-[11px] leading-relaxed text-muted-foreground/70">
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
                 只读取本机最近 90 天的复盘「问题」与「下次怎么做」、被违反的规则和亏损标签；
                 候选默认不勾选，确认后才会写入策略手册。
               </p>
@@ -161,7 +161,7 @@ export function AiRulesButton({ books, defaultBookId, onSaved }: Props) {
 
               {result && !loading && (
                 <>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground/60">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
                     <span>
                       参考 {result.sourceCount} 份复盘 · {result.days} 天 · {result.model}
                     </span>
@@ -236,7 +236,7 @@ export function AiRulesButton({ books, defaultBookId, onSaved }: Props) {
                                 </span>
                               ))}
                               {candidate.sources.length === 0 && (
-                                <span className="text-[10px] text-muted-foreground/60">
+                                <span className="text-[10px] text-muted-foreground">
                                   来源：最近复盘
                                 </span>
                               )}

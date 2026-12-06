@@ -960,7 +960,7 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                           : ''}
                       </div>
                     )}
-                    <div className="mt-1 text-[10px] text-muted-foreground/60">
+                    <div className="mt-1 text-[10px] text-muted-foreground">
                       {order.type === 'market'
                         ? '下一根 M1 开盘按对手价成交'
                         : '价格触发后按委托价成交，跳空时按开盘价'}
@@ -995,7 +995,7 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                                 variant="ghost"
                                 size="icon-sm"
                                 onClick={() => removeNote(note.id)}
-                                className="text-muted-foreground/60 hover:text-destructive-foreground"
+                                className="text-muted-foreground hover:text-destructive-foreground"
                                 title="删除笔记"
                                 aria-label="删除笔记"
                               />
@@ -1219,7 +1219,7 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                   variant="link"
                   size="xs"
                   onClick={() => setDraftActive(false)}
-                  className="h-auto p-0 text-[10px] font-normal text-muted-foreground/60 hover:text-foreground hover:no-underline"
+                  className="h-auto p-0 text-[10px] font-normal text-muted-foreground hover:text-foreground hover:no-underline"
                 >
                   清除划线
                 </Button>

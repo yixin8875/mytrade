@@ -79,7 +79,7 @@ export function StatusBar() {
       )}
 
       <span className="num font-mono">延迟 {latency != null ? `${latency}ms` : '—'}</span>
-      <span className="num font-mono text-muted-foreground/60">v{health?.version ?? '0.1.0'}</span>
+      <span className="num font-mono text-muted-foreground">v{health?.version ?? '0.1.0'}</span>
 
       <div className="ml-1 hidden shrink-0 items-center gap-3 border-l border-border pl-3 xl:flex">
         <StatusMetric label="净值" value={fmtMoney(account?.equity)} strong />
@@ -110,7 +110,7 @@ function StatusMetric({
 }) {
   return (
     <span className="flex items-baseline gap-1" title={label}>
-      <span className="text-[10px] text-muted-foreground/60">{label}</span>
+      <span className="text-[10px] text-muted-foreground">{label}</span>
       <span className={clsx('num font-mono', strong ? 'text-foreground' : 'text-muted-foreground')}>
         {value}
       </span>

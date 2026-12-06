@@ -213,7 +213,7 @@ export function TradeReviewDrawer({
               </div>
             )}
             {detail && (
-              <div className="num mt-1 font-mono text-[11px] text-muted-foreground/60">
+              <div className="num mt-1 font-mono text-[11px] text-muted-foreground">
                 {fmtReviewTime(
                   detail.trade.openTime,
                   detail.trade.serverOffset ?? serverOffset,
@@ -285,7 +285,7 @@ export function TradeReviewDrawer({
                 </SelectPopup>
               </Select>
               {detail.playbooks.length === 0 && (
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground/60">
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
                   <span>还没有策略手册。</span>
                   <Button
                     variant="outline"
@@ -338,7 +338,7 @@ export function TradeReviewDrawer({
                             strokeWidth={2}
                             className={cn(
                               'size-3.5 shrink-0',
-                              item.evaluated ? 'text-muted-foreground' : 'text-muted-foreground/60',
+                              item.evaluated ? 'text-muted-foreground' : 'text-muted-foreground',
                             )}
                           />
                         )}
@@ -352,7 +352,7 @@ export function TradeReviewDrawer({
                         >
                           {item.rule}
                         </span>
-                        <span className="shrink-0 text-[10px] text-muted-foreground/60">
+                        <span className="shrink-0 text-[10px] text-muted-foreground">
                           {item.followed === true
                             ? '遵守'
                             : item.followed === false
@@ -365,14 +365,14 @@ export function TradeReviewDrawer({
                     ))}
                   </div>
                 ) : (
-                  <p className="mt-2 text-[11px] text-muted-foreground/60">当时没有可用的清单规则。</p>
+                  <p className="mt-2 text-[11px] text-muted-foreground">当时没有可用的清单规则。</p>
                 )}
                 {detail.preTrade.reason && (
                   <p className="mt-2 text-[11px] text-warning-foreground">
                     破例理由：{detail.preTrade.reason}
                   </p>
                 )}
-                <p className="mt-2 text-[10px] leading-4 text-muted-foreground/60">
+                <p className="mt-2 text-[10px] leading-4 text-muted-foreground">
                   这是下单时的只读快照，之后修改或归档清单不会改变这里。
                 </p>
               </section>
@@ -382,7 +382,7 @@ export function TradeReviewDrawer({
               <section>
                 <div className="mb-2 flex items-center justify-between">
                   <span className="text-[11px] font-medium text-muted-foreground">规则执行</span>
-                  <span className="num font-mono text-[11px] text-muted-foreground/60">
+                  <span className="num font-mono text-[11px] text-muted-foreground">
                     遵守 {followed} · 违反 {broken} · 未评估 {rules.length - followed - broken}
                   </span>
                 </div>
@@ -418,12 +418,12 @@ export function TradeReviewDrawer({
                         'size-4.5',
                         rating != null && value <= rating
                           ? 'fill-warning text-warning-foreground'
-                          : 'text-muted-foreground/60',
+                          : 'text-muted-foreground',
                       )}
                     />
                   </Button>
                 ))}
-                <span className="ml-2 text-[11px] text-muted-foreground/60">
+                <span className="ml-2 text-[11px] text-muted-foreground">
                   {rating ? `${rating} / 5` : '未评分'}
                 </span>
               </div>
@@ -457,7 +457,7 @@ export function TradeReviewDrawer({
         )}
 
         <footer className="flex items-center justify-between gap-3 border-t border-border px-5 py-3">
-          <div className="flex min-w-0 items-center gap-2 text-[11px] text-muted-foreground/60">
+          <div className="flex min-w-0 items-center gap-2 text-[11px] text-muted-foreground">
             <span className="truncate">
               {detail?.reviewedAt
                 ? `已复盘 ${fmtReviewTime(detail.reviewedAt, 0, detail.timezoneOffsetMin, true)}`
@@ -531,7 +531,7 @@ function RuleRow({
                     : option.value === false
                       ? 'bg-destructive/10 font-medium text-destructive-foreground hover:bg-destructive/10'
                       : 'bg-accent font-medium text-foreground hover:bg-accent'
-                  : 'text-muted-foreground/60 hover:bg-accent hover:text-foreground',
+                  : 'text-muted-foreground hover:bg-accent hover:text-foreground',
               )}
             >
               <Icon size={12} strokeWidth={2} className="size-3" />

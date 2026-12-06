@@ -70,7 +70,7 @@ function ResultMeta({
   generatedAt: number;
 }) {
   return (
-    <div className="text-[10px] text-muted-foreground/70">
+    <div className="text-[10px] text-muted-foreground">
       {provider} · {model} · {cached ? '缓存' : '新生成'} ·{' '}
       {new Date(generatedAt * 1000).toLocaleTimeString()}
     </div>
@@ -462,7 +462,7 @@ export function AiMarketPanel() {
                               : ''}
                           </span>
                         </div>
-                        <div className="text-muted-foreground/70">
+                        <div className="text-muted-foreground">
                           {new Date(item.createdAt * 1000).toLocaleString()} · {item.model}
                         </div>
                       </div>
@@ -472,7 +472,7 @@ export function AiMarketPanel() {
                     )}
                   </div>
                 )}
-                <div className="text-[10px] text-muted-foreground/70">{views.disclaimer}</div>
+                <div className="text-[10px] text-muted-foreground">{views.disclaimer}</div>
               </div>
             )}
           </>

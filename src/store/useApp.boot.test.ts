@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_ACCENT } from '../lib/accent';
 
 /**
@@ -13,6 +13,10 @@ async function boot() {
 beforeEach(() => {
   window.localStorage.clear();
   vi.resetModules();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe('useApp 启动读取 localStorage', () => {
@@ -174,5 +178,27 @@ describe('useApp 启动读取 localStorage', () => {
     expect(state.alertDesktop).toBe(true);
     expect(state.tradeSound).toBe(false);
     expect(state.watchlist).toEqual(['XAUUSD', 'EURUSD']);
+  });
+
+  it('没有主题存档时默认跟随系统，并解析成系统当前的深色', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({ matches: true })),
+    );
+
+    const state = await boot();
+
+    expect(state.themeMode).toBe('system');
+    expect(state.theme).toBe('dark');
+  });
+
+  it('手动选择固定主题时同时更新偏好与解析结果', async () => {
+    const state = await boot();
+    state.setTheme('light');
+
+    const { useApp } = await import('./useApp');
+    expect(useApp.getState().themeMode).toBe('light');
+    expect(useApp.getState().theme).toBe('light');
+    expect(JSON.parse(window.localStorage.getItem('mytrade.theme') || 'null')).toBe('light');
   });
 });

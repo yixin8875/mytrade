@@ -103,7 +103,7 @@ export function AiCoachInline({
           variant="ghost"
           size="xs"
           onClick={() => void loadPreview()}
-          className="h-6 px-1 text-[10px] font-normal text-muted-foreground/70"
+          className="h-6 px-1 text-[10px] font-normal text-muted-foreground"
         >
           发送内容
         </Button>
@@ -117,7 +117,7 @@ export function AiCoachInline({
               <span className="text-foreground">{field.text}</span>
             </div>
           ))}
-          <div className="num mt-1 text-right font-mono text-[9px] text-muted-foreground/70">
+          <div className="num mt-1 text-right font-mono text-[9px] text-muted-foreground">
             {preview.bytes} B
           </div>
         </div>
@@ -130,7 +130,7 @@ export function AiCoachInline({
       {result && (
         <div className="mt-1.5 space-y-1.5 border-t border-border/60 pt-1.5">
           <Sections text={result.text} />
-          <div className="text-[9px] text-muted-foreground/70">
+          <div className="text-[9px] text-muted-foreground">
             {result.disclaimer} · {result.provider} / {result.model}
             {result.cached ? ' · 缓存' : ''}
           </div>

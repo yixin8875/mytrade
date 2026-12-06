@@ -68,11 +68,19 @@ export function CommandPalette() {
     items.push(
       {
         id: 'theme',
-        label: '切换主题（浅色 / 白色 / 深色）',
+        label: '切换主题（跟随系统 / 浅色 / 白色 / 深色）',
         hint: '外观',
         run: () => {
-          const current = useApp.getState().theme;
-          setTheme(current === 'light' ? 'white' : current === 'white' ? 'dark' : 'light');
+          const current = useApp.getState().themeMode;
+          const next =
+            current === 'system'
+              ? 'light'
+              : current === 'light'
+                ? 'white'
+                : current === 'white'
+                  ? 'dark'
+                  : 'system';
+          setTheme(next);
         },
       },
       {
@@ -227,7 +235,7 @@ export function CommandPalette() {
               }
             }}
             placeholder="跳转页面、导出数据、打开日历…"
-            className="h-full flex-1 bg-transparent text-[14px] text-foreground outline-none placeholder:text-muted-foreground/60"
+            className="h-full flex-1 bg-transparent text-[14px] text-foreground outline-none placeholder:text-muted-foreground"
           />
           <Kbd className="shrink-0">Esc</Kbd>
         </div>
@@ -256,7 +264,7 @@ export function CommandPalette() {
           ))}
         </div>
 
-        <div className="flex items-center justify-end gap-3 border-t border-border px-4 py-2 text-[10.5px] text-muted-foreground/60">
+        <div className="flex items-center justify-end gap-3 border-t border-border px-4 py-2 text-[10.5px] text-muted-foreground">
           <span>↑↓ 选择</span>
           <span>Enter 执行</span>
           <span>Ctrl K 开关</span>

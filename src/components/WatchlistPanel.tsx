@@ -149,7 +149,7 @@ export function WatchlistPanel() {
                 />
                 <div className="absolute right-0 top-7 z-50 w-[260px] overflow-hidden rounded-lg border border-border bg-popover shadow-lg/5">
                   <div className="flex items-center gap-2 border-b border-border px-2.5 py-1.5">
-                    <Search size={13} strokeWidth={1.5} className="text-muted-foreground/60" />
+                    <Search size={13} strokeWidth={1.5} className="text-muted-foreground" />
                     <input
                       ref={addInputRef}
                       value={addQuery}
@@ -160,7 +160,7 @@ export function WatchlistPanel() {
                       }}
                       placeholder="搜索品种 / 名称"
                       aria-label="搜索可添加品种"
-                      className="h-6 min-w-0 flex-1 bg-transparent text-[12px] text-foreground outline-none placeholder:text-muted-foreground/60"
+                      className="h-6 min-w-0 flex-1 bg-transparent text-[12px] text-foreground outline-none placeholder:text-muted-foreground"
                     />
                   </div>
                   <div className="max-h-64 overflow-y-auto py-1">
@@ -203,19 +203,19 @@ export function WatchlistPanel() {
 
       <div className="shrink-0 px-2 pt-2">
         <div className="flex h-7 items-center gap-1.5 rounded-md border border-border bg-muted px-2">
-          <Search size={13} strokeWidth={1.5} className="shrink-0 text-muted-foreground/60" />
+          <Search size={13} strokeWidth={1.5} className="shrink-0 text-muted-foreground" />
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="搜索自选"
             aria-label="搜索自选品种"
-            className="h-full min-w-0 flex-1 bg-transparent text-[11px] text-foreground outline-none placeholder:text-muted-foreground/60"
+            className="h-full min-w-0 flex-1 bg-transparent text-[11px] text-foreground outline-none placeholder:text-muted-foreground"
           />
           {query && (
             <button
               onClick={() => setQuery('')}
               aria-label="清空搜索"
-              className="text-muted-foreground/60 hover:text-foreground"
+              className="text-muted-foreground hover:text-foreground"
             >
               <X size={12} strokeWidth={1.5} />
             </button>
@@ -248,7 +248,7 @@ export function WatchlistPanel() {
         </SegmentedControl>
       </div>
 
-      <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_52px_52px_48px] items-center gap-1 border-y border-border bg-muted/60 px-2 py-1 text-[10px] text-muted-foreground/60">
+      <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_52px_52px_48px] items-center gap-1 border-y border-border bg-muted/60 px-2 py-1 text-[10px] text-muted-foreground">
         <span>品种</span>
         <span className="text-right">卖价</span>
         <span className="text-right">买价</span>
@@ -269,70 +269,71 @@ export function WatchlistPanel() {
           const active = name === symbol;
           const info = symbols.find((item) => item.name === name);
           return (
-            <div
-              key={name}
-              onClick={() => {
-                // 优先切到最近操作的图表；交易台没挂载时退回全局品种
-                if (!requestSymbol(name)) setSymbol(name);
-              }}
-              className={cn(
-                'group relative grid h-9 cursor-pointer grid-cols-[minmax(0,1fr)_52px_52px_48px] items-center gap-1 border-b border-border/50 px-2 text-[11px] transition-colors',
-                active ? 'bg-brand/10' : 'hover:bg-accent',
-              )}
-            >
-              <div className="flex min-w-0 items-center gap-1.5">
-                {row?.hasPosition && (
-                  <span
-                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand"
-                    title="有持仓"
-                  />
-                )}
-                {orderSymbols.has(name) && !row?.hasPosition && (
-                  <span
-                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-warning"
-                    title="有挂单"
-                  />
-                )}
-                <div className="min-w-0">
-                  <div
-                    className={cn(
-                      'truncate font-medium',
-                      active ? 'text-foreground' : 'text-foreground/90',
-                    )}
-                  >
-                    {name}
-                  </div>
-                  <div className="truncate text-[10px] leading-tight text-muted-foreground/60">
-                    {info?.description ?? row?.description ?? ''}
-                  </div>
-                </div>
-              </div>
-              <span className="num text-right font-mono text-destructive-foreground">
-                {row ? fmtPrice(row.bid, row.digits) : '—'}
-              </span>
-              <span className="num text-right font-mono text-success-foreground">
-                {row ? fmtPrice(row.ask, row.digits) : '—'}
-              </span>
-              <span
+            <div key={name} className="group relative">
+              <button
+                type="button"
+                onClick={() => {
+                  // 优先切到最近操作的图表；交易台没挂载时退回全局品种
+                  if (!requestSymbol(name)) setSymbol(name);
+                }}
+                aria-label={`切换到 ${name}`}
+                aria-current={active ? 'true' : undefined}
                 className={cn(
-                  'num text-right font-mono group-hover:invisible',
-                  signedClass(row?.changePct),
+                  'grid h-9 w-full cursor-pointer grid-cols-[minmax(0,1fr)_52px_52px_48px] items-center gap-1 border-b border-border/50 px-2 text-left text-[11px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+                  active ? 'bg-brand/10' : 'hover:bg-accent',
                 )}
               >
-                {row?.changePct != null
-                  ? `${row.changePct >= 0 ? '+' : ''}${row.changePct.toFixed(2)}%`
-                  : '—'}
-              </span>
+                <div className="flex min-w-0 items-center gap-1.5">
+                  {row?.hasPosition && (
+                    <span
+                      className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand"
+                      title="有持仓"
+                    />
+                  )}
+                  {orderSymbols.has(name) && !row?.hasPosition && (
+                    <span
+                      className="h-1.5 w-1.5 shrink-0 rounded-full bg-warning"
+                      title="有挂单"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <div
+                      className={cn(
+                        'truncate font-medium',
+                        active ? 'text-foreground' : 'text-foreground/90',
+                      )}
+                    >
+                      {name}
+                    </div>
+                    <div className="truncate text-[10px] leading-tight text-muted-foreground">
+                      {info?.description ?? row?.description ?? ''}
+                    </div>
+                  </div>
+                </div>
+                <span className="num text-right font-mono text-destructive-foreground">
+                  {row ? fmtPrice(row.bid, row.digits) : '—'}
+                </span>
+                <span className="num text-right font-mono text-success-foreground">
+                  {row ? fmtPrice(row.ask, row.digits) : '—'}
+                </span>
+                <span
+                  className={cn(
+                    'num text-right font-mono group-hover:invisible group-focus-within:invisible',
+                    signedClass(row?.changePct),
+                  )}
+                >
+                  {row?.changePct != null
+                    ? `${row.changePct >= 0 ? '+' : ''}${row.changePct.toFixed(2)}%`
+                    : '—'}
+                </span>
+              </button>
               <Button
                 variant="ghost"
                 size="icon-xs"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  save(watchlist.filter((item) => item !== name));
-                }}
+                onClick={() => save(watchlist.filter((item) => item !== name))}
                 title="从自选里移除"
                 aria-label={`从自选移除 ${name}`}
-                className="absolute right-1 top-1/2 hidden h-5 w-5 -translate-y-1/2 bg-card text-muted-foreground hover:text-foreground group-hover:flex"
+                className="absolute right-1 top-1/2 hidden h-5 w-5 -translate-y-1/2 bg-card text-muted-foreground hover:text-foreground group-hover:flex group-focus-within:flex"
               >
                 <X size={12} strokeWidth={1.5} className="size-3" />
               </Button>
@@ -341,7 +342,7 @@ export function WatchlistPanel() {
         })}
       </div>
 
-      <div className="shrink-0 border-t border-border px-2 py-1.5 text-[10px] leading-tight text-muted-foreground/60">
+      <div className="shrink-0 border-t border-border px-2 py-1.5 text-[10px] leading-tight text-muted-foreground">
         点差按「点」计，涨跌幅按 D1 开盘价；蓝点=持仓，琥珀点=挂单。
       </div>
     </section>

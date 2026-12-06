@@ -171,7 +171,7 @@ export function ReportsSection({ days }: { days: number }) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <StatsScopePicker />
-          <span className="text-[12px] text-muted-foreground/60">
+          <span className="text-[12px] text-muted-foreground">
             {days > 0 ? `最近 ${days} 天` : '全部历史'}
           </span>
         </div>
@@ -192,7 +192,7 @@ export function ReportsSection({ days }: { days: number }) {
               <span className="ml-1 opacity-60">{item.summary.trades}</span>
             </Button>
           ))}
-          <span className="ml-auto text-[11px] text-muted-foreground/60">
+          <span className="ml-auto text-[11px] text-muted-foreground">
             金额按币种分开统计，不跨币种相加；R 与胜率仍为合并值
           </span>
         </div>
@@ -343,7 +343,7 @@ export function ReportsSection({ days }: { days: number }) {
 
             <div className="px-5 pb-4 pt-4">
               {(mode === 'pnl' ? empty || emptyPnl : noR) ? (
-                <div className="flex h-[260px] items-center justify-center px-8 text-center text-[12px] text-muted-foreground/60">
+                <div className="flex h-[260px] items-center justify-center px-8 text-center text-[12px] text-muted-foreground">
                   {loading
                     ? '读取中…'
                     : mode === 'pnl'
@@ -367,7 +367,7 @@ export function ReportsSection({ days }: { days: number }) {
             <div className="border-b border-border px-5 py-4 text-[13px] font-semibold">
               区间概览
               {mixed && (
-                <span className="ml-2 text-[10px] font-normal text-muted-foreground/60">
+                <span className="ml-2 text-[10px] font-normal text-muted-foreground">
                   金额按 {activeGroup?.currency ?? '未知币种'} 计
                 </span>
               )}
@@ -449,7 +449,7 @@ export function ReportsSection({ days }: { days: number }) {
           <BreakdownCard title="按持仓时长" rows={stats?.byDuration ?? []} loading={loading} />
         </div>
 
-      <p className="mt-4 text-[11px] text-muted-foreground/60">
+      <p className="mt-4 text-[11px] text-muted-foreground">
         统计区间按平仓时间、以复盘时区的自然日计算；时段按平仓时间换算到同一时区后的整点归桶。
         未标记策略的交易归入「未标记」。R 用初始止损距离折算：
         优先取成交订单的止损，其次持仓期记录的止损，最后用下单意图里的止损；
@@ -501,7 +501,7 @@ function CurveChart({
 
   if (!geometry) {
     return (
-      <div className="flex h-[260px] items-center justify-center text-[12px] text-muted-foreground/60">
+      <div className="flex h-[260px] items-center justify-center text-[12px] text-muted-foreground">
         {loading ? '读取中…' : '暂无曲线数据'}
       </div>
     );
@@ -555,7 +555,7 @@ function CurveChart({
           vectorEffect="non-scaling-stroke"
         />
       </svg>
-      <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground/60">
+      <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
         <span className="font-mono" title="本机时区">
           {fmtLocalDay(geometry.first, serverOffset)}
         </span>
@@ -590,10 +590,10 @@ function TemplateCard({
           <div className="text-[13px] font-semibold">模板执行</div>
           <div className="mt-1 text-[12px] text-muted-foreground">分批止盈计划实际走到了哪一步</div>
         </div>
-        <span className="num font-mono text-[11px] text-muted-foreground/60">{planned} 笔计划</span>
+        <span className="num font-mono text-[11px] text-muted-foreground">{planned} 笔计划</span>
       </div>
       {planned === 0 ? (
-        <div className="flex flex-1 items-center justify-center px-6 py-10 text-center text-[12px] text-muted-foreground/60">
+        <div className="flex flex-1 items-center justify-center px-6 py-10 text-center text-[12px] text-muted-foreground">
           {loading ? '读取中…' : '这个区间没有使用分批止盈模板的交易'}
         </div>
       ) : (
@@ -623,7 +623,7 @@ function TemplateCard({
           />
         </div>
       )}
-      <p className="px-5 pb-4 pt-3 text-[11px] text-muted-foreground/60">
+      <p className="px-5 pb-4 pt-3 text-[11px] text-muted-foreground">
         来自下单时的分批止盈计划与模板执行事件；未带止损的交易不计入。
       </p>
     </Card>
@@ -646,10 +646,10 @@ function ExecutionCrossCard({
           <div className="text-[13px] font-semibold">执行成本</div>
           <div className="mt-1 text-[12px] text-muted-foreground">入场点差 / 滑点与输赢的对照</div>
         </div>
-        <span className="num font-mono text-[11px] text-muted-foreground/60">{matched} 笔可对照</span>
+        <span className="num font-mono text-[11px] text-muted-foreground">{matched} 笔可对照</span>
       </div>
       {matched === 0 ? (
-        <div className="flex flex-1 items-center justify-center px-6 py-10 text-center text-[12px] text-muted-foreground/60">
+        <div className="flex flex-1 items-center justify-center px-6 py-10 text-center text-[12px] text-muted-foreground">
           {loading ? '读取中…' : '还没有可对照的入场执行记录'}
         </div>
       ) : (
@@ -669,7 +669,7 @@ function ExecutionCrossCard({
           <InfoRow label="对照覆盖" value={`${matched} 笔入场记录`} />
         </div>
       )}
-      <p className="px-5 pb-4 pt-3 text-[11px] text-muted-foreground/60">
+      <p className="px-5 pb-4 pt-3 text-[11px] text-muted-foreground">
         只统计有入场成交记录的市价单；样本较小时差异不足以说明问题。
       </p>
     </Card>
@@ -693,13 +693,13 @@ function BreakdownCard({
     <Card className="overflow-hidden">
       <div className="flex items-baseline justify-between border-b border-border px-5 py-3.5">
         <span className="text-[13px] font-semibold">{title}</span>
-        <span className="num font-mono text-[11px] text-muted-foreground/60">
+        <span className="num font-mono text-[11px] text-muted-foreground">
           {onPick ? '点击行看明细' : `${rows.length} 组`}
         </span>
       </div>
       <div className="p-2">
         {rows.length === 0 && (
-          <div className="px-2 py-8 text-center text-[12px] text-muted-foreground/60">
+          <div className="px-2 py-8 text-center text-[12px] text-muted-foreground">
             {loading ? '读取中…' : '暂无数据'}
           </div>
         )}
@@ -743,7 +743,7 @@ function BreakdownCard({
                   {fmtSigned(row.pnl)}
                 </span>
               </div>
-              <div className="mt-0.5 flex items-center gap-1.5 pl-[72px] text-[10.5px] text-muted-foreground/60">
+              <div className="mt-0.5 flex items-center gap-1.5 pl-[72px] text-[10.5px] text-muted-foreground">
                 <span>每笔 {row.expectancy != null ? fmtSigned(row.expectancy) : '—'}</span>
                 {row.avgR != null && <span>· 均 {fmtR(row.avgR)}</span>}
               </div>
@@ -777,7 +777,7 @@ function Metric({
       >
         {value}
       </div>
-      <div className="mt-2 truncate text-[11px] text-muted-foreground/60">{hint ?? ' '}</div>
+      <div className="mt-2 truncate text-[11px] text-muted-foreground">{hint ?? ' '}</div>
     </div>
   );
 }

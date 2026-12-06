@@ -165,11 +165,11 @@ export function CalendarPanel() {
           </div>
         )}
         {loading && rows.length === 0 && (
-          <div className="px-4 py-10 text-center text-[12px] text-muted-foreground/60">读取本周日历…</div>
+          <div className="px-4 py-10 text-center text-[12px] text-muted-foreground">读取本周日历…</div>
         )}
         {!loading && rows.length === 0 && (
           <Empty className="gap-1 px-6 py-10">
-            <EmptyDescription className="text-[12px] leading-relaxed text-muted-foreground/60">
+            <EmptyDescription className="text-[12px] leading-relaxed text-muted-foreground">
               本周没有符合条件的事件。
               <br />
               可以切到「全部」或关闭「仅高影响」。
@@ -203,7 +203,7 @@ export function CalendarPanel() {
               </div>
               <div className="mt-1 text-[12px] leading-snug text-foreground">{event.title}</div>
               {(event.forecast || event.previous) && (
-                <div className="mt-1 flex gap-3 text-[10.5px] text-muted-foreground/60">
+                <div className="mt-1 flex gap-3 text-[10.5px] text-muted-foreground">
                   {event.forecast && <span>预期 {event.forecast}</span>}
                   {event.previous && <span>前值 {event.previous}</span>}
                 </div>
@@ -213,7 +213,7 @@ export function CalendarPanel() {
         })}
       </div>
 
-      <div className="shrink-0 border-t border-border px-3 py-2 text-[10px] text-muted-foreground/60">
+      <div className="shrink-0 border-t border-border px-3 py-2 text-[10px] text-muted-foreground">
         ForexFactory 周历 · 每 6 小时刷新
         {fetchedAt > 0 && ` · ${new Date(fetchedAt * 1000).toLocaleString('zh-CN')}`}
       </div>

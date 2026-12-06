@@ -283,4 +283,16 @@ describe('JournalView 详情弹窗', () => {
     expect(await screen.findByText('CHART-STUB')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '关闭' })).toBeInTheDocument();
   });
+
+  it('键盘聚焦数据行后按 Enter 也能打开详情', async () => {
+    await renderReady();
+
+    const rows = screen.getAllByRole('row');
+    expect(rows[1].tabIndex).toBe(0);
+    rows[1].focus();
+    await userEvent.keyboard('{Enter}');
+
+    expect(await screen.findByText('CHART-STUB')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '关闭' })).toBeInTheDocument();
+  });
 });

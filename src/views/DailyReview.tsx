@@ -40,7 +40,7 @@ function fmtR(value: number | null | undefined): string {
 function Metric({ label, value, tone }: { label: string; value: string; tone?: 'good' | 'bad' }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-[10px] text-muted-foreground/70">{label}</span>
+      <span className="text-[10px] text-muted-foreground">{label}</span>
       <span
         className={cn(
           'num font-mono text-[13px]',
@@ -152,7 +152,7 @@ export function DailyReviewCard({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
         <div className="flex items-baseline gap-2">
           <h2 className="text-[13px] font-medium">盘后 3 分钟总结</h2>
-          <span className="text-[11px] text-muted-foreground/60">
+          <span className="text-[11px] text-muted-foreground">
             {preview ? dateLabel(preview.day, preview.today) : '读取中…'}
             {preview && !editable && ' · 只读'}
           </span>
@@ -245,7 +245,7 @@ export function DailyReviewCard({
           <label key={prompt.key} className="block">
             <span className="flex items-baseline justify-between gap-2">
               <span className="text-[12px] font-medium">{prompt.label}</span>
-              <span className="text-[10px] text-muted-foreground/60">{prompt.hint}</span>
+              <span className="text-[10px] text-muted-foreground">{prompt.hint}</span>
             </span>
             <Textarea
               className="mt-1"
@@ -284,7 +284,7 @@ export function DailyReviewCard({
               {aiLoading ? '生成中…' : '生成 AI 草稿'}
             </Button>
           </div>
-          <span className="text-[10px] text-muted-foreground/60">
+          <span className="text-[10px] text-muted-foreground">
             {preview?.review
               ? `已保存 · ${new Date(preview.review.updatedAt * 1000).toLocaleTimeString('zh-CN', { hour12: false })}`
               : '只存在本机'}

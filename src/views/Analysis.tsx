@@ -235,7 +235,7 @@ export function AnalysisSection({
             tone={stats.expectancy ?? 0}
           />
         </Card>
-        {hint && <p className="mt-2 px-1 text-[11px] text-muted-foreground/60">{hint}</p>}
+        {hint && <p className="mt-2 px-1 text-[11px] text-muted-foreground">{hint}</p>}
 
         <section className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
           <Card className="overflow-hidden">
@@ -315,7 +315,7 @@ export function AnalysisSection({
           </Card>
         </section>
 
-      <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground/60">
+      <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground">
         所有筛选与分组都只作用于当前区间的平仓记录；格子里的数字是所选指标，括号内是笔数。
         少于 3 笔的格子会淡显，避免把噪声当结论。
       </p>
@@ -326,7 +326,7 @@ export function AnalysisSection({
 function FilterRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="mt-2 flex flex-wrap items-center gap-1">
-      <span className="w-[40px] shrink-0 text-[11px] text-muted-foreground/60">{label}</span>
+      <span className="w-[40px] shrink-0 text-[11px] text-muted-foreground">{label}</span>
       {children}
     </div>
   );
@@ -351,7 +351,7 @@ function Chip({
 function Metric({ label, value, tone }: { label: string; value: string; tone?: number }) {
   return (
     <div>
-      <div className="text-[11px] text-muted-foreground/60">{label}</div>
+      <div className="text-[11px] text-muted-foreground">{label}</div>
       <div
         className={cn(
           'num mt-0.5 font-mono text-[15px]',
@@ -366,12 +366,12 @@ function Metric({ label, value, tone }: { label: string; value: string; tone?: n
 
 function GroupTable({ rows }: { rows: GroupRow[] }) {
   if (rows.length === 0) {
-    return <p className="px-4 py-8 text-center text-[12px] text-muted-foreground/60">当前筛选没有交易</p>;
+    return <p className="px-4 py-8 text-center text-[12px] text-muted-foreground">当前筛选没有交易</p>;
   }
   return (
     <Table className="w-full text-[12px]">
       <TableHeader>
-        <TableRow className="border-b border-border text-left text-[10px] text-muted-foreground/60 hover:bg-transparent">
+        <TableRow className="border-b border-border text-left text-[10px] text-muted-foreground hover:bg-transparent">
           <TableHead className="h-auto px-4 py-2 font-normal">分组</TableHead>
           <TableHead className="h-auto px-2 py-2 text-right font-normal">笔数</TableHead>
           <TableHead className="h-auto px-2 py-2 text-right font-normal">净盈亏</TableHead>
@@ -416,7 +416,7 @@ function CrossMatrix({
   metric: CrossMetric;
 }) {
   if (rows.length === 0 || cols.length === 0) {
-    return <p className="px-4 py-8 text-center text-[12px] text-muted-foreground/60">当前筛选没有交易</p>;
+    return <p className="px-4 py-8 text-center text-[12px] text-muted-foreground">当前筛选没有交易</p>;
   }
   const format = (value: number | null) => {
     if (value == null) return '—';
@@ -430,11 +430,11 @@ function CrossMatrix({
       <Table className="w-full border-collapse text-[11px]">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
-            <TableHead className="sticky left-0 h-auto bg-card px-2 py-1.5 text-left font-normal text-muted-foreground/60" />
+            <TableHead className="sticky left-0 h-auto bg-card px-2 py-1.5 text-left font-normal text-muted-foreground" />
             {cols.map((col) => (
               <TableHead
                 key={col}
-                className="h-auto px-1.5 py-1.5 text-center font-normal text-muted-foreground/60"
+                className="h-auto px-1.5 py-1.5 text-center font-normal text-muted-foreground"
               >
                 {col}
               </TableHead>
@@ -470,7 +470,7 @@ function CrossMatrix({
                     title={`${row} × ${col} · ${cell.count} 笔`}
                   >
                     {format(cell.value)}
-                    <span className="ml-0.5 text-[9px] text-muted-foreground/60">({cell.count})</span>
+                    <span className="ml-0.5 text-[9px] text-muted-foreground">({cell.count})</span>
                   </TableCell>
                 );
               })}

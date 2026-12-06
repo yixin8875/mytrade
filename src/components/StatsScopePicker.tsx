@@ -149,7 +149,7 @@ export function StatsScopePicker({ className }: { className?: string }) {
           </div>
           <div className="mt-1 max-h-64 space-y-0.5 overflow-auto">
             {!loading && accounts.length === 0 && (
-              <div className="px-1 py-3 text-center text-[11px] text-muted-foreground/60">
+              <div className="px-1 py-3 text-center text-[11px] text-muted-foreground">
                 还没有可统计的账户
               </div>
             )}
@@ -172,7 +172,7 @@ export function StatsScopePicker({ className }: { className?: string }) {
                     </span>
                   </span>
                   {item.login === currentLogin && (
-                    <span className="shrink-0 text-[10px] text-muted-foreground/60">当前</span>
+                    <span className="shrink-0 text-[10px] text-muted-foreground">当前</span>
                   )}
                 </label>
               );

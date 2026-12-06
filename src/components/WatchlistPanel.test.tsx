@@ -99,6 +99,18 @@ describe('WatchlistPanel', () => {
     expect(useApp.getState().symbol).toBe('EURUSD');
   });
 
+  it('每行是可用键盘聚焦的原生按钮，并标出当前品种', () => {
+    render(<WatchlistPanel />);
+
+    const row = screen.getByRole('button', { name: '切换到 XAUUSD' });
+    expect(row.tagName).toBe('BUTTON');
+    expect(row.tabIndex).toBe(0);
+    expect(row).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('button', { name: '切换到 EURUSD' })).not.toHaveAttribute(
+      'aria-current',
+    );
+  });
+
   it('添加菜单可按代码或名称筛选后加入自选', async () => {
     const user = userEvent.setup();
     render(<WatchlistPanel />);

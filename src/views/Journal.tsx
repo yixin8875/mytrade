@@ -228,7 +228,7 @@ export function JournalView() {
         </div>
 
         <Card className="mt-4 flex flex-row flex-wrap items-center gap-2 px-3 py-2">
-          <span className="text-[11px] text-muted-foreground/60">筛选</span>
+          <span className="text-[11px] text-muted-foreground">筛选</span>
           <select
             value={filter.account ?? ''}
             onChange={(event) =>
@@ -333,7 +333,7 @@ export function JournalView() {
               清除筛选
             </Button>
           )}
-          <span className="ml-auto text-[10px] text-muted-foreground/60">
+          <span className="ml-auto text-[10px] text-muted-foreground">
             统计卡与列表按同一筛选口径
           </span>
         </Card>
@@ -342,7 +342,7 @@ export function JournalView() {
           <div className="max-h-[calc(100vh-320px)] min-h-[240px] overflow-auto">
             <Table className="w-full min-w-[880px] border-collapse text-[12px]">
               <TableHeader className="sticky top-0 z-10 bg-card">
-                <TableRow className="border-0 text-left text-[11px] text-muted-foreground/60 shadow-[inset_0_-1px_0_var(--border)] hover:bg-transparent">
+                <TableRow className="border-0 text-left text-[11px] text-muted-foreground shadow-[inset_0_-1px_0_var(--border)] hover:bg-transparent">
                   <TableHead className="h-auto w-[116px] px-4 py-2 font-normal">平仓时间</TableHead>
                   <TableHead className="h-auto w-[118px] px-2 py-2 font-normal">账户</TableHead>
                   <TableHead className="h-auto w-[96px] px-2 py-2 font-normal">品种 / 方向</TableHead>
@@ -357,7 +357,7 @@ export function JournalView() {
               <TableBody>
                 {records.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={9} className="px-4 py-14 text-center text-[12px] text-muted-foreground/60">
+                    <TableCell colSpan={9} className="px-4 py-14 text-center text-[12px] text-muted-foreground">
                       {loading
                         ? '读取中…'
                         : filterActive
@@ -377,8 +377,16 @@ export function JournalView() {
                       onClick={() => {
                         if (!foreign) setShot({ record, tab: 'chart' });
                       }}
+                      tabIndex={foreign ? -1 : 0}
+                      onKeyDown={(event) => {
+                        // 只响应落在行本身上的按键，行内按钮保持自己的行为
+                        if (foreign || event.target !== event.currentTarget) return;
+                        if (event.key !== 'Enter' && event.key !== ' ') return;
+                        event.preventDefault();
+                        setShot({ record, tab: 'chart' });
+                      }}
                       className={cn(
-                        'border-t border-border/70 transition-colors hover:bg-accent/50',
+                        'border-t border-border/70 transition-colors hover:bg-accent/50 focus-visible:bg-brand/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
                         foreign ? 'cursor-default' : 'cursor-pointer',
                       )}
                       title={foreign ? '切换到该账户后可查看图表与复盘' : undefined}
@@ -389,10 +397,10 @@ export function JournalView() {
                       >
                         {fmtLocalTime(record.close_time, rowOffset(record, serverOffset))}
                         {closedBy && (
-                          <span className="ml-1.5 text-[10px] text-muted-foreground/60">· {closedBy}</span>
+                          <span className="ml-1.5 text-[10px] text-muted-foreground">· {closedBy}</span>
                         )}
                         {!record.reviewed_at && (
-                          <span className="ml-1.5 text-[10px] text-muted-foreground/60" title="还没有复盘">
+                          <span className="ml-1.5 text-[10px] text-muted-foreground" title="还没有复盘">
                             · 待复盘
                           </span>
                         )}
@@ -406,7 +414,7 @@ export function JournalView() {
                         >
                           {record.account_label || `登录号 ${record.login}`}
                           {record.account_removed && (
-                            <span className="ml-1 text-[10px] text-muted-foreground/60">
+                            <span className="ml-1 text-[10px] text-muted-foreground">
                               已移除
                             </span>
                           )}
@@ -443,7 +451,7 @@ export function JournalView() {
                       >
                         {fmtSigned(record.profit)}
                         {rMultiple != null && (
-                          <span className="ml-1.5 text-[10px] font-normal text-muted-foreground/60">
+                          <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">
                             {rMultiple >= 0 ? '+' : ''}
                             {rMultiple.toFixed(2)}R
                           </span>
@@ -481,7 +489,7 @@ export function JournalView() {
                             title={foreign ? '切换到该账户后可修改标签' : '点击修改策略标签'}
                           >
                             <span className="truncate">
-                              {record.tag || <span className="text-muted-foreground/60">未标记</span>}
+                              {record.tag || <span className="text-muted-foreground">未标记</span>}
                             </span>
                           </Button>
                         )}
@@ -519,7 +527,7 @@ export function JournalView() {
             </Table>
             </div>
             {records.length > 0 && (
-              <div className="flex items-center justify-between border-t border-border bg-card/60 px-4 py-1.5 text-[11px] text-muted-foreground/60">
+              <div className="flex items-center justify-between border-t border-border bg-card/60 px-4 py-1.5 text-[11px] text-muted-foreground">
                 <span>
                   已显示 {shown.length} / {records.length} 条
                 </span>
@@ -607,7 +615,7 @@ function StatCard({
       <div className={cn('num mt-1.5 font-mono text-[20px] font-medium leading-none tracking-[-0.01em]', tone)}>
         {value}
       </div>
-      <div className="mt-2 truncate text-[11px] text-muted-foreground/60">{hint ?? ' '}</div>
+      <div className="mt-2 truncate text-[11px] text-muted-foreground">{hint ?? ' '}</div>
     </div>
   );
 }

@@ -196,7 +196,7 @@ export function TopBar() {
             <div className={clsx('num font-mono text-[12px]', tone.text)}>
               今日 {fmtSigned(riskStatus.dayPnl)}
               {riskStatus.dailyLossLimit > 0 && (
-                <span className="ml-1 text-muted-foreground/60">/ -{fmtMoney(riskStatus.dailyLossLimit)}</span>
+                <span className="ml-1 text-muted-foreground">/ -{fmtMoney(riskStatus.dailyLossLimit)}</span>
               )}
             </div>
             <div className="text-[11px] text-muted-foreground">

@@ -239,7 +239,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
                     />
                     <span className="flex-1">{item.label}</span>
                     {badge ? (
-                      <span className="num text-[11px] text-muted-foreground/70">{badge}</span>
+                      <span className="num text-[11px] text-muted-foreground">{badge}</span>
                     ) : null}
                     {item.page === 'trade' && risk?.halted ? (
                       <span className="h-1.5 w-1.5 rounded-full bg-destructive" title="已停机" />
@@ -292,7 +292,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
             <Eye size={16} strokeWidth={1.5} className="text-muted-foreground" />
           )}
           <span className="flex-1">隐私模式</span>
-          <span className="text-[10px] text-muted-foreground/70">
+          <span className="text-[10px] text-muted-foreground">
             {privacy ? (masked ? '已遮金额' : '交易台不遮') : '关'}
           </span>
         </Button>
@@ -352,7 +352,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
             <span className={risk?.halted && page !== 'replay' ? 'text-destructive' : undefined}>
               {page === 'replay' ? '复盘不写实盘日志' : statusText}
             </span>
-            <span className="num font-mono text-muted-foreground/70">
+            <span className="num font-mono text-muted-foreground">
               v{health?.version ?? '—'}
             </span>
           </div>

@@ -278,8 +278,8 @@ export function ConfirmDialog({
             className={cn(
               'text-white',
               draft.side === 'buy'
-                ? 'bg-success hover:bg-success/90'
-                : 'bg-destructive hover:bg-destructive/90',
+                ? 'bg-success-solid hover:bg-success-solid-hover'
+                : 'bg-destructive-solid hover:bg-destructive-solid-hover',
               (busy || !!gateProblem) && 'cursor-not-allowed opacity-50',
             )}
           >

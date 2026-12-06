@@ -98,7 +98,7 @@ export function ExecutionsSection({ days }: { days: number }) {
                   : ''}
           </p>
         </div>
-        {loading && <span className="text-[12px] text-muted-foreground/60">读取中…</span>}
+        {loading && <span className="text-[12px] text-muted-foreground">读取中…</span>}
       </header>
 
       {error && (
@@ -154,13 +154,13 @@ export function ExecutionsSection({ days }: { days: number }) {
           <Card className="overflow-hidden">
             <div className="flex items-baseline justify-between border-b border-border px-5 py-3.5">
               <span className="text-[13px] font-semibold">按品种</span>
-              <span className="num font-mono text-[11px] text-muted-foreground/60">
+              <span className="num font-mono text-[11px] text-muted-foreground">
                 {stats?.bySymbol.length ?? 0} 个品种 · 点击行看日志
               </span>
             </div>
             <Table className="w-full border-collapse text-[12px]">
               <TableHeader>
-                <TableRow className="border-0 text-left text-[11px] text-muted-foreground/60 hover:bg-transparent">
+                <TableRow className="border-0 text-left text-[11px] text-muted-foreground hover:bg-transparent">
                   <TableHead className="h-auto px-5 py-2 font-normal">品种</TableHead>
                   <TableHead className="h-auto px-2 py-2 text-right font-normal">请求</TableHead>
                   <TableHead className="h-auto px-2 py-2 text-right font-normal">拒单</TableHead>
@@ -178,8 +178,17 @@ export function ExecutionsSection({ days }: { days: number }) {
                       setJournalDays(days);
                       setPage('journal');
                     }}
+                    tabIndex={0}
+                    onKeyDown={(event) => {
+                      if (event.target !== event.currentTarget) return;
+                      if (event.key !== 'Enter' && event.key !== ' ') return;
+                      event.preventDefault();
+                      setJournalFilter({ symbol: row.key });
+                      setJournalDays(days);
+                      setPage('journal');
+                    }}
                     title={`在交易日志中查看 ${row.key}`}
-                    className="cursor-pointer border-t border-border/70 transition-colors hover:bg-accent/50"
+                    className="cursor-pointer border-t border-border/70 transition-colors hover:bg-accent/50 focus-visible:bg-brand/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                   >
                     <TableCell className="px-5 py-2.5 font-medium">{row.key}</TableCell>
                     <TableCell className="num px-2 py-2.5 text-right font-mono text-foreground/80">
@@ -206,7 +215,7 @@ export function ExecutionsSection({ days }: { days: number }) {
                 ))}
                 {(stats?.bySymbol.length ?? 0) === 0 && (
                   <TableRow>
-                    <TableCell colSpan={6} className="px-5 py-10 text-center text-[12px] text-muted-foreground/60">
+                    <TableCell colSpan={6} className="px-5 py-10 text-center text-[12px] text-muted-foreground">
                       {loading ? '读取中…' : '暂无数据，下一笔下单后开始统计'}
                     </TableCell>
                   </TableRow>
@@ -218,7 +227,7 @@ export function ExecutionsSection({ days }: { days: number }) {
           <Card className="overflow-hidden">
             <div className="flex items-baseline justify-between border-b border-border px-5 py-3.5">
               <span className="text-[13px] font-semibold">拒单原因</span>
-              <span className="num font-mono text-[11px] text-muted-foreground/60">
+              <span className="num font-mono text-[11px] text-muted-foreground">
                 {stats?.rejectReasons.length ?? 0}
               </span>
             </div>
@@ -230,7 +239,7 @@ export function ExecutionsSection({ days }: { days: number }) {
                 </div>
               ))}
               {(stats?.rejectReasons.length ?? 0) === 0 && (
-                <div className="px-5 py-10 text-center text-[12px] text-muted-foreground/60">
+                <div className="px-5 py-10 text-center text-[12px] text-muted-foreground">
                   {loading ? '读取中…' : '没有拒单'}
                 </div>
               )}
@@ -241,13 +250,13 @@ export function ExecutionsSection({ days }: { days: number }) {
         <Card className="mt-4 overflow-hidden">
           <div className="flex items-baseline justify-between border-b border-border px-5 py-3.5">
             <span className="text-[13px] font-semibold">最近请求</span>
-            <span className="num font-mono text-[11px] text-muted-foreground/60">
+            <span className="num font-mono text-[11px] text-muted-foreground">
               {stats ? `${stats.rows.length} 条` : '—'}
             </span>
           </div>
           <Table className="w-full min-w-[900px] border-collapse text-[12px]">
             <TableHeader>
-              <TableRow className="border-0 text-left text-[11px] text-muted-foreground/60 hover:bg-transparent">
+              <TableRow className="border-0 text-left text-[11px] text-muted-foreground hover:bg-transparent">
                 <TableHead className="h-auto px-5 py-2 font-normal">时间</TableHead>
                 <TableHead className="h-auto px-2 py-2 font-normal">品种</TableHead>
                 <TableHead className="h-auto px-2 py-2 font-normal">方向</TableHead>
@@ -345,7 +354,7 @@ export function ExecutionsSection({ days }: { days: number }) {
               ))}
               {(stats?.rows.length ?? 0) === 0 && (
                 <TableRow>
-                  <TableCell colSpan={10} className="px-5 py-10 text-center text-[12px] text-muted-foreground/60">
+                  <TableCell colSpan={10} className="px-5 py-10 text-center text-[12px] text-muted-foreground">
                     {loading ? '读取中…' : '暂无请求记录'}
                   </TableCell>
                 </TableRow>
@@ -354,7 +363,7 @@ export function ExecutionsSection({ days }: { days: number }) {
           </Table>
         </Card>
 
-      <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground/60">
+      <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground">
         滑点 = 市价成交价相对下单瞬间报价的偏移，正数表示对你不利；延迟是网关发出 order_send
         到拿到券商回执的时间，不含前端和网络往返。
       </p>
@@ -384,7 +393,7 @@ function Metric({
       >
         {value}
       </div>
-      <div className="mt-2 truncate text-[11px] text-muted-foreground/60">{hint ?? ' '}</div>
+      <div className="mt-2 truncate text-[11px] text-muted-foreground">{hint ?? ' '}</div>
     </div>
   );
 }

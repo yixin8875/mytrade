@@ -267,7 +267,7 @@ export function AiReviewPanel({ date, target, onSelectDate }: Props) {
         <div className="flex items-center gap-2 text-[13px] font-medium">
           <Sparkles size={14} strokeWidth={1.6} />
           {isDiary ? 'AI 复盘' : 'AI 点评'}
-          <span className="text-[11px] font-normal text-muted-foreground/60">
+          <span className="text-[11px] font-normal text-muted-foreground">
             {status?.provider === 'anthropic' ? 'Claude' : status?.model}
             {result?.cached ? ' · 缓存' : ''}
           </span>
@@ -354,7 +354,7 @@ export function AiReviewPanel({ date, target, onSelectDate }: Props) {
 
       {showFields && (
         <div className="mt-3 rounded-lg border border-border bg-muted px-3 py-2.5">
-          <div className="flex items-center justify-between text-[11px] text-muted-foreground/60">
+          <div className="flex items-center justify-between text-[11px] text-muted-foreground">
             <span>只会发送下面这些内容，不含账户号、服务器、截图</span>
             {preview && <span className="num font-mono">{preview.bytes} 字节</span>}
           </div>
@@ -365,7 +365,7 @@ export function AiReviewPanel({ date, target, onSelectDate }: Props) {
                 <span className="text-muted-foreground">{field.text}</span>
               </li>
             ))}
-            {!preview && <li className="text-muted-foreground/60">正在统计…</li>}
+            {!preview && <li className="text-muted-foreground">正在统计…</li>}
           </ul>
           {preview && (
             <button
@@ -414,7 +414,7 @@ export function AiReviewPanel({ date, target, onSelectDate }: Props) {
                 <ul className="mt-1 space-y-1 text-[12px] leading-relaxed text-foreground/82">
                   {section.lines.map((line, lineIndex) => (
                     <li key={lineIndex} className="flex gap-1.5">
-                      <span className="text-muted-foreground/50">·</span>
+                      <span className="text-muted-foreground">·</span>
                       <span>{line}</span>
                     </li>
                   ))}
@@ -422,7 +422,7 @@ export function AiReviewPanel({ date, target, onSelectDate }: Props) {
               </div>
             ))}
           </div>
-          <div className="mt-3 flex items-center gap-3 text-[10px] text-muted-foreground/60">
+          <div className="mt-3 flex items-center gap-3 text-[10px] text-muted-foreground">
             <span>{fmtWhen(result.generatedAt)}</span>
             <span>{result.model}</span>
             {result.usage && (
@@ -453,7 +453,7 @@ export function AiReviewPanel({ date, target, onSelectDate }: Props) {
               >
                 <MessageCircle size={12} strokeWidth={1.6} />
                 继续追问
-                <span className="text-muted-foreground/50">
+                <span className="text-muted-foreground">
                   已问 {chatRounds}/{CHAT_TURNS} 轮
                 </span>
                 <ChevronDown
@@ -462,7 +462,7 @@ export function AiReviewPanel({ date, target, onSelectDate }: Props) {
                   className={cn('transition-transform', chatOpen && 'rotate-180')}
                 />
               </button>
-              <span className="text-[10px] text-muted-foreground/50">
+              <span className="text-[10px] text-muted-foreground">
                 只基于这份复盘回答，不新增数据
               </span>
             </div>
@@ -479,7 +479,7 @@ export function AiReviewPanel({ date, target, onSelectDate }: Props) {
                         : 'mr-8 border-border/60 bg-background',
                     )}
                   >
-                    <div className="text-[10px] text-muted-foreground/60">
+                    <div className="text-[10px] text-muted-foreground">
                       {item.role === 'user' ? '你' : 'AI'}
                     </div>
                     <div className="mt-0.5 whitespace-pre-wrap text-foreground/82">
@@ -509,7 +509,7 @@ export function AiReviewPanel({ date, target, onSelectDate }: Props) {
                   </div>
                 )}
                 {chatRounds >= CHAT_TURNS ? (
-                  <p className="text-[11px] text-muted-foreground/60">
+                  <p className="text-[11px] text-muted-foreground">
                     最多追问 {CHAT_TURNS} 轮，重新生成复盘可以开始新对话。
                   </p>
                 ) : (
@@ -548,7 +548,7 @@ export function AiReviewPanel({ date, target, onSelectDate }: Props) {
           </div>
         </div>
       ) : (
-        <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground/60">
+        <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
           {isDiary
             ? idleLead(diaryKind, date)
             : target?.kind === 'trade'

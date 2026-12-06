@@ -329,12 +329,12 @@ function ReferenceCompare({ session }: { session: ReplaySession }) {
         </p>
       ) : null}
       {same.length > 0 && shown.length > 0 && (
-        <p className="mt-2 text-[10px] text-muted-foreground/60">
+        <p className="mt-2 text-[10px] text-muted-foreground">
           与实盘一致：{same.map((row) => row.label).join('、')}
         </p>
       )}
       {retry ? (
-        <p className="mt-2 text-[10px] leading-4 text-muted-foreground/60">
+        <p className="mt-2 text-[10px] leading-4 text-muted-foreground">
           实盘含真实滑点、隔夜利息；回放按 M1 保守撮合、不含隔夜利息。只用于过程对照，不能据此断言「实盘比回放差」。
         </p>
       ) : (
@@ -655,7 +655,7 @@ export function ReplayReport({ sessionId }: { sessionId: string }) {
                   <TableBody>
                     {[...session.trades].reverse().map((trade, index) => (
                       <TableRow key={trade.id}>
-                        <TableCell className="num py-1.5 pl-3 pr-1 font-mono text-muted-foreground/60">
+                        <TableCell className="num py-1.5 pl-3 pr-1 font-mono text-muted-foreground">
                           {session.trades.length - index}
                         </TableCell>
                         <TableCell
@@ -685,7 +685,7 @@ export function ReplayReport({ sessionId }: { sessionId: string }) {
                         <TableCell
                           className={cn(
                             'num px-1 py-1.5 text-right font-mono',
-                            trade.r == null ? 'text-muted-foreground/60' : pnlClass(trade.r),
+                            trade.r == null ? 'text-muted-foreground' : pnlClass(trade.r),
                           )}
                         >
                           {trade.r == null ? '—' : fmtSigned(trade.r)}

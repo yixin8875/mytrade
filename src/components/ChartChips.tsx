@@ -847,7 +847,7 @@ export function ChartChips({
             {chip.tags?.map((tag) => {
               const tagClass = clsx(
                 'mr-1 rounded-[2px] px-1 text-[9px] font-semibold leading-[13px]',
-                tag.muted ? 'bg-white/20 text-white/60' : undefined,
+                tag.muted ? 'bg-black/20 text-white' : undefined,
                 (tag.onClick || tag.pull) && 'hover:bg-white/40',
                 tag.onClick && 'cursor-pointer',
                 tag.pull && 'cursor-ns-resize',

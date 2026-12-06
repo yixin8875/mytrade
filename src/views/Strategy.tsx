@@ -201,7 +201,7 @@ export function StrategyView() {
             <Card className="mt-4 px-4 py-3">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 className="text-[13px] font-medium">按账户遵守度</h2>
-                <span className="text-[11px] text-muted-foreground/60">
+                <span className="text-[11px] text-muted-foreground">
                   策略与规则勾选仍按账户隔离，这里只做只读汇总
                 </span>
               </div>
@@ -217,7 +217,7 @@ export function StrategyView() {
                         className={cn(
                           'num shrink-0 font-mono',
                           account.rate == null
-                            ? 'text-muted-foreground/60'
+                            ? 'text-muted-foreground'
                             : account.rate >= 0.8
                               ? 'text-success-foreground'
                               : account.rate >= 0.5
@@ -228,7 +228,7 @@ export function StrategyView() {
                         {fmtPct(account.rate)}
                       </span>
                     </div>
-                    <div className="mt-1 text-[10px] text-muted-foreground/60">
+                    <div className="mt-1 text-[10px] text-muted-foreground">
                       {account.total} 笔关联 · 已评估 {account.evaluated} 笔
                       {!account.timezoneKnown && ' · 时区未知'}
                     </div>
@@ -258,7 +258,7 @@ export function StrategyView() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate text-[13px] font-medium">{book.name}</span>
-                      <span className="num shrink-0 font-mono text-[11px] text-muted-foreground/60">
+                      <span className="num shrink-0 font-mono text-[11px] text-muted-foreground">
                         {book.tradeCount ?? 0} 笔
                       </span>
                     </div>
@@ -268,12 +268,12 @@ export function StrategyView() {
                       </p>
                     )}
                     <div className="mt-2 flex items-center justify-between text-[11px]">
-                      <span className="text-muted-foreground/60">{book.rules.length} 条规则</span>
+                      <span className="text-muted-foreground">{book.rules.length} 条规则</span>
                       <span
                         className={cn(
                           'num font-mono',
                           stats?.rate == null
-                            ? 'text-muted-foreground/60'
+                            ? 'text-muted-foreground'
                             : stats.rate >= 0.8
                               ? 'text-success-foreground'
                               : stats.rate >= 0.5
@@ -297,7 +297,7 @@ export function StrategyView() {
                 onDelete={() => void removeBook(selectedBook)}
               />
             ) : (
-              <Card className="flex items-center justify-center px-6 py-16 text-[12px] text-muted-foreground/60">
+              <Card className="flex items-center justify-center px-6 py-16 text-[12px] text-muted-foreground">
                 {loading ? '读取中…' : '选择左侧一本策略查看遵守度'}
               </Card>
             )}
@@ -337,7 +337,7 @@ function BookDetail({
           <div className="flex items-center gap-2">
             <h2 className="text-[16px] font-medium">{book.name}</h2>
             {book.archived_at && (
-              <span className="flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground/60">
+              <span className="flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">
                 <Archive size={10} strokeWidth={1.8} />
                 已归档
               </span>
@@ -400,7 +400,7 @@ function BookDetail({
               {fmtPct(stats.preTrade.overrideRate)}
             </span>
           </div>
-          <div className="mt-1 text-[11px] leading-5 text-muted-foreground/60">
+          <div className="mt-1 text-[11px] leading-5 text-muted-foreground">
             共 {stats.preTrade.total} 次开仓尝试 · 通过 {stats.preTrade.passed} · 破例{' '}
             {stats.preTrade.overridden} · 跳过 {stats.preTrade.skipped} · 未完成{' '}
             {stats.preTrade.pending}
@@ -414,14 +414,14 @@ function BookDetail({
         </div>
       )}
       {stats.unassessed > 0 && (
-        <div className="mx-5 -mt-1 mb-4 text-[11px] text-muted-foreground/60">
+        <div className="mx-5 -mt-1 mb-4 text-[11px] text-muted-foreground">
           还有 {stats.unassessed} 笔关联交易没有勾完规则，未计入遵守 / 违反。
         </div>
       )}
 
       <Table className="w-full min-w-[640px] border-collapse text-[12px]">
         <TableHeader>
-          <TableRow className="border-y border-border text-left text-[11px] text-muted-foreground/60 hover:bg-transparent">
+          <TableRow className="border-y border-border text-left text-[11px] text-muted-foreground hover:bg-transparent">
             <TableHead className="h-auto px-5 py-2 font-normal">规则</TableHead>
             <TableHead className="h-auto px-3 py-2 text-right font-normal">评估</TableHead>
             <TableHead className="h-auto px-3 py-2 text-right font-normal">遵守率</TableHead>
@@ -433,7 +433,7 @@ function BookDetail({
         <TableBody>
           {stats.ruleStats.length === 0 && (
             <TableRow>
-              <TableCell colSpan={6} className="px-5 py-10 text-center text-[12px] text-muted-foreground/60">
+              <TableCell colSpan={6} className="px-5 py-10 text-center text-[12px] text-muted-foreground">
                 这本策略还没有规则。点「编辑」加上进出场条件。
               </TableCell>
             </TableRow>
@@ -448,7 +448,7 @@ function BookDetail({
                 className={cn(
                   'num px-3 py-2.5 text-right font-mono',
                   rule.rate == null
-                    ? 'text-muted-foreground/60'
+                    ? 'text-muted-foreground'
                     : rule.rate >= 0.8
                       ? 'text-success-foreground'
                       : rule.rate < 0.5
@@ -472,7 +472,7 @@ function BookDetail({
         </TableBody>
       </Table>
 
-      <div className="border-t border-border px-5 py-3 text-[11px] leading-relaxed text-muted-foreground/60">
+      <div className="border-t border-border px-5 py-3 text-[11px] leading-relaxed text-muted-foreground">
         遵守时与违反时的均 R 是同一批交易里的横向对比，不证明因果；样本少于 20 笔时只当提示。
       </div>
     </Card>
@@ -496,7 +496,7 @@ function DetailStat({
       <div className={cn('num mt-1.5 font-mono text-[19px] font-medium leading-none', tone)}>
         {value}
       </div>
-      <div className="mt-2 truncate text-[10px] text-muted-foreground/60">{hint ?? ' '}</div>
+      <div className="mt-2 truncate text-[10px] text-muted-foreground">{hint ?? ' '}</div>
     </div>
   );
 }
@@ -504,7 +504,7 @@ function DetailStat({
 function EmptyState({ onCreate }: { onCreate: () => void }) {
   return (
     <Card className="mt-6 flex flex-col items-center px-8 py-16 text-center">
-      <ListChecks size={28} strokeWidth={1.3} className="text-muted-foreground/60" />
+      <ListChecks size={28} strokeWidth={1.3} className="text-muted-foreground" />
       <h2 className="mt-4 text-[15px] font-medium">先把一套做法写下来</h2>
       <p className="mt-2 max-w-[420px] text-[12px] leading-relaxed text-muted-foreground">
         策略手册只做两件事：记录你认可的进场 / 出场条件，和让每笔交易回答「我按它做了吗」。
@@ -571,7 +571,7 @@ function BookFormModal({
           <label className="block">
             <span className="mb-1.5 flex items-center justify-between">
               <span className="text-[11px] font-medium text-muted-foreground">规则（一行一条）</span>
-              <span className="text-[11px] text-muted-foreground/60">{rules} / 20 条</span>
+              <span className="text-[11px] text-muted-foreground">{rules} / 20 条</span>
             </span>
             <Textarea
               value={form.rules}

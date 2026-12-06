@@ -314,6 +314,8 @@ export default function App() {
   const setTicketOpen = useApp((s) => s.setTicketOpen);
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
   const theme = useApp((s) => s.theme);
+  const themeMode = useApp((s) => s.themeMode);
+  const setResolvedTheme = useApp((s) => s.setResolvedTheme);
   const accentColor = useApp((s) => s.accentColor);
   const activeAccountId = useApp((s) => s.health?.activeAccountId ?? '');
   const activeLogin = useApp((s) => s.account?.login ?? 0);
@@ -326,6 +328,16 @@ export default function App() {
     document.documentElement.dataset.theme = theme;
     applyAccent(accentColor, theme);
   }, [theme, accentColor]);
+
+  // 跟随系统时，系统在浅色/深色之间切换要即时生效
+  useEffect(() => {
+    if (themeMode !== 'system' || typeof window.matchMedia !== 'function') return;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const sync = () => setResolvedTheme(media.matches ? 'dark' : 'light');
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, [themeMode, setResolvedTheme]);
 
   // 窄窗口时自动收起自选列，但不改写用户的手动选择
   useEffect(() => {
@@ -379,7 +391,7 @@ export default function App() {
                 onClick={() => setWatchColumnOpen(true)}
                 title="展开行情列（Ctrl+\\）"
                 aria-label="展开行情列"
-                className="flex w-7 shrink-0 cursor-pointer items-center justify-center border-r border-tv-border bg-tv-raised text-[11px] tracking-widest text-tv-muted transition-colors hover:bg-tv-hover hover:text-tv-text [writing-mode:vertical-rl]"
+                className="flex w-7 shrink-0 cursor-pointer items-center justify-center border-r border-tv-border bg-tv-raised text-[11px] tracking-widest text-tv-muted outline-none transition-colors hover:bg-tv-hover hover:text-tv-text focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [writing-mode:vertical-rl]"
               >
                 行情
               </button>
@@ -411,7 +423,7 @@ export default function App() {
                 onClick={() => setTicketOpen(true)}
                 title="展开下单面板"
                 aria-label="展开下单面板"
-                className="flex w-8 shrink-0 cursor-pointer flex-col items-center justify-center gap-2 border-l border-tv-border bg-tv-panel text-[11px] tracking-widest text-tv-muted transition-colors hover:bg-tv-hover hover:text-tv-text [writing-mode:vertical-rl]"
+                className="flex w-8 shrink-0 cursor-pointer flex-col items-center justify-center gap-2 border-l border-tv-border bg-tv-panel text-[11px] tracking-widest text-tv-muted outline-none transition-colors hover:bg-tv-hover hover:text-tv-text focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [writing-mode:vertical-rl]"
               >
                 <span>下单</span>
                 <span className="num font-mono text-[11px] text-tv-faint">{symbol}</span>

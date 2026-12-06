@@ -65,6 +65,7 @@ import {
   useApp,
   type SettingsSection,
   type Theme,
+  type ThemeMode,
 } from '../store/useApp';
 import { fmtNum, templateRiskLabel, templateStepsSummary } from '../lib/template';
 import { AccountManager } from './AccountManager';
@@ -800,9 +801,17 @@ function StatusPill({ ok, label }: { ok: boolean; label: string }) {
 }
 
 const THEME_PREVIEWS: Record<
-  Theme,
+  ThemeMode,
   { label: string; shell: string; rail: string; bar: string; line: string; faint: string }
 > = {
+  system: {
+    label: '跟随系统',
+    shell: 'border-[#c9d3df] bg-[linear-gradient(135deg,#eef1f5_50%,#14161b_50%)]',
+    rail: 'bg-[#dde4ec]',
+    bar: 'bg-white',
+    line: 'bg-[#c9d3df]',
+    faint: 'bg-[#39414d]',
+  },
   light: {
     label: '浅色',
     shell: 'border-[#e3e8ee] bg-[#eef1f5]',
@@ -831,6 +840,7 @@ const THEME_PREVIEWS: Record<
 
 function AppearanceSection() {
   const theme = useApp((s) => s.theme);
+  const themeMode = useApp((s) => s.themeMode);
   const setTheme = useApp((s) => s.setTheme);
   const accentColor = useApp((s) => s.accentColor);
   const setAccentColor = useApp((s) => s.setAccentColor);
@@ -848,12 +858,12 @@ function AppearanceSection() {
     <>
       <Card
         title="主题"
-        description="三种底材：浅色冷灰、纯白、深色墨面。字体、间距和语义色一致，只有底材不同；设置保存在本机，重启后保留。"
+        description="默认跟随系统外观，也可以固定成浅色冷灰、纯白或深色墨面。字体、间距和语义色一致，只有底材不同；设置保存在本机，重启后保留。"
       >
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 gap-3">
           {THEMES.map((value) => {
             const preview = THEME_PREVIEWS[value];
-            const selected = theme === value;
+            const selected = themeMode === value;
             return (
               <CossCard
                 key={value}
@@ -879,14 +889,26 @@ function AppearanceSection() {
                       <div className={clsx('h-1.5 flex-1 rounded', preview.line)} />
                       <div
                         className="h-1.5 w-4 rounded"
-                        style={{ backgroundColor: accentForTheme(accentColor, value) }}
+                        style={{
+                          backgroundColor: accentForTheme(
+                            accentColor,
+                            value === 'system' ? theme : value,
+                          ),
+                        }}
                       />
                     </div>
                     <div className={clsx('h-1.5 w-12 rounded', preview.faint)} />
                   </div>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-[12px] font-medium text-foreground">{preview.label}</span>
+                  <span className="text-[12px] font-medium text-foreground">
+                    {preview.label}
+                    {value === 'system' && (
+                      <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">
+                        当前 {theme === 'dark' ? '深色' : '浅色'}
+                      </span>
+                    )}
+                  </span>
                   {selected && (
                     <Check size={13} strokeWidth={1.5} className="text-brand" />
                   )}
@@ -1695,7 +1717,7 @@ function RiskSection() {
                     用全局
                   </Button>
                 ) : (
-                  <span className="text-[11px] text-muted-foreground/60">
+                  <span className="text-[11px] text-muted-foreground">
                     {cleared.includes(field.key) ? '恢复全局' : '跟随全局'}
                   </span>
                 ))}
@@ -2380,7 +2402,7 @@ function AiSection() {
       >
         <div className="space-y-3">
           {profiles.length === 0 && (
-            <div className="text-[11px] text-muted-foreground/60">
+            <div className="text-[11px] text-muted-foreground">
               还没有独立档位。下面所有任务都使用默认档。
             </div>
           )}
@@ -2552,7 +2574,7 @@ function AiSection() {
             className="text-[12px] [&_textarea]:min-h-24 [&_textarea]:resize-y [&_textarea]:leading-relaxed"
             aria-label="提示词"
           />
-          <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground/60">
+          <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
             <span>{promptText.length} / 2000 字</span>
             <Button
               variant="ghost"
@@ -2581,7 +2603,7 @@ function AiSection() {
             <div className="num mt-1 font-mono text-[16px]">
               {fmtAiTokens(usage?.month.tokens ?? 0)}
             </div>
-            <div className="mt-1 text-[10px] text-muted-foreground/60">
+            <div className="mt-1 text-[10px] text-muted-foreground">
               入 {fmtAiTokens(usage?.month.input ?? 0)} / 出 {fmtAiTokens(usage?.month.output ?? 0)} ·{' '}
               {usage?.month.calls ?? 0} 次
             </div>
@@ -2591,7 +2613,7 @@ function AiSection() {
             <div className="num mt-1 font-mono text-[16px]">
               {fmtAiTokens(usage?.today.tokens ?? 0)}
             </div>
-            <div className="mt-1 text-[10px] text-muted-foreground/60">
+            <div className="mt-1 text-[10px] text-muted-foreground">
               {usage?.today.calls ?? 0} 次 · 上限 {dailyTokens > 0 ? fmtAiTokens(dailyTokens) : '不限'}
             </div>
           </div>
@@ -2613,7 +2635,7 @@ function AiSection() {
             <Trash2 size={14} strokeWidth={1.5} />
             清除模型列表缓存
           </Button>
-          <span className="text-[11px] text-muted-foreground/60">
+          <span className="text-[11px] text-muted-foreground">
             复盘缓存可在复盘面板的「清除缓存」逐条清理。
           </span>
         </div>
@@ -2639,7 +2661,7 @@ function AiSection() {
           {message && <span className="text-[11px] text-success-foreground">{message}</span>}
         </div>
         {error && <div className="mt-3 text-[11px] text-warning-foreground">{error}</div>}
-        <div className="mt-4 space-y-1 text-[11px] leading-relaxed text-muted-foreground/60">
+        <div className="mt-4 space-y-1 text-[11px] leading-relaxed text-muted-foreground">
           <div>· 每次生成前可以在复盘面板展开「将发送哪些字段」预览。</div>
           <div>· 笔记默认不发，必须勾选才会带上，并截断到 500 字/条。</div>
           <div>· 输出只作建议，不写回交易数据，也不影响下单。</div>
@@ -2865,7 +2887,7 @@ function PineSection() {
             {message.text}
           </div>
         )}
-        <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground/60">
+        <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground">
           Piner 是独立的第三方运行时（AGPL-3.0），与 TradingView 无关联；
           对外分发此功能前需要确认授权方式。
         </p>

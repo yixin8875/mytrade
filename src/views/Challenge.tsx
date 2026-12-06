@@ -101,7 +101,7 @@ function Field({
     <label className="block">
       <span className="flex items-baseline justify-between gap-2">
         <span className="text-[12px] font-medium">{label}</span>
-        {hint && <span className="text-[10px] text-muted-foreground/60">{hint}</span>}
+        {hint && <span className="text-[10px] text-muted-foreground">{hint}</span>}
       </span>
       <span className="mt-1 block">{children}</span>
     </label>
@@ -145,7 +145,7 @@ function Meter({
           style={{ width: `${width}%` }}
         />
       </div>
-      <p className="mt-1 truncate text-[10px] text-muted-foreground/60">{hint}</p>
+      <p className="mt-1 truncate text-[10px] text-muted-foreground">{hint}</p>
     </div>
   );
 }
@@ -351,7 +351,7 @@ export function ChallengeCard() {
                 </>
               )}
             </span>
-            <span className="num font-mono text-muted-foreground/60">
+            <span className="num font-mono text-muted-foreground">
               净 {fmtSigned(progress.profit)} · {progress.startDay} → {progress.endDay}
             </span>
           </div>
@@ -363,7 +363,7 @@ export function ChallengeCard() {
           <DialogPopup showCloseButton={false} className="max-w-[560px]">
             <DialogHeader>
               <DialogTitle className="text-[15px]">挑战规则</DialogTitle>
-              <p className="mt-0.5 text-[11px] text-muted-foreground/60">
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
                 规则只存在本机；按起始余额计算目标金额与亏损上限。
               </p>
             </DialogHeader>

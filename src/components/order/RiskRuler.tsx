@@ -40,7 +40,7 @@ export function RiskRuler({
     <div aria-label="风险尺">
       <div className="flex items-baseline justify-between text-[11px]">
         <span className="text-muted-foreground">风险尺 · 止损为 1R</span>
-        <span className="num font-mono text-muted-foreground/60">入场 {fmtPrice(entry, digits)}</span>
+        <span className="num font-mono text-muted-foreground">入场 {fmtPrice(entry, digits)}</span>
       </div>
       <div className="relative mt-2 h-1.5 rounded-full bg-muted">
         <span
