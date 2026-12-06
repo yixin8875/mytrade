@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils';
 import { Search } from 'lucide-react';
 import { gateway } from '../gateway/client';
 import { settingsSnapshot } from '../lib/dataExport';
+import { modKey } from '../lib/platform';
 import { checkForUpdates } from '../lib/updater';
 import { goReplayList, goReplaySession } from '../replay/route';
 import { useReplay } from '../replay/store';
@@ -265,7 +266,7 @@ export function CommandPalette() {
         <div className="flex items-center justify-end gap-3 border-t border-border px-4 py-2 text-[11px] text-muted-foreground">
           <span>↑↓ 选择</span>
           <span>Enter 执行</span>
-          <span>Ctrl K 开关</span>
+          <span>{modKey('K')} 开关</span>
         </div>
       </DialogPopup>
     </Dialog>

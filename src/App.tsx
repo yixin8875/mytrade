@@ -9,7 +9,6 @@ import { ConsoleShell } from './components/ConsoleShell';
 import { NotificationCenter } from './components/NotificationCenter';
 import { OrderTicket } from './components/OrderTicket';
 import { SettingsPanel } from './components/SettingsPanel';
-import { StatusBar } from './components/StatusBar';
 import { Toast } from './components/Toast';
 import { TopBar } from './components/TopBar';
 import { TradeDock } from './components/TradeDock';
@@ -28,6 +27,7 @@ import { primaryHost, primaryWidget } from './chart/tv/registry';
 import { buildShotMeta } from './chart/tv/shotMeta';
 import { gateway } from './gateway/client';
 import { applyAccent } from './lib/accent';
+import { modKey } from './lib/platform';
 import { beep, desktopNotify } from './lib/alert';
 import { mountBootProgress } from './lib/boot';
 import { privacyMasked } from './lib/privacy';
@@ -389,7 +389,7 @@ export default function App() {
             ) : (
               <button
                 onClick={() => setWatchColumnOpen(true)}
-                title="展开行情列（Ctrl+\\）"
+                title={`展开行情列（${modKey('\\')}）`}
                 aria-label="展开行情列"
                 className="flex w-7 shrink-0 cursor-pointer items-center justify-center border-r border-tv-border bg-tv-raised text-[11px] tracking-widest text-tv-muted outline-none transition-colors hover:bg-tv-hover hover:text-tv-text focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [writing-mode:vertical-rl]"
               >
@@ -430,7 +430,6 @@ export default function App() {
               </button>
             )}
           </div>
-          <StatusBar />
         </div>
       )}
 

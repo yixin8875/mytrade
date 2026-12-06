@@ -117,7 +117,7 @@ describe('NotificationCenter', () => {
     expect(useApp.getState().toast?.text).toBe('已停机，平 0 个、撤 0 个挂单');
   });
 
-  it('侧栏铃铛切换通知中心', async () => {
+  it('更多菜单切换通知中心', async () => {
     const user = userEvent.setup();
     useApp.setState({ notices: [notice()] });
     render(
@@ -126,7 +126,8 @@ describe('NotificationCenter', () => {
       </ConsoleShell>,
     );
 
-    await user.click(screen.getByRole('button', { name: '通知中心' }));
+    await user.click(screen.getByRole('button', { name: '更多' }));
+    await user.click(await screen.findByRole('menuitem', { name: /通知中心/ }));
     expect(useApp.getState().noticesOpen).toBe(true);
   });
 });

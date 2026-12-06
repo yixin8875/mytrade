@@ -9,6 +9,7 @@ import {
   EyeOff,
   History,
   LayoutDashboard,
+  MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
@@ -16,9 +17,9 @@ import {
   Settings as SettingsIcon,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { modKey } from '../lib/platform';
 import { checkForUpdates, isUpdateUiAvailable } from '../lib/updater';
 import { fmtMoney } from '../lib/format';
-import { usePrivacyMask } from '../lib/privacy';
 import { goReplayList, routeSessionId, useReplayRoute } from '../replay/route';
 import { sessionProgress, useReplaySession } from '../replay/store';
 import { Tape } from '../replay/Tape';
@@ -26,6 +27,7 @@ import { useApp, type Page } from '../store/useApp';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { Kbd } from './ui/kbd';
+import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from './ui/menu';
 import { Tooltip, TooltipPopup, TooltipTrigger } from './ui/tooltip';
 
 type NavItem = { page: Page; label: string; icon: typeof LayoutDashboard };
@@ -81,6 +83,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
   const positions = useApp((s) => s.positions);
   const orders = useApp((s) => s.orders);
   const risk = useApp((s) => s.riskStatus);
+  const latency = useApp((s) => s.latency);
   const setPaletteOpen = useApp((s) => s.setPaletteOpen);
   const privacy = useApp((s) => s.privacy);
   const setPrivacy = useApp((s) => s.setPrivacy);
@@ -90,23 +93,21 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
   const notices = useApp((s) => s.notices);
   const noticesOpen = useApp((s) => s.noticesOpen);
   const setNoticesOpen = useApp((s) => s.setNoticesOpen);
-  const masked = usePrivacyMask();
   const replayRoute = useReplayRoute();
   const replaySession = useReplaySession(routeSessionId(replayRoute));
 
   const mode = health?.tradeMode ?? 'readonly';
   const modeLabel = mode === 'readonly' ? '只读' : mode === 'demo' ? '模拟' : '实盘';
+  const marginLevel =
+    account?.marginLevel != null && Number.isFinite(account.marginLevel)
+      ? `${account.marginLevel.toFixed(1)}%`
+      : '—';
   const modeTone =
     mode === 'live' ? 'bg-destructive' : mode === 'demo' ? 'bg-success' : 'bg-muted-foreground';
   const online = conn === 'open';
   const terminal = online && !!health?.connected;
   const unreadNotices = notices.filter((item) => !item.read).length;
   const updateAvailable = isUpdateUiAvailable();
-  const statusText = risk?.halted
-    ? '交易已停机'
-    : risk?.canTrade === false
-      ? '暂不可开仓'
-      : '交易正常';
   // 折叠状态是全局偏好：关掉后交易台也用完整侧栏，不再按页面自动变形
   const compactTrade = page === 'trade' && compactRail;
   const connLabel = terminal ? '网关与终端已连接' : online ? '等待 MT5 终端' : '网关未连接';
@@ -118,6 +119,73 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
     setPage(target);
   };
 
+  /**
+   * 侧栏和 rail 共用的「更多」菜单。
+   * 通知、隐私、设置、检查更新都收在这里，避免把关键操作压到窗口/侧栏底部。
+   */
+  const renderMoreMenu = (
+    side: 'bottom' | 'right' = 'bottom',
+    align: 'start' | 'end' = 'end',
+  ) => (
+    <Menu>
+      <MenuTrigger
+        title="更多"
+        aria-label="更多"
+        render={<Button variant="ghost" size="icon-sm" className="relative" />}
+      >
+        <MoreHorizontal size={16} strokeWidth={1.5} />
+        {unreadNotices > 0 && (
+          <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-brand" />
+        )}
+      </MenuTrigger>
+      <MenuPopup side={side} align={align} sideOffset={6} className="w-56">
+        <MenuItem onClick={() => setNoticesOpen(!noticesOpen)}>
+          <Bell size={15} strokeWidth={1.5} />
+          <span className="flex-1">通知中心</span>
+          {unreadNotices > 0 && (
+            <span className="num text-[11px] font-medium text-brand">
+              {unreadNotices > 99 ? '99+' : unreadNotices}
+            </span>
+          )}
+        </MenuItem>
+        <MenuItem onClick={() => setPrivacy(!privacy)}>
+          {privacy ? (
+            <EyeOff size={15} strokeWidth={1.5} />
+          ) : (
+            <Eye size={15} strokeWidth={1.5} />
+          )}
+          <span className="flex-1">隐私模式</span>
+          <span className="text-[11px] text-muted-foreground">{privacy ? '开' : '关'}</span>
+        </MenuItem>
+        <MenuSeparator />
+        <MenuItem onClick={() => setPage('settings')}>
+          <SettingsIcon size={15} strokeWidth={1.5} />
+          <span className="flex-1">设置…</span>
+          <Kbd className="ml-auto">{modKey(',')}</Kbd>
+        </MenuItem>
+        {updateAvailable && (
+          <MenuItem onClick={() => void checkForUpdates(true)}>
+            <RefreshCw size={15} strokeWidth={1.5} />
+            <span className="flex-1">检查更新</span>
+          </MenuItem>
+        )}
+        {compactTrade && (
+          <>
+            <MenuSeparator />
+            <MenuItem onClick={() => setRailPinned(!railPinned)}>
+              {railPinned ? (
+                <PanelLeftClose size={15} strokeWidth={1.5} />
+              ) : (
+                <PanelLeftOpen size={15} strokeWidth={1.5} />
+              )}
+              <span className="flex-1">{railPinned ? '收起导航' : '展开导航'}</span>
+            </MenuItem>
+          </>
+        )}
+      </MenuPopup>
+    </Menu>
+  );
+
   /** 240px 完整导航；交易台钉住时作为浮层复用同一份内容 */
   const sidebar = (
     <aside className="flex h-full w-[240px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar">
@@ -127,17 +195,20 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
           <div className="text-[15px] font-semibold leading-none">Tally</div>
           <div className="mt-1 text-[11px] leading-none text-muted-foreground">MT5 交易终端</div>
         </div>
-        {compactTrade && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => setRailPinned(false)}
-            title="收起导航"
-            aria-label="收起导航"
-          >
-            <PanelLeftClose strokeWidth={1.5} />
-          </Button>
-        )}
+        <div className="flex items-center gap-1">
+          {compactTrade && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => setRailPinned(false)}
+              title="收起导航"
+              aria-label="收起导航"
+            >
+              <PanelLeftClose strokeWidth={1.5} />
+            </Button>
+          )}
+          {renderMoreMenu('bottom', 'end')}
+        </div>
       </div>
 
       <div className="px-3 pb-3">
@@ -145,12 +216,12 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
           variant="outline"
           size="sm"
           onClick={() => setPaletteOpen(true)}
-          title="搜索命令（Ctrl K）"
+          title={`搜索命令（${modKey('K')}）`}
           className="w-full justify-start gap-2 px-2.5 font-normal text-muted-foreground"
         >
           <Search strokeWidth={1.5} />
           <span className="flex-1 text-left">搜索命令</span>
-          <Kbd>Ctrl K</Kbd>
+          <Kbd>{modKey('K')}</Kbd>
         </Button>
       </div>
 
@@ -205,6 +276,16 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
             <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
               <span>净值</span>
               <span className="num font-mono text-foreground/80">{fmtMoney(account?.equity)}</span>
+            </div>
+            <div className="mt-1 flex items-center justify-between text-[11px] text-muted-foreground">
+              <span>可用</span>
+              <span className="num font-mono text-foreground/80">
+                {fmtMoney(account?.freeMargin)}
+              </span>
+            </div>
+            <div className="mt-1 flex items-center justify-between text-[11px] text-muted-foreground">
+              <span>保证金比例</span>
+              <span className="num font-mono text-foreground/80">{marginLevel}</span>
             </div>
             <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
               <span className={cn('h-1.5 w-1.5 rounded-full', connTone)} />
@@ -265,87 +346,14 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
       </nav>
 
       <div className="mt-auto px-3 pb-3">
-        <Button
-          variant={noticesOpen ? 'secondary' : 'ghost'}
-          onClick={() => setNoticesOpen(!noticesOpen)}
-          aria-label="通知中心"
-          aria-pressed={noticesOpen}
-          className={cn(
-            'mb-1 h-8.5 w-full justify-start gap-2.5 px-2.5 text-left text-[13px] font-normal',
-            noticesOpen && 'bg-accent font-medium text-accent-foreground',
-          )}
-        >
-          <Bell
-            size={16}
-            strokeWidth={1.5}
-            className={noticesOpen ? 'text-foreground' : 'text-muted-foreground'}
-          />
-          <span className="flex-1">通知</span>
-          {unreadNotices > 0 && (
-            <span className="num text-[11px] font-medium text-brand">
-              {unreadNotices > 99 ? '99+' : unreadNotices}
-            </span>
-          )}
-        </Button>
-
-        <Button
-          variant="ghost"
-          onClick={() => setPrivacy(!privacy)}
-          className={cn(
-            'mb-1 h-8.5 w-full justify-start gap-2.5 px-2.5 text-left text-[13px] font-normal',
-            privacy && 'bg-accent font-medium text-accent-foreground',
-          )}
-          title="隐私模式下，复盘与报表页的金额显示为 ••••；交易台不受影响"
-          aria-pressed={privacy}
-        >
-          {privacy ? (
-            <EyeOff size={16} strokeWidth={1.5} className="text-foreground" />
-          ) : (
-            <Eye size={16} strokeWidth={1.5} className="text-muted-foreground" />
-          )}
-          <span className="flex-1">隐私模式</span>
-          <span className="text-[11px] text-muted-foreground">
-            {privacy ? (masked ? '已遮金额' : '交易台不遮') : '关'}
-          </span>
-        </Button>
-
-        <Button
-          variant="ghost"
-          onClick={() => setPage('settings')}
-          aria-current={page === 'settings' ? 'page' : undefined}
-          className={cn(
-            'mb-1 h-8.5 w-full justify-start gap-2.5 px-2.5 text-left text-[13px] font-normal',
-            page === 'settings' && 'bg-accent font-medium text-accent-foreground',
-          )}
-        >
-          <SettingsIcon
-            size={16}
-            strokeWidth={1.5}
-            className={page === 'settings' ? 'text-foreground' : 'text-muted-foreground'}
-          />
-          <span className="flex-1">设置</span>
-        </Button>
-
-        {updateAvailable && (
-          <Button
-            variant="ghost"
-            onClick={() => void checkForUpdates(true)}
-            title="检查 GitHub 上的新版本"
-            className="mb-1 h-8.5 w-full justify-start gap-2.5 px-2.5 text-left text-[13px] font-normal"
-          >
-            <RefreshCw size={16} strokeWidth={1.5} className="text-muted-foreground" />
-            <span className="flex-1">检查更新</span>
-          </Button>
-        )}
-
-        <div className="mt-3 space-y-1.5 border-t border-sidebar-border px-2.5 pt-3 text-[11px] text-muted-foreground">
+        <div className="space-y-1.5 border-t border-sidebar-border px-2.5 pt-3 text-[11px] text-muted-foreground">
           <div className="flex items-center justify-between">
-            <span className={risk?.halted && page !== 'replay' ? 'text-destructive' : undefined}>
-              {page === 'replay' ? '复盘不写实盘日志' : statusText}
-            </span>
-            <span className="num font-mono text-muted-foreground">
-              v{health?.version ?? '—'}
-            </span>
+            <span>延迟</span>
+            <span className="num font-mono">{latency != null ? `${latency}ms` : '—'}</span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span>版本</span>
+            <span className="num font-mono">v{health?.version ?? '—'}</span>
           </div>
         </div>
       </div>
@@ -358,6 +366,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
       <div className="flex h-11 w-full items-center justify-center">
         <Mark />
       </div>
+      <div className="flex w-full justify-center pb-1">{renderMoreMenu('right', 'start')}</div>
       <div className="flex w-full flex-col items-center gap-1 px-1.5">
         {RAIL_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -398,80 +407,9 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
       </div>
 
       <div className="mt-auto flex w-full flex-col items-center gap-1 px-1.5 pb-2">
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant={noticesOpen ? 'secondary' : 'ghost'}
-                size="icon"
-                onClick={() => setNoticesOpen(!noticesOpen)}
-                aria-label="通知中心"
-                aria-pressed={noticesOpen}
-                className="relative"
-              />
-            }
-          >
-            <Bell size={17} strokeWidth={1.5} />
-            {unreadNotices > 0 && (
-              <Badge
-                size="sm"
-                className="absolute -right-1 -top-1 h-4 min-w-4 rounded-full px-1 font-mono text-[11px] leading-none"
-              >
-                {unreadNotices > 99 ? '99' : unreadNotices}
-              </Badge>
-            )}
-          </TooltipTrigger>
-          <TooltipPopup side="right">通知中心</TooltipPopup>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant={privacy ? 'secondary' : 'ghost'}
-                size="icon"
-                onClick={() => setPrivacy(!privacy)}
-                aria-label="隐私模式"
-                aria-pressed={privacy}
-              />
-            }
-          >
-            {privacy ? <EyeOff size={17} strokeWidth={1.5} /> : <Eye size={17} strokeWidth={1.5} />}
-          </TooltipTrigger>
-          <TooltipPopup side="right">隐私模式</TooltipPopup>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant={page === 'settings' ? 'secondary' : 'ghost'}
-                size="icon"
-                onClick={() => setPage('settings')}
-                aria-label="设置"
-              />
-            }
-          >
-            <SettingsIcon size={17} strokeWidth={1.5} />
-          </TooltipTrigger>
-          <TooltipPopup side="right">设置</TooltipPopup>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setRailPinned(!railPinned)}
-                aria-label="展开导航"
-              />
-            }
-          >
-            <PanelLeftOpen size={17} strokeWidth={1.5} />
-          </TooltipTrigger>
-          <TooltipPopup side="right">展开导航</TooltipPopup>
-        </Tooltip>
         <span
           className={cn(
-            'mt-1 h-1.5 w-1.5 rounded-full',
+            'h-1.5 w-1.5 rounded-full',
             terminal ? 'bg-success' : online ? 'bg-warning' : 'bg-destructive',
           )}
           title={terminal ? '网关与终端已连接' : online ? '等待 MT5 终端' : '网关未连接'}

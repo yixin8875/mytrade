@@ -109,18 +109,16 @@ describe('ConsoleShell', () => {
     expect(screen.getByText('未选择复盘会话')).toBeInTheDocument();
   });
 
-  it('点击隐私模式按钮切换 privacy', async () => {
+  it('更多菜单里切换隐私模式', async () => {
     const user = userEvent.setup();
     useApp.setState({ privacy: false });
     renderShell();
 
-    const button = screen.getByRole('button', { name: /隐私模式/ });
-    expect(button).toHaveAttribute('aria-pressed', 'false');
-
-    await user.click(button);
+    await user.click(screen.getByRole('button', { name: '更多' }));
+    const item = await screen.findByRole('menuitem', { name: /隐私模式/ });
+    await user.click(item);
 
     expect(useApp.getState().privacy).toBe(true);
-    expect(button).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('交易台徽标显示持仓数', () => {
