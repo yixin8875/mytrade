@@ -309,7 +309,7 @@ export function DiaryView() {
           <div className="flex items-center gap-2">
             <StatsScopeBadge />
             {masked && (
-              <span className="inline-flex h-7 items-center rounded-md border border-warning/40 px-2.5 text-[12px] text-warning-foreground">
+              <span className="inline-flex h-7 items-center rounded-md border border-warning/40 px-2.5 text-[13px] text-warning-foreground">
                 隐私模式 · 金额已遮
               </span>
             )}
@@ -380,7 +380,7 @@ export function DiaryView() {
         )}
 
         {error && (
-          <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive-foreground">
+          <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive-foreground">
             读取失败：{error}
           </div>
         )}
@@ -477,7 +477,7 @@ export function DiaryView() {
             </div>
           ))}
           {!calendar && (
-            <div className="px-4 py-16 text-center text-[12px] text-muted-foreground">
+            <div className="px-4 py-16 text-center text-[13px] text-muted-foreground">
               {loading ? '读取中…' : '还没有数据'}
             </div>
           )}
@@ -527,7 +527,7 @@ export function DiaryView() {
               </Button>
             </div>
 
-            <Table className="w-full min-w-[680px] border-collapse text-[12px]">
+            <Table className="w-full min-w-[680px] border-collapse text-[13px]">
               <TableHeader>
                 <TableRow className="border-0 border-b border-border text-left text-[11px] text-muted-foreground hover:bg-transparent">
                   <TableHead className="h-auto px-4 py-2 font-normal">平仓</TableHead>
@@ -541,7 +541,7 @@ export function DiaryView() {
               <TableBody>
                 {(detail?.records.length ?? 0) === 0 && (
                   <TableRow>
-                    <TableCell colSpan={6} className="px-4 py-12 text-center text-[12px] text-muted-foreground">
+                    <TableCell colSpan={6} className="px-4 py-12 text-center text-[13px] text-muted-foreground">
                       {dayLoading ? '读取中…' : '这天没有已平仓交易，也可以在右侧写当天笔记'}
                     </TableCell>
                   </TableRow>
@@ -765,7 +765,7 @@ function DayCell({
           {Number(day.date.slice(8))}
         </span>
         {day.trades > 0 && (
-          <span className="num font-mono text-[10px] text-muted-foreground">{day.trades} 笔</span>
+          <span className="num font-mono text-[11px] text-muted-foreground">{day.trades} 笔</span>
         )}
       </span>
       {day.trades > 0 && (
@@ -783,7 +783,7 @@ function DayCell({
             {fmtSigned(day.net)}
           </span>
           {day.rTrades > 0 && (
-            <span className="num font-mono text-[10px] text-muted-foreground">{fmtR(day.r)}</span>
+            <span className="num font-mono text-[11px] text-muted-foreground">{fmtR(day.r)}</span>
           )}
         </>
       )}
@@ -804,7 +804,7 @@ function Stat({
 }) {
   return (
     <div className="readout-cell">
-      <div className="text-[12px] text-muted-foreground">{label}</div>
+      <div className="text-[13px] text-muted-foreground">{label}</div>
       <div
         className={cn(
           'num mt-1.5 font-mono text-[20px] font-medium leading-none tracking-[-0.01em]',

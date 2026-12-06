@@ -82,7 +82,7 @@ export function ReplayView() {
       {route.kind === 'report' && session && <ReplayReport sessionId={route.id} />}
       {route.kind !== 'list' && !session && (
         <div className="flex h-full items-center justify-center bg-sidebar">
-          <div className="text-[12px] text-muted-foreground">正在打开复盘会话…</div>
+          <div className="text-[13px] text-muted-foreground">正在打开复盘会话…</div>
         </div>
       )}
       <ReplayCreate open={creating} onClose={() => setCreating(false)} />

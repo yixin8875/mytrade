@@ -110,7 +110,7 @@ function StatusMetric({
 }) {
   return (
     <span className="flex items-baseline gap-1" title={label}>
-      <span className="text-[10px] text-muted-foreground">{label}</span>
+      <span className="text-[11px] text-muted-foreground">{label}</span>
       <span className={clsx('num font-mono', strong ? 'text-foreground' : 'text-muted-foreground')}>
         {value}
       </span>

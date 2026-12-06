@@ -42,13 +42,13 @@ function SectionList({ text }: { text: string }) {
 function FieldList({ fields, bytes }: { fields: AiPreviewResult['fields']; bytes: number }) {
   return (
     <div className="rounded-lg border border-border bg-muted/30 px-2.5 py-2">
-      <div className="mb-1 flex items-center justify-between text-[10px] text-muted-foreground">
+      <div className="mb-1 flex items-center justify-between text-[11px] text-muted-foreground">
         <span>将发送的字段</span>
         <span className="num font-mono">{bytes} B</span>
       </div>
       <div className="space-y-1">
         {fields.map((field) => (
-          <div key={field.key} className="text-[10px] leading-4">
+          <div key={field.key} className="text-[11px] leading-4">
             <span className="text-muted-foreground">{field.label}：</span>
             <span className="text-foreground">{field.text}</span>
           </div>
@@ -70,7 +70,7 @@ function ResultMeta({
   generatedAt: number;
 }) {
   return (
-    <div className="text-[10px] text-muted-foreground">
+    <div className="text-[11px] text-muted-foreground">
       {provider} · {model} · {cached ? '缓存' : '新生成'} ·{' '}
       {new Date(generatedAt * 1000).toLocaleTimeString()}
     </div>
@@ -210,7 +210,7 @@ export function AiMarketPanel() {
     >
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3">
         <Sparkles size={14} strokeWidth={1.5} className="text-muted-foreground" />
-        <span className="text-[12px] font-medium text-foreground">AI 盘面</span>
+        <span className="text-[13px] font-medium text-foreground">AI 盘面</span>
         <div className="ml-1 flex items-center gap-0.5 rounded-md bg-muted/60 p-0.5">
           <button
             onClick={() => setTab('market')}
@@ -238,7 +238,7 @@ export function AiMarketPanel() {
           </button>
         </div>
         <div className="ml-auto flex items-center gap-1">
-          <span className="num font-mono text-[10px] text-muted-foreground">
+          <span className="num font-mono text-[11px] text-muted-foreground">
             {symbol || '—'} · {resolution || '—'}
           </span>
           <Button
@@ -317,17 +317,17 @@ export function AiMarketPanel() {
                     variant="ghost"
                     size="sm"
                     onClick={() => setShowMarketFields((value) => !value)}
-                    className="h-6 px-1 text-[10px] font-normal text-muted-foreground"
+                    className="h-6 px-1 text-[11px] font-normal text-muted-foreground"
                   >
                     {showMarketFields ? '收起发送内容' : '查看发送内容'}
                   </Button>
-                  <span className="num font-mono text-[10px] text-muted-foreground">
+                  <span className="num font-mono text-[11px] text-muted-foreground">
                     {market.timeframe} · {market.asOf || ''}
                   </span>
                 </div>
                 {showMarketFields && <FieldList fields={market.fields} bytes={market.bytes} />}
                 <SectionList text={market.text} />
-                <div className="border-t border-border/60 pt-1.5 text-[10px] text-muted-foreground">
+                <div className="border-t border-border/60 pt-1.5 text-[11px] text-muted-foreground">
                   {market.disclaimer}
                 </div>
                 <ResultMeta
@@ -362,7 +362,7 @@ export function AiMarketPanel() {
                 将发送哪些内容
               </Button>
             </div>
-            <div className="text-[10px] leading-4 text-muted-foreground">
+            <div className="text-[11px] leading-4 text-muted-foreground">
               概率性参考，不是交易信号；{HORIZON_BARS} 根所选周期 K 线后自动评估。
             </div>
 
@@ -390,18 +390,18 @@ export function AiMarketPanel() {
                   <span className="rounded border border-border bg-muted px-1.5 py-0.5 text-[11px] text-foreground">
                     {view.direction}
                   </span>
-                  <span className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                  <span className="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">
                     把握度 {view.confidence}
                   </span>
-                  <span className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                  <span className="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">
                     {view.horizon}
                   </span>
-                  <span className="num ml-auto font-mono text-[10px] text-muted-foreground">
+                  <span className="num ml-auto font-mono text-[11px] text-muted-foreground">
                     {view.timeframeLabel} · {view.cached ? '缓存' : '新生成'}
                   </span>
                 </div>
                 <SectionList text={view.text} />
-                <div className="border-t border-border/60 pt-1.5 text-[10px] text-muted-foreground">
+                <div className="border-t border-border/60 pt-1.5 text-[11px] text-muted-foreground">
                   {view.disclaimer}
                 </div>
                 <ResultMeta
@@ -421,18 +421,18 @@ export function AiMarketPanel() {
                   className="flex w-full items-center justify-between text-[11px] text-foreground"
                 >
                   <span>研判记录</span>
-                  <span className="num font-mono text-[10px] text-muted-foreground">
+                  <span className="num font-mono text-[11px] text-muted-foreground">
                     {views.history.length} 条 · 待评估 {views.pending.length}
                   </span>
                 </button>
                 {views.stats.shown ? (
-                  <div className="rounded-lg border border-border bg-muted/30 px-2.5 py-1.5 text-[10px] leading-4 text-muted-foreground">
+                  <div className="rounded-lg border border-border bg-muted/30 px-2.5 py-1.5 text-[11px] leading-4 text-muted-foreground">
                     命中率 {Math.round((views.stats.hitRate ?? 0) * 100)}% · 样本{' '}
                     {views.stats.sample}（命中 {views.stats.hits} / 相反 {views.stats.misses} /
                     震荡 {views.stats.ranges}）
                   </div>
                 ) : (
-                  <div className="text-[10px] leading-4 text-muted-foreground">
+                  <div className="text-[11px] leading-4 text-muted-foreground">
                     样本不足：方向性已评估 {views.stats.sample}/{views.stats.minSample}，暂不展示命中率。
                   </div>
                 )}
@@ -441,7 +441,7 @@ export function AiMarketPanel() {
                     {views.history.slice(0, 8).map((item) => (
                       <div
                         key={item.id}
-                        className="rounded-lg border border-border/60 px-2 py-1.5 text-[10px] leading-4"
+                        className="rounded-lg border border-border/60 px-2 py-1.5 text-[11px] leading-4"
                       >
                         <div className="flex items-center gap-1.5">
                           <span className="font-mono text-foreground">{item.symbol}</span>
@@ -468,11 +468,11 @@ export function AiMarketPanel() {
                       </div>
                     ))}
                     {views.history.length === 0 && (
-                      <div className="text-[10px] text-muted-foreground">还没有研判记录。</div>
+                      <div className="text-[11px] text-muted-foreground">还没有研判记录。</div>
                     )}
                   </div>
                 )}
-                <div className="text-[10px] text-muted-foreground">{views.disclaimer}</div>
+                <div className="text-[11px] text-muted-foreground">{views.disclaimer}</div>
               </div>
             )}
           </>

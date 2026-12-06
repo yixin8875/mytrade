@@ -210,7 +210,7 @@ export function ChartQuickActions({
               key={item.action}
               disabled={item.disabled}
               onClick={() => execute(item)}
-              className="gap-3 text-[12px]"
+              className="gap-3 text-[13px]"
             >
               <span className="min-w-0 flex-1 truncate">{item.text}</span>
               <Kbd className="shrink-0">{item.hint}</Kbd>

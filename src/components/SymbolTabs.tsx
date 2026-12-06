@@ -80,7 +80,7 @@ export function SymbolTabs() {
             >
               <button
                 onClick={() => setSymbol(name)}
-                className="flex h-full items-center gap-2 pl-2.5 text-[12px]"
+                className="flex h-full items-center gap-2 pl-2.5 text-[13px]"
                 title={infoFor(name)?.description ?? name}
               >
                 <span className={cn('font-medium', active && 'text-foreground')}>{name}</span>
@@ -90,7 +90,7 @@ export function SymbolTabs() {
                 {change != null && (
                   <span
                     className={cn(
-                      'num font-mono text-[10px]',
+                      'num font-mono text-[11px]',
                       change > 0
                         ? 'text-success-foreground'
                         : change < 0
@@ -154,12 +154,12 @@ export function SymbolTabs() {
                 }}
                 placeholder="搜索品种 / 名称"
                 aria-label="搜索品种"
-                className="h-6 flex-1 bg-transparent text-[12px] text-foreground outline-none placeholder:text-muted-foreground"
+                className="h-6 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
               />
             </div>
             <div className="max-h-72 overflow-y-auto py-1">
               {matches.length === 0 && (
-                <div className="px-3 py-4 text-center text-[12px] text-muted-foreground">没有匹配的品种</div>
+                <div className="px-3 py-4 text-center text-[13px] text-muted-foreground">没有匹配的品种</div>
               )}
               {matches.map((item) => {
                 const row = rowFor(item.name);
@@ -169,7 +169,7 @@ export function SymbolTabs() {
                     key={item.name}
                     onClick={() => choose(item.name)}
                     className={cn(
-                      'flex w-full items-center gap-3 px-3 py-1.5 text-left text-[12px] hover:bg-accent',
+                      'flex w-full items-center gap-3 px-3 py-1.5 text-left text-[13px] hover:bg-accent',
                       active && 'bg-muted',
                     )}
                   >

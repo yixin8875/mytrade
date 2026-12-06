@@ -129,10 +129,10 @@ function EquityCurve({ session }: { session: ReplaySession }) {
 
   return (
     <div className="relative">
-      <div className="pointer-events-none absolute left-2 top-0 font-mono text-[10px] text-muted-foreground">
+      <div className="pointer-events-none absolute left-2 top-0 font-mono text-[11px] text-muted-foreground">
         {fmtMoney(geometry.max)}
       </div>
-      <div className="pointer-events-none absolute bottom-5 left-2 font-mono text-[10px] text-muted-foreground">
+      <div className="pointer-events-none absolute bottom-5 left-2 font-mono text-[11px] text-muted-foreground">
         {fmtMoney(geometry.min)}
       </div>
       <svg
@@ -173,7 +173,7 @@ function EquityCurve({ session }: { session: ReplaySession }) {
           vectorEffect="non-scaling-stroke"
         />
       </svg>
-      <div className="mt-1 flex justify-between font-mono text-[10px] text-muted-foreground">
+      <div className="mt-1 flex justify-between font-mono text-[11px] text-muted-foreground">
         <span>{curve.length ? fmtShort(curve[0].t) : ''}</span>
         <span>初始 {fmtMoney(initial)}</span>
         <span>{curve.length ? fmtShort(curve[curve.length - 1].t) : ''}</span>
@@ -191,7 +191,7 @@ function RHistogram({ stats }: { stats: ReplayStats }) {
           key={bin.label}
           className="flex min-w-0 flex-1 flex-col items-center justify-end gap-1.5"
         >
-          <span className="num font-mono text-[10px] text-muted-foreground">{bin.count}</span>
+          <span className="num font-mono text-[11px] text-muted-foreground">{bin.count}</span>
           <div
             className={cn(
               'w-full rounded-t-[3px]',
@@ -202,7 +202,7 @@ function RHistogram({ stats }: { stats: ReplayStats }) {
               opacity: bin.count > 0 ? 0.85 : 0.18,
             }}
           />
-          <span className="whitespace-nowrap font-mono text-[9px] text-muted-foreground">
+          <span className="whitespace-nowrap font-mono text-[11px] text-muted-foreground">
             {bin.label}
           </span>
         </div>
@@ -286,8 +286,8 @@ function ReferenceCompare({ session }: { session: ReplaySession }) {
   return (
     <section className="mt-4 rounded-[12px] border border-border bg-card p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-[12px] font-medium">实盘 vs 重演</h2>
-        <span className="font-mono text-[10px] text-muted-foreground">
+        <h2 className="text-[13px] font-medium">实盘 vs 重演</h2>
+        <span className="font-mono text-[11px] text-muted-foreground">
           实盘 #{reference.positionId}
           {currentLogin != null && currentLogin !== reference.login
             ? ` · 账户 ${reference.login} · 当前终端为 ${currentLogin}`
@@ -298,13 +298,13 @@ function ReferenceCompare({ session }: { session: ReplaySession }) {
         <Table className="mt-3 text-[11px]">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead className="h-auto px-0 pb-1.5 text-[10px] font-normal text-muted-foreground">
+              <TableHead className="h-auto px-0 pb-1.5 text-[11px] font-normal text-muted-foreground">
                 差异
               </TableHead>
-              <TableHead className="h-auto px-0 pb-1.5 pl-3 text-[10px] font-normal text-muted-foreground">
+              <TableHead className="h-auto px-0 pb-1.5 pl-3 text-[11px] font-normal text-muted-foreground">
                 实盘
               </TableHead>
-              <TableHead className="h-auto px-0 pb-1.5 pl-3 text-[10px] font-normal text-muted-foreground">
+              <TableHead className="h-auto px-0 pb-1.5 pl-3 text-[11px] font-normal text-muted-foreground">
                 重演
               </TableHead>
             </TableRow>
@@ -329,22 +329,22 @@ function ReferenceCompare({ session }: { session: ReplaySession }) {
         </p>
       ) : null}
       {same.length > 0 && shown.length > 0 && (
-        <p className="mt-2 text-[10px] text-muted-foreground">
+        <p className="mt-2 text-[11px] text-muted-foreground">
           与实盘一致：{same.map((row) => row.label).join('、')}
         </p>
       )}
       {retry ? (
-        <p className="mt-2 text-[10px] leading-4 text-muted-foreground">
+        <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
           实盘含真实滑点、隔夜利息；回放按 M1 保守撮合、不含隔夜利息。只用于过程对照，不能据此断言「实盘比回放差」。
         </p>
       ) : (
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground">
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
           还没有重演成交。回到工作台点「重演这笔」，成交后这里会自动出现对照。
           <Button
             variant="link"
             size="xs"
             onClick={() => goReplaySession(session.id)}
-            className="h-auto p-0 text-[10px] font-normal text-brand"
+            className="h-auto p-0 text-[11px] font-normal text-brand"
           >
             回到工作台
           </Button>
@@ -465,7 +465,7 @@ export function ReplayReport({ sessionId }: { sessionId: string }) {
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h1 className="truncate text-[20px] font-medium leading-tight">{session.name}</h1>
-              <Badge variant="outline" size="sm" className="shrink-0 text-[10px]">
+              <Badge variant="outline" size="sm" className="shrink-0 text-[11px]">
                 模拟复盘
               </Badge>
             </div>
@@ -510,7 +510,7 @@ export function ReplayReport({ sessionId }: { sessionId: string }) {
         <section className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-[12px] border border-border bg-border md:grid-cols-3 xl:grid-cols-6">
           {readouts.map((item) => (
             <div key={item.label} className="bg-card px-4 py-3.5">
-              <div className="text-[10px] text-muted-foreground">{item.label}</div>
+              <div className="text-[11px] text-muted-foreground">{item.label}</div>
               <div
                 className={cn(
                   'num mt-1.5 font-mono text-[19px] font-medium leading-none',
@@ -519,7 +519,7 @@ export function ReplayReport({ sessionId }: { sessionId: string }) {
               >
                 {item.value}
               </div>
-              <div className="mt-1.5 truncate text-[10px] text-muted-foreground">{item.sub}</div>
+              <div className="mt-1.5 truncate text-[11px] text-muted-foreground">{item.sub}</div>
             </div>
           ))}
         </section>
@@ -531,8 +531,8 @@ export function ReplayReport({ sessionId }: { sessionId: string }) {
         <section className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
           <div className="rounded-[12px] border border-border bg-card p-5">
             <div className="flex items-baseline justify-between">
-              <h2 className="text-[12px] font-medium">模拟净值曲线</h2>
-              <span className="text-[10px] text-muted-foreground">
+              <h2 className="text-[13px] font-medium">模拟净值曲线</h2>
+              <span className="text-[11px] text-muted-foreground">
                 {session.equityCurve.length.toLocaleString()} 个采样点
               </span>
             </div>
@@ -543,8 +543,8 @@ export function ReplayReport({ sessionId }: { sessionId: string }) {
 
           <div className="rounded-[12px] border border-border bg-card p-5">
             <div className="flex items-baseline justify-between">
-              <h2 className="text-[12px] font-medium">R 分布</h2>
-              <span className="text-[10px] text-muted-foreground">按初始风险归一</span>
+              <h2 className="text-[13px] font-medium">R 分布</h2>
+              <span className="text-[11px] text-muted-foreground">按初始风险归一</span>
             </div>
             <div className="mt-3">
               <RHistogram stats={stats} />
@@ -554,7 +554,7 @@ export function ReplayReport({ sessionId }: { sessionId: string }) {
 
         <section className="mt-4 grid gap-4 xl:grid-cols-[360px_minmax(0,1fr)]">
           <div className="rounded-[12px] border border-border bg-card p-5">
-            <h2 className="text-[12px] font-medium">按标签</h2>
+            <h2 className="text-[13px] font-medium">按标签</h2>
             {stats.byTag.length === 0 ? (
               <p className="mt-3 text-[11px] leading-5 text-muted-foreground">
                 交易带上标签后，这里会按标签汇总表现。
@@ -563,16 +563,16 @@ export function ReplayReport({ sessionId }: { sessionId: string }) {
               <Table className="mt-3 text-[11px]">
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
-                    <TableHead className="h-auto px-0 pb-1.5 text-[10px] font-normal text-muted-foreground">
+                    <TableHead className="h-auto px-0 pb-1.5 text-[11px] font-normal text-muted-foreground">
                       标签
                     </TableHead>
-                    <TableHead className="h-auto px-0 pb-1.5 text-right text-[10px] font-normal text-muted-foreground">
+                    <TableHead className="h-auto px-0 pb-1.5 text-right text-[11px] font-normal text-muted-foreground">
                       笔数
                     </TableHead>
-                    <TableHead className="h-auto px-0 pb-1.5 text-right text-[10px] font-normal text-muted-foreground">
+                    <TableHead className="h-auto px-0 pb-1.5 text-right text-[11px] font-normal text-muted-foreground">
                       总 R
                     </TableHead>
-                    <TableHead className="h-auto px-0 pb-1.5 text-right text-[10px] font-normal text-muted-foreground">
+                    <TableHead className="h-auto px-0 pb-1.5 text-right text-[11px] font-normal text-muted-foreground">
                       净盈亏
                     </TableHead>
                   </TableRow>
@@ -606,8 +606,8 @@ export function ReplayReport({ sessionId }: { sessionId: string }) {
 
           <div className="min-w-0 rounded-[12px] border border-border bg-card p-5">
             <div className="flex items-baseline justify-between">
-              <h2 className="text-[12px] font-medium">交易明细</h2>
-              <span className="text-[10px] text-muted-foreground">
+              <h2 className="text-[13px] font-medium">交易明细</h2>
+              <span className="text-[11px] text-muted-foreground">
                 共 {session.trades.length} 笔 · 已扣佣金
               </span>
             </div>
@@ -620,34 +620,34 @@ export function ReplayReport({ sessionId }: { sessionId: string }) {
                 <Table className="min-w-[800px] text-[11px]">
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
-                      <TableHead className="h-auto pl-3 pr-1 pb-1.5 text-[10px] font-normal text-muted-foreground">
+                      <TableHead className="h-auto pl-3 pr-1 pb-1.5 text-[11px] font-normal text-muted-foreground">
                         #
                       </TableHead>
-                      <TableHead className="h-auto px-1 pb-1.5 text-[10px] font-normal text-muted-foreground">
+                      <TableHead className="h-auto px-1 pb-1.5 text-[11px] font-normal text-muted-foreground">
                         方向
                       </TableHead>
-                      <TableHead className="h-auto px-1 pb-1.5 text-right text-[10px] font-normal text-muted-foreground">
+                      <TableHead className="h-auto px-1 pb-1.5 text-right text-[11px] font-normal text-muted-foreground">
                         手数
                       </TableHead>
-                      <TableHead className="h-auto px-1 pb-1.5 text-[10px] font-normal text-muted-foreground">
+                      <TableHead className="h-auto px-1 pb-1.5 text-[11px] font-normal text-muted-foreground">
                         入场
                       </TableHead>
-                      <TableHead className="h-auto px-1 pb-1.5 text-[10px] font-normal text-muted-foreground">
+                      <TableHead className="h-auto px-1 pb-1.5 text-[11px] font-normal text-muted-foreground">
                         出场
                       </TableHead>
-                      <TableHead className="h-auto px-1 pb-1.5 text-[10px] font-normal text-muted-foreground">
+                      <TableHead className="h-auto px-1 pb-1.5 text-[11px] font-normal text-muted-foreground">
                         平仓
                       </TableHead>
-                      <TableHead className="h-auto px-1 pb-1.5 text-right text-[10px] font-normal text-muted-foreground">
+                      <TableHead className="h-auto px-1 pb-1.5 text-right text-[11px] font-normal text-muted-foreground">
                         R
                       </TableHead>
-                      <TableHead className="h-auto px-1 pb-1.5 text-right text-[10px] font-normal text-muted-foreground">
+                      <TableHead className="h-auto px-1 pb-1.5 text-right text-[11px] font-normal text-muted-foreground">
                         净盈亏
                       </TableHead>
-                      <TableHead className="h-auto px-1 pb-1.5 text-[10px] font-normal text-muted-foreground">
+                      <TableHead className="h-auto px-1 pb-1.5 text-[11px] font-normal text-muted-foreground">
                         模板
                       </TableHead>
-                      <TableHead className="h-auto px-1 pb-1.5 text-[10px] font-normal text-muted-foreground">
+                      <TableHead className="h-auto px-1 pb-1.5 text-[11px] font-normal text-muted-foreground">
                         标签
                       </TableHead>
                     </TableRow>
@@ -673,11 +673,11 @@ export function ReplayReport({ sessionId }: { sessionId: string }) {
                         </TableCell>
                         <TableCell className="px-1 py-1.5 font-mono text-muted-foreground">
                           <div>{fmtPrice(trade.entry, digits)}</div>
-                          <div className="text-[9px]">{fmtShort(trade.openTs)}</div>
+                          <div className="text-[11px]">{fmtShort(trade.openTs)}</div>
                         </TableCell>
                         <TableCell className="px-1 py-1.5 font-mono text-muted-foreground">
                           <div>{fmtPrice(trade.exit, digits)}</div>
-                          <div className="text-[9px]">{fmtShort(trade.closeTs)}</div>
+                          <div className="text-[11px]">{fmtShort(trade.closeTs)}</div>
                         </TableCell>
                         <TableCell className="px-1 py-1.5 text-muted-foreground">
                           {closedByText(trade.closedBy)}
@@ -715,8 +715,8 @@ export function ReplayReport({ sessionId }: { sessionId: string }) {
 
         <section className="mt-4 rounded-[12px] border border-border bg-card p-5">
           <div className="flex items-baseline justify-between">
-            <h2 className="text-[12px] font-medium">回放笔记</h2>
-            <span className="text-[10px] text-muted-foreground">{session.notes.length} 条</span>
+            <h2 className="text-[13px] font-medium">回放笔记</h2>
+            <span className="text-[11px] text-muted-foreground">{session.notes.length} 条</span>
           </div>
           {session.notes.length === 0 ? (
             <p className="mt-3 text-[11px] leading-5 text-muted-foreground">
@@ -729,7 +729,7 @@ export function ReplayReport({ sessionId }: { sessionId: string }) {
                   key={note.id}
                   className="rounded-[8px] border border-border bg-sidebar px-3 py-2.5"
                 >
-                  <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+                  <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
                     <span className="num font-mono">{fmtDateTime(note.time)}</span>
                     {note.tag && (
                       <span className="rounded-[4px] bg-accent px-1.5">{note.tag}</span>
@@ -742,7 +742,7 @@ export function ReplayReport({ sessionId }: { sessionId: string }) {
           )}
         </section>
 
-        <footer className="mt-5 flex items-center justify-between pb-2 text-[10px] text-muted-foreground">
+        <footer className="mt-5 flex items-center justify-between pb-2 text-[11px] text-muted-foreground">
           <span>
             基于 M1 OHLC 的保守撮合，与真实 tick 成交可能存在差异 · 未计隔夜利息 · 数据只保存在本机
           </span>

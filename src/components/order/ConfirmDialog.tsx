@@ -111,7 +111,7 @@ export function ConfirmDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-4 text-[12px]">
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-4 text-[13px]">
           <dl className="space-y-2">
             <ConfirmRow
               label="方向"
@@ -160,7 +160,7 @@ export function ConfirmDialog({
                   onChange={(event) => onSwitchPlaybook(event.target.value)}
                   disabled={gateLoading}
                   aria-label="切换开仓清单"
-                  className="h-6 max-w-[180px] rounded border border-input bg-card px-1 text-[11px] text-foreground outline-none disabled:opacity-50"
+                  className="h-6 max-w-[180px] rounded border border-input bg-card px-1 text-[11px] text-foreground outline-none disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground"
                 >
                   <option value="">不关联清单</option>
                   {gatePlaybooks.map((book) => (
@@ -172,17 +172,17 @@ export function ConfirmDialog({
               </div>
 
               {gateLoading && !gate ? (
-                <div className="mt-2 text-[10px] text-muted-foreground">读取清单…</div>
+                <div className="mt-2 text-[11px] text-muted-foreground">读取清单…</div>
               ) : gateError ? (
-                <div className="mt-2 text-[10px] leading-4 text-warning-foreground">{gateError}</div>
+                <div className="mt-2 text-[11px] leading-4 text-warning-foreground">{gateError}</div>
               ) : gateRules.length === 0 ? (
-                <div className="mt-2 space-y-1.5 text-[10px] text-muted-foreground">
+                <div className="mt-2 space-y-1.5 text-[11px] text-muted-foreground">
                   <div>{gate?.playbookId ? '当前清单没有规则' : '未关联清单'}</div>
                   <Button
                     variant="outline"
                     size="xs"
                     onClick={onOpenSettings}
-                    className="h-6 px-1.5 text-[10px] font-normal"
+                    className="h-6 px-1.5 text-[11px] font-normal"
                   >
                     去设置开仓纪律
                   </Button>
@@ -224,7 +224,7 @@ export function ConfirmDialog({
                       </div>
                     ))}
                   </div>
-                  <div className="mt-1.5 text-[10px] text-muted-foreground">
+                  <div className="mt-1.5 text-[11px] text-muted-foreground">
                     已评估 {gateRules.length - gateMissing.length}/{gateRules.length} · 违反{' '}
                     {gateViolated.length}
                   </div>
@@ -252,7 +252,7 @@ export function ConfirmDialog({
                 />
               )}
               {gateProblem && (
-                <div className="mt-1.5 text-[10px] leading-4 text-warning-foreground">
+                <div className="mt-1.5 text-[11px] leading-4 text-warning-foreground">
                   {gateProblem}
                 </div>
               )}
@@ -276,11 +276,11 @@ export function ConfirmDialog({
             onClick={onSend}
             disabled={busy || !!gateProblem}
             className={cn(
-              'text-white',
-              draft.side === 'buy'
-                ? 'bg-success-solid hover:bg-success-solid-hover'
-                : 'bg-destructive-solid hover:bg-destructive-solid-hover',
-              (busy || !!gateProblem) && 'cursor-not-allowed opacity-50',
+              busy || gateProblem
+                ? 'cursor-not-allowed border border-border bg-muted text-muted-foreground'
+                : draft.side === 'buy'
+                  ? 'bg-success-solid text-white hover:bg-success-solid-hover'
+                  : 'bg-destructive-solid text-white hover:bg-destructive-solid-hover',
             )}
           >
             {busy ? '发送中…' : gateProblem ? '清单未完成' : '确认发送'}

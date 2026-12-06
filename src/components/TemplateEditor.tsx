@@ -34,7 +34,7 @@ const TONES: Record<
 > = {
   console: {
     field:
-      'h-8 rounded-lg border border-input bg-background px-2 font-mono text-[12px] text-foreground outline-none transition-[border-color,box-shadow] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25',
+      'h-8 rounded-lg border border-input bg-background px-2 font-mono text-[13px] text-foreground outline-none transition-[border-color,box-shadow] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25',
     label: 'text-[11px] text-muted-foreground',
     ink: 'text-foreground',
     muted: 'text-muted-foreground',
@@ -46,7 +46,7 @@ const TONES: Record<
   },
   tv: {
     field:
-      'h-8 rounded-lg border border-input bg-muted px-2 font-mono text-[12px] text-foreground outline-none transition-[border-color,box-shadow] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25',
+      'h-8 rounded-lg border border-input bg-muted px-2 font-mono text-[13px] text-foreground outline-none transition-[border-color,box-shadow] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25',
     label: 'text-[11px] text-muted-foreground',
     ink: 'text-foreground',
     muted: 'text-muted-foreground',
@@ -249,7 +249,7 @@ export function TemplateEditor({
 
       <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2">
         <div className="min-w-0">
-          <div className={cn('text-[12px]', styles.ink)}>下单默认启用</div>
+          <div className={cn('text-[13px]', styles.ink)}>下单默认启用</div>
           <div className={cn('mt-0.5 text-[11px] leading-relaxed', styles.muted)}>
             新开单直接带入这个模板的风险、止盈和阶段；同时只能有一个默认模板。
           </div>
@@ -338,7 +338,7 @@ export function TemplateEditor({
       <div className={cn('border-t pt-3', styles.divider)}>
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className={cn('text-[12px]', styles.ink)}>分批止盈</div>
+            <div className={cn('text-[13px]', styles.ink)}>分批止盈</div>
             {!compact && (
               <div className={cn('mt-1 text-[11px] leading-relaxed', styles.muted)}>
                 到某个 R 时平掉开仓手数的一部分（最终止盈算一份），再按需把止损移到开仓价；
@@ -387,7 +387,7 @@ export function TemplateEditor({
             >
               <span
                 className={cn(
-                  'flex h-4 w-4 shrink-0 items-center justify-center rounded text-[10px]',
+                  'flex h-4 w-4 shrink-0 items-center justify-center rounded text-[11px]',
                   styles.numbered,
                 )}
               >

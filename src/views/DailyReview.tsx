@@ -40,7 +40,7 @@ function fmtR(value: number | null | undefined): string {
 function Metric({ label, value, tone }: { label: string; value: string; tone?: 'good' | 'bad' }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-[10px] text-muted-foreground">{label}</span>
+      <span className="text-[11px] text-muted-foreground">{label}</span>
       <span
         className={cn(
           'num font-mono text-[13px]',
@@ -165,7 +165,7 @@ export function DailyReviewCard({
                 type="button"
                 onClick={() => setRange(value)}
                 className={cn(
-                  'rounded-md px-2 py-0.5 text-[10px] transition-colors',
+                  'rounded-md px-2 py-0.5 text-[11px] transition-colors',
                   value === range
                     ? 'bg-accent text-foreground'
                     : 'text-muted-foreground hover:text-foreground',
@@ -188,7 +188,7 @@ export function DailyReviewCard({
       </div>
 
       {error && (
-        <p className="border-b border-destructive/20 bg-destructive/10 px-4 py-2 text-[12px] text-destructive-foreground">
+        <p className="border-b border-destructive/20 bg-destructive/10 px-4 py-2 text-[13px] text-destructive-foreground">
           读取失败：{error}
         </p>
       )}
@@ -244,8 +244,8 @@ export function DailyReviewCard({
         {PROMPTS.map((prompt) => (
           <label key={prompt.key} className="block">
             <span className="flex items-baseline justify-between gap-2">
-              <span className="text-[12px] font-medium">{prompt.label}</span>
-              <span className="text-[10px] text-muted-foreground">{prompt.hint}</span>
+              <span className="text-[13px] font-medium">{prompt.label}</span>
+              <span className="text-[11px] text-muted-foreground">{prompt.hint}</span>
             </span>
             <Textarea
               className="mt-1"
@@ -284,7 +284,7 @@ export function DailyReviewCard({
               {aiLoading ? '生成中…' : '生成 AI 草稿'}
             </Button>
           </div>
-          <span className="text-[10px] text-muted-foreground">
+          <span className="text-[11px] text-muted-foreground">
             {preview?.review
               ? `已保存 · ${new Date(preview.review.updatedAt * 1000).toLocaleTimeString('zh-CN', { hour12: false })}`
               : '只存在本机'}
@@ -297,13 +297,13 @@ export function DailyReviewCard({
               <span className="text-[11px] font-medium text-muted-foreground">AI 复盘草稿</span>
               <button
                 type="button"
-                className="text-[10px] text-muted-foreground hover:text-foreground"
+                className="text-[11px] text-muted-foreground hover:text-foreground"
                 onClick={() => setAiText(null)}
               >
                 收起
               </button>
             </div>
-            <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap font-sans text-[12px] leading-relaxed text-foreground/80">
+            <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap font-sans text-[13px] leading-relaxed text-foreground/80">
               {aiText}
             </pre>
           </div>
@@ -325,7 +325,7 @@ export function DailyReviewCard({
                 onClick={() => onSelectDay(item.day)}
                 title={item.next || item.best || item.day}
                 className={cn(
-                  'rounded-md border px-1.5 py-0.5 font-mono text-[10px] transition-colors',
+                  'rounded-md border px-1.5 py-0.5 font-mono text-[11px] transition-colors',
                   item.day === date
                     ? 'border-brand/60 bg-brand/10 text-foreground'
                     : 'border-border text-muted-foreground hover:text-foreground',

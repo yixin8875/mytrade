@@ -100,8 +100,8 @@ function Field({
   return (
     <label className="block">
       <span className="flex items-baseline justify-between gap-2">
-        <span className="text-[12px] font-medium">{label}</span>
-        {hint && <span className="text-[10px] text-muted-foreground">{hint}</span>}
+        <span className="text-[13px] font-medium">{label}</span>
+        {hint && <span className="text-[11px] text-muted-foreground">{hint}</span>}
       </span>
       <span className="mt-1 block">{children}</span>
     </label>
@@ -128,7 +128,7 @@ function Meter({
         <span className="text-[11px] text-muted-foreground">{label}</span>
         <span
           className={cn(
-            'num font-mono text-[12px]',
+            'num font-mono text-[13px]',
             tone === 'good' && 'text-success-foreground',
             tone === 'bad' && 'text-destructive-foreground',
           )}
@@ -145,7 +145,7 @@ function Meter({
           style={{ width: `${width}%` }}
         />
       </div>
-      <p className="mt-1 truncate text-[10px] text-muted-foreground">{hint}</p>
+      <p className="mt-1 truncate text-[11px] text-muted-foreground">{hint}</p>
     </div>
   );
 }
@@ -242,7 +242,7 @@ export function ChallengeCard() {
           {progress && (
             <span
               className={cn(
-                'rounded-md border px-1.5 py-0.5 text-[10px]',
+                'rounded-md border px-1.5 py-0.5 text-[11px]',
                 STATUS_TONE[progress.status],
               )}
             >
@@ -269,7 +269,7 @@ export function ChallengeCard() {
       )}
 
       {!config && !error && (
-        <p className="mt-2 text-[12px] leading-relaxed text-muted-foreground">
+        <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
           把一次评估或自设挑战的目标、亏损上限和期限写下来，这里会每天算目标进度、今日剩余风险预算和总回撤余地。
         </p>
       )}

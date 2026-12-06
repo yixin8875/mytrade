@@ -140,7 +140,7 @@ export function AiRulesButton({ books, defaultBookId, onSaved }: Props) {
               </p>
 
               {loading && (
-                <div className="flex items-center gap-2 rounded-lg border border-border bg-muted px-3 py-4 text-[12px] text-muted-foreground">
+                <div className="flex items-center gap-2 rounded-lg border border-border bg-muted px-3 py-4 text-[13px] text-muted-foreground">
                   <Loader2 size={15} strokeWidth={1.6} className="animate-spin" />
                   正在归纳最近复盘…
                 </div>
@@ -219,7 +219,7 @@ export function AiRulesButton({ books, defaultBookId, onSaved }: Props) {
                               }
                               maxLength={120}
                               aria-label={`规则 ${index + 1}`}
-                              className="text-[12px]"
+                              className="text-[13px]"
                             />
                             {candidate.reason && (
                               <p className="text-[11px] leading-snug text-muted-foreground">
@@ -230,13 +230,13 @@ export function AiRulesButton({ books, defaultBookId, onSaved }: Props) {
                               {candidate.sources.map((source) => (
                                 <span
                                   key={source}
-                                  className="rounded-md border border-border/60 bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
+                                  className="rounded-md border border-border/60 bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
                                 >
                                   {source}
                                 </span>
                               ))}
                               {candidate.sources.length === 0 && (
-                                <span className="text-[10px] text-muted-foreground">
+                                <span className="text-[11px] text-muted-foreground">
                                   来源：最近复盘
                                 </span>
                               )}

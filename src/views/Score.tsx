@@ -90,7 +90,7 @@ export function ScoreView() {
         </header>
 
         {error && (
-          <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive-foreground">
+          <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive-foreground">
             读取失败：{error}
           </div>
         )}
@@ -101,7 +101,7 @@ export function ScoreView() {
             <div className={cn('text-[16px] font-medium', scoreTone(data?.score ?? null))}>
               {scoreWords(data?.score ?? null)}
             </div>
-            <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">
+            <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
               {data?.note ??
                 `区间 ${data?.windowStart ?? '—'} 至 ${data?.windowEnd ?? '—'} · ${data?.sample.trades ?? 0} 笔，其中 ${
                   data?.sample.rTrades ?? 0
@@ -157,10 +157,10 @@ export function ScoreView() {
                   >
                     {component.label}
                   </span>
-                  <span className="num font-mono text-[12px] text-muted-foreground">
+                  <span className="num font-mono text-[13px] text-muted-foreground">
                     {componentValue(component)}
                   </span>
-                  <span className="num ml-auto font-mono text-[12px] text-muted-foreground">
+                  <span className="num ml-auto font-mono text-[13px] text-muted-foreground">
                     权重 {(component.weight * 100).toFixed(0)}%
                   </span>
                   <span
@@ -188,14 +188,14 @@ export function ScoreView() {
                       style={{ width: componentBarWidth(component.score) }}
                     />
                   </div>
-                  <span className="min-w-[180px] text-[10px] text-muted-foreground">
+                  <span className="min-w-[180px] text-[11px] text-muted-foreground">
                     {component.included ? component.rule : component.reason}
                   </span>
                 </div>
               </div>
             ))}
             {!data && (
-              <div className="flex h-[160px] items-center justify-center text-[12px] text-muted-foreground">
+              <div className="flex h-[160px] items-center justify-center text-[13px] text-muted-foreground">
                 {loading ? '读取中…' : '暂无数据'}
               </div>
             )}
@@ -265,7 +265,7 @@ function ScoreRing({ score }: { score: number | null }) {
         <span className={cn('num font-mono text-[30px] leading-none', scoreTone(score))}>
           {score == null ? '—' : Math.round(score)}
         </span>
-        <span className="mt-1 text-[10px] text-muted-foreground">/ 100</span>
+        <span className="mt-1 text-[11px] text-muted-foreground">/ 100</span>
       </div>
     </div>
   );

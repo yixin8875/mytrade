@@ -57,7 +57,7 @@ export function UpdatePanel() {
     <div className="fixed bottom-8 right-3 z-50 w-[324px] overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg/5">
       <div className="flex items-center gap-2 border-b border-border px-3.5 py-2.5">
         <Download size={14} strokeWidth={1.5} className="text-muted-foreground" />
-        <span className="flex-1 text-[12px] font-medium">软件更新</span>
+        <span className="flex-1 text-[13px] font-medium">软件更新</span>
         <Button
           variant="ghost"
           size="icon-xs"
@@ -72,14 +72,14 @@ export function UpdatePanel() {
 
       <div className="space-y-3 px-3.5 py-3.5">
         {state.phase === 'checking' && (
-          <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
+          <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
             <RefreshCw size={14} strokeWidth={1.5} className="animate-spin" />
             正在检查更新…
           </div>
         )}
 
         {state.phase === 'none' && (
-          <div className="flex items-center gap-2 text-[12px]">
+          <div className="flex items-center gap-2 text-[13px]">
             <CheckCircle2 size={14} strokeWidth={1.5} className="text-success-foreground" />
             已是最新版本
           </div>
@@ -102,7 +102,7 @@ export function UpdatePanel() {
               <Button
                 size="sm"
                 onClick={() => void installUpdate()}
-                className="h-7 px-3 text-[12px]"
+                className="h-7 px-3 text-[13px]"
               >
                 立即更新
               </Button>
@@ -110,7 +110,7 @@ export function UpdatePanel() {
                 variant="outline"
                 size="sm"
                 onClick={dismissUpdate}
-                className="h-7 px-2.5 text-[12px]"
+                className="h-7 px-2.5 text-[13px]"
               >
                 稍后
               </Button>
@@ -154,7 +154,7 @@ export function UpdatePanel() {
         )}
 
         {state.phase === 'installing' && (
-          <div className="flex items-center gap-2 text-[12px]">
+          <div className="flex items-center gap-2 text-[13px]">
             <RefreshCw size={14} strokeWidth={1.5} className="animate-spin text-muted-foreground" />
             正在停止网关并安装 v{state.version}，应用即将重启…
           </div>
@@ -162,7 +162,7 @@ export function UpdatePanel() {
 
         {state.phase === 'error' && (
           <>
-            <div className="flex items-start gap-2 text-[12px] leading-relaxed">
+            <div className="flex items-start gap-2 text-[13px] leading-relaxed">
               <AlertTriangle
                 size={14}
                 strokeWidth={1.5}
@@ -175,7 +175,7 @@ export function UpdatePanel() {
                 variant="outline"
                 size="sm"
                 onClick={() => void checkForUpdates(true)}
-                className="h-7 px-2.5 text-[12px]"
+                className="h-7 px-2.5 text-[13px]"
               >
                 重试
               </Button>
@@ -183,7 +183,7 @@ export function UpdatePanel() {
                 variant="ghost"
                 size="sm"
                 onClick={dismissUpdate}
-                className="h-7 px-2 text-[12px] font-normal text-muted-foreground hover:text-foreground"
+                className="h-7 px-2 text-[13px] font-normal text-muted-foreground hover:text-foreground"
               >
                 关闭
               </Button>

@@ -325,7 +325,7 @@ export function SettingsPanel() {
             variant="outline"
             size="sm"
             onClick={() => setPage(settingsReturn ?? 'overview')}
-            className="w-full text-[12px] font-normal"
+            className="w-full text-[13px] font-normal"
           >
             <X size={14} strokeWidth={1.5} />
             返回
@@ -519,7 +519,7 @@ function DataSection() {
         description="导出到本机数据目录，CSV 带 UTF-8 BOM，Excel 直接打开不乱码。"
       >
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[12px] text-muted-foreground">区间</span>
+          <span className="text-[13px] text-muted-foreground">区间</span>
           <Segmented
             value={String(days)}
             options={[
@@ -543,7 +543,7 @@ function DataSection() {
             >
               <Download size={15} strokeWidth={1.5} className="mt-0.5 shrink-0 text-muted-foreground" />
               <span className="min-w-0">
-                <span className="block text-[12px] font-medium text-foreground">
+                <span className="block text-[13px] font-medium text-foreground">
                   {busy === item.kind ? '导出中…' : item.label}
                 </span>
                 <span className="mt-0.5 block text-[11px] text-muted-foreground">{item.hint}</span>
@@ -581,7 +581,7 @@ function DataSection() {
             size="sm"
             onClick={() => void createBackup()}
             disabled={busy !== null || restoring}
-            className="text-[12px]"
+            className="text-[13px]"
           >
             <ArchiveRestore size={14} strokeWidth={1.5} />
             {busy === 'backup' ? '备份中…' : '创建备份'}
@@ -591,7 +591,7 @@ function DataSection() {
             size="sm"
             onClick={() => void exportDiagnostics()}
             disabled={busy !== null || restoring}
-            className="text-[12px] font-normal"
+            className="text-[13px] font-normal"
           >
             <Bug size={14} strokeWidth={1.5} />
             {busy === 'diagnostics' ? '导出中…' : '导出诊断'}
@@ -603,7 +603,7 @@ function DataSection() {
 
         <div className="mt-4 divide-y divide-border/70">
           {backups.length === 0 && (
-            <div className="py-6 text-center text-[12px] text-muted-foreground">
+            <div className="py-6 text-center text-[13px] text-muted-foreground">
               备份会保存在本机，不含 MT5 登录凭据。
             </div>
           )}
@@ -613,7 +613,7 @@ function DataSection() {
                 <div className="flex items-center gap-1.5 truncate font-mono text-[11.5px] text-foreground">
                   {item.name}
                   {item.auto && (
-                    <Badge variant="info" size="sm" className="font-sans text-[10px]">
+                    <Badge variant="info" size="sm" className="font-sans text-[11px]">
                       自动
                     </Badge>
                   )}
@@ -665,7 +665,7 @@ function DataSection() {
                 variant="outline"
                 size="sm"
                 onClick={() => void reveal(paths.exports)}
-                className="text-[12px] font-normal"
+                className="text-[13px] font-normal"
               >
                 打开导出目录
               </Button>
@@ -673,7 +673,7 @@ function DataSection() {
                 variant="outline"
                 size="sm"
                 onClick={() => void reveal(paths.backups)}
-                className="text-[12px] font-normal"
+                className="text-[13px] font-normal"
               >
                 打开备份目录
               </Button>
@@ -717,7 +717,7 @@ function Card({
           {title}
         </CardTitle>
         {description && (
-          <CardDescription className="mt-1.5 text-[12px] leading-relaxed">
+          <CardDescription className="mt-1.5 text-[13px] leading-relaxed">
             {description}
           </CardDescription>
         )}
@@ -740,7 +740,7 @@ function Row({
   return (
     <Field className="flex-row items-center justify-between gap-6 border-t border-border/70 py-3.5 first:border-t-0 first:pt-0 last:pb-0">
       <div className="min-w-0">
-        <FieldLabel className="text-[12px] font-normal leading-normal text-foreground">
+        <FieldLabel className="text-[13px] font-normal leading-normal text-foreground">
           {label}
         </FieldLabel>
         {hint && (
@@ -771,7 +771,7 @@ function Segmented<T extends string>({
             data-checked={active ? '' : undefined}
             aria-pressed={active}
             onClick={() => onChange(item.value)}
-            className="px-3 text-[12px]"
+            className="px-3 text-[13px]"
           >
             {item.label}
           </SegmentedControlItem>
@@ -793,7 +793,7 @@ function Toggle({
 
 function StatusPill({ ok, label }: { ok: boolean; label: string }) {
   return (
-    <Badge variant={ok ? 'success' : 'error'} size="sm" className="gap-1.5 text-[12px]">
+    <Badge variant={ok ? 'success' : 'error'} size="sm" className="gap-1.5 text-[13px]">
       <span className={cn('h-1.5 w-1.5 rounded-full', ok ? 'bg-success' : 'bg-destructive')} />
       {label}
     </Badge>
@@ -901,10 +901,10 @@ function AppearanceSection() {
                   </div>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-[12px] font-medium text-foreground">
+                  <span className="text-[13px] font-medium text-foreground">
                     {preview.label}
                     {value === 'system' && (
-                      <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">
+                      <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">
                         当前 {theme === 'dark' ? '深色' : '浅色'}
                       </span>
                     )}
@@ -934,7 +934,7 @@ function AppearanceSection() {
                 aria-pressed={active}
                 onClick={() => setAccentColor(preset.value)}
                 className={cn(
-                  'h-9 gap-2 px-2.5 text-[12px] font-normal sm:h-9',
+                  'h-9 gap-2 px-2.5 text-[13px] font-normal sm:h-9',
                   active && 'border-foreground bg-accent',
                 )}
               >
@@ -950,7 +950,7 @@ function AppearanceSection() {
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-border pt-3">
-          <label className="flex items-center gap-2 text-[12px] text-muted-foreground">
+          <label className="flex items-center gap-2 text-[13px] text-muted-foreground">
             自定义
             <input
               type="color"
@@ -968,14 +968,14 @@ function AppearanceSection() {
               if (event.key === 'Enter') commitHex(event.currentTarget.value);
             }}
             spellCheck={false}
-            className="w-28 font-mono text-[12px] uppercase"
+            className="w-28 font-mono text-[13px] uppercase"
             aria-label="强调色十六进制值"
           />
           <Button
             variant="outline"
             size="sm"
             onClick={() => setAccentColor(DEFAULT_ACCENT)}
-            className="text-[12px] font-normal"
+            className="text-[13px] font-normal"
           >
             恢复默认
           </Button>
@@ -1016,7 +1016,7 @@ function ChartSection() {
             }}
             items={frames.map(([value, label]) => ({ value, label }))}
           >
-            <SelectTrigger aria-label="默认周期" className="w-[92px] min-w-0 text-[12px]">
+            <SelectTrigger aria-label="默认周期" className="w-[92px] min-w-0 text-[13px]">
               <SelectValue />
             </SelectTrigger>
             <SelectPopup>
@@ -1080,15 +1080,15 @@ function TemplateSection() {
                 className="min-w-0 flex-1 text-left"
                 title={item.id === template.id ? '当前模板' : '设为当前模板'}
               >
-                <div className="flex items-center gap-1.5 text-[12px] text-foreground">
+                <div className="flex items-center gap-1.5 text-[13px] text-foreground">
                   <span className="truncate">{item.name}</span>
                   {item.id === template.id && (
-                    <span className="shrink-0 rounded bg-brand/10 px-1 py-px text-[10px] text-brand">
+                    <span className="shrink-0 rounded bg-brand/10 px-1 py-px text-[11px] text-brand">
                       当前
                     </span>
                   )}
                   {item.autoApply && (
-                    <span className="shrink-0 rounded bg-muted px-1 py-px text-[10px] text-muted-foreground">
+                    <span className="shrink-0 rounded bg-muted px-1 py-px text-[11px] text-muted-foreground">
                       下单默认
                     </span>
                   )}
@@ -1127,7 +1127,7 @@ function TemplateSection() {
             variant="outline"
             size="sm"
             onClick={() => openFreshTemplate(createTemplate)}
-            className="text-[12px] font-normal"
+            className="text-[13px] font-normal"
           >
             新建空白模板
           </Button>
@@ -1135,7 +1135,7 @@ function TemplateSection() {
             variant="outline"
             size="sm"
             onClick={() => openFreshTemplate(addTemplate)}
-            className="text-[12px] font-normal"
+            className="text-[13px] font-normal"
           >
             复制当前模板
           </Button>
@@ -1153,7 +1153,7 @@ function TemplateSection() {
             <DialogTitle className="text-[15px] font-medium">
               编辑「{editing?.name ?? ''}」
             </DialogTitle>
-            <DialogDescription className="text-[12px] leading-relaxed">
+            <DialogDescription className="text-[13px] leading-relaxed">
               风险按净值百分比或固定金额算手数；止盈按 R 倍数放置；阶段在浮盈到达对应 R 时依次执行。
             </DialogDescription>
           </DialogHeader>
@@ -1165,7 +1165,7 @@ function TemplateSection() {
               variant="outline"
               size="sm"
               onClick={closeEditor}
-              className="text-[12px] font-normal"
+              className="text-[13px] font-normal"
             >
               完成
             </Button>
@@ -1174,7 +1174,7 @@ function TemplateSection() {
       </Dialog>
 
       <Card title="模板怎么执行" description="点「启用」后带入这一单；成交后的阶段由网关管理。">
-        <ul className="space-y-2 text-[12px] leading-relaxed text-muted-foreground">
+        <ul className="space-y-2 text-[13px] leading-relaxed text-muted-foreground">
           <li>
             · 风险按「净值百分比」或「固定金额」套用，并打开自动手数；设好止损后手数自动算。
           </li>
@@ -1261,7 +1261,7 @@ function DisciplineSection() {
   if (!config) {
     return (
       <Card title="开仓纪律门禁" description="连接网关后可以在这里配置下单前的清单。">
-        <div className="text-[12px] text-muted-foreground">等待网关连接…</div>
+        <div className="text-[13px] text-muted-foreground">等待网关连接…</div>
       </Card>
     );
   }
@@ -1336,7 +1336,7 @@ function DisciplineSection() {
             size="sm"
             onClick={() => void save()}
             disabled={!dirty || saving}
-            className="text-[12px]"
+            className="text-[13px]"
           >
             {saving ? '保存中…' : '保存'}
           </Button>
@@ -1345,7 +1345,7 @@ function DisciplineSection() {
     >
       <div className="space-y-5">
         <div>
-          <div className="text-[12px] text-foreground">模式</div>
+          <div className="text-[13px] text-foreground">模式</div>
           <div className="mt-2 grid grid-cols-3 gap-2">
             {DISCIPLINE_MODES.map((item) => {
               const selected = mode === item.value;
@@ -1363,13 +1363,13 @@ function DisciplineSection() {
                 >
                   <span
                     className={cn(
-                      'block text-[12px] font-medium',
+                      'block text-[13px] font-medium',
                       selected ? 'text-foreground' : 'text-foreground/82',
                     )}
                   >
                     {item.label}
                   </span>
-                  <span className="mt-1 block text-[10px] leading-4 text-muted-foreground">
+                  <span className="mt-1 block text-[11px] leading-4 text-muted-foreground">
                     {item.hint}
                   </span>
                 </CossCard>
@@ -1392,7 +1392,7 @@ function DisciplineSection() {
             >
               <SelectTrigger
                 aria-label="当前账户的门禁模式"
-                className="h-8 min-h-8 w-[220px] min-w-0 px-2 text-[12px]"
+                className="h-8 min-h-8 w-[220px] min-w-0 px-2 text-[13px]"
               >
                 <SelectValue />
               </SelectTrigger>
@@ -1419,7 +1419,7 @@ function DisciplineSection() {
           >
             <SelectTrigger
               aria-label="默认开仓清单"
-              className="h-8 min-h-8 w-[220px] min-w-0 px-2 text-[12px]"
+              className="h-8 min-h-8 w-[220px] min-w-0 px-2 text-[13px]"
             >
               <SelectValue />
             </SelectTrigger>
@@ -1496,7 +1496,7 @@ function RiskSection() {
   if (!config || !form) {
     return (
       <Card title="交易与风控" description="连接网关后可以在这里查看和修改风控参数。">
-        <div className="text-[12px] text-muted-foreground">等待网关连接…</div>
+        <div className="text-[13px] text-muted-foreground">等待网关连接…</div>
       </Card>
     );
   }
@@ -1647,7 +1647,7 @@ function RiskSection() {
                   variant="ghost"
                   size="sm"
                   onClick={resetAllToGlobal}
-                  className="text-[12px] font-normal text-muted-foreground"
+                  className="text-[13px] font-normal text-muted-foreground"
                 >
                   全部跟随全局
                 </Button>
@@ -1660,7 +1660,7 @@ function RiskSection() {
                     setForm(base);
                     setCleared([]);
                   }}
-                  className="text-[12px] font-normal text-muted-foreground"
+                  className="text-[13px] font-normal text-muted-foreground"
                 >
                   撤销
                 </Button>
@@ -1669,7 +1669,7 @@ function RiskSection() {
                 size="sm"
                 onClick={() => setConfirm(true)}
                 disabled={!dirty || !!error || saving || (scope === 'account' && !canEditAccount)}
-                className="text-[12px]"
+                className="text-[13px]"
               >
                 <Save size={14} strokeWidth={1.5} />
                 保存风控
@@ -1701,7 +1701,7 @@ function RiskSection() {
                 disabled={scope === 'account' && !canEditAccount}
                 onChange={(event) => setValue(field.key, Number(event.target.value))}
                 aria-label={field.label}
-                className="w-24 text-right font-mono text-[12px]"
+                className="w-24 text-right font-mono text-[13px]"
               />
               {field.suffix && <span className="text-[11px] text-muted-foreground">{field.suffix}</span>}
               {scope === 'account' &&
@@ -1751,7 +1751,7 @@ function RiskSection() {
               value={breakevenOffset}
               onChange={(event) => setBreakevenOffset(Number(event.target.value))}
               aria-label="保本偏移点数"
-              className="w-24 text-right font-mono text-[12px]"
+              className="w-24 text-right font-mono text-[13px]"
             />
             <span className="text-[11px] text-muted-foreground">点</span>
           </div>
@@ -1760,7 +1760,7 @@ function RiskSection() {
           label="适用范围"
           hint="「保本」「平掉一半」立即使用；分批档位的「移保本」在添加档位时记录，之后新增的档位使用新值。"
         >
-          <span className="text-[12px] text-muted-foreground">多单加在开仓价上方，空单减在下方</span>
+          <span className="text-[13px] text-muted-foreground">多单加在开仓价上方，空单减在下方</span>
         </Row>
       </Card>
 
@@ -1769,7 +1769,7 @@ function RiskSection() {
         description="交易模式由顶部按钮切换；实盘开关打开后，实盘/美分账户才能从只读切到实盘交易。"
       >
         <Row label="当前模式">
-          <span className="text-[12px] text-foreground">
+          <span className="text-[13px] text-foreground">
             {health?.tradeMode === 'readonly'
               ? '只读'
               : health?.tradeMode === 'demo'
@@ -1781,7 +1781,7 @@ function RiskSection() {
           <div className="flex items-center gap-2">
             <span
               className={clsx(
-                'text-[12px]',
+                'text-[13px]',
                 config.allow_live ? 'text-destructive-foreground' : 'text-muted-foreground',
               )}
             >
@@ -1792,7 +1792,7 @@ function RiskSection() {
               size="sm"
               onClick={() => (config.allow_live ? void setAllowLive(false) : setLiveConfirm(true))}
               disabled={liveSaving}
-              className="text-[12px] font-medium"
+              className="text-[13px] font-medium"
             >
               {liveSaving ? '保存中…' : config.allow_live ? '关闭实盘' : '开启实盘'}
             </Button>
@@ -1800,7 +1800,7 @@ function RiskSection() {
         </Row>
         <Row label="告警通道" hint="Webhook、Telegram、飞书等第三方推送。">
           <div className="flex items-center gap-3">
-            <span className="max-w-[220px] truncate text-[12px] text-muted-foreground">
+            <span className="max-w-[220px] truncate text-[13px] text-muted-foreground">
               {config.alert_channel_names?.length
                 ? config.alert_channel_names.join('、')
                 : '未配置'}
@@ -1809,7 +1809,7 @@ function RiskSection() {
               variant="outline"
               size="sm"
               onClick={() => setSection('alerts')}
-              className="text-[12px] font-normal"
+              className="text-[13px] font-normal"
             >
               管理
             </Button>
@@ -1823,7 +1823,7 @@ function RiskSection() {
             <DialogTitle className="text-[14px] font-medium">
               {scope === 'account' ? `确认修改「${accountLabel}」的风控？` : '确认修改全局风控默认值？'}
             </DialogTitle>
-            <DialogDescription className="text-[12px] leading-relaxed">
+            <DialogDescription className="text-[13px] leading-relaxed">
               {scope === 'account'
                 ? '保存后只对当前账户立即生效；标为「恢复跟随全局」的项会删除账户覆盖。'
                 : '保存后立即生效，所有未单独覆盖的账户都会使用新的默认值。'}
@@ -1835,10 +1835,10 @@ function RiskSection() {
             ))}
           </div>
           <DialogFooter variant="bare">
-            <Button variant="outline" size="sm" onClick={() => setConfirm(false)} className="text-[12px]">
+            <Button variant="outline" size="sm" onClick={() => setConfirm(false)} className="text-[13px]">
               取消
             </Button>
-            <Button size="sm" onClick={() => void save()} disabled={saving} className="text-[12px]">
+            <Button size="sm" onClick={() => void save()} disabled={saving} className="text-[13px]">
               {saving ? '保存中…' : '确认保存'}
             </Button>
           </DialogFooter>
@@ -1849,7 +1849,7 @@ function RiskSection() {
         <DialogPopup showCloseButton={false} className="max-w-[420px]">
           <DialogHeader>
             <DialogTitle className="text-[14px] font-medium">打开实盘交易开关？</DialogTitle>
-            <DialogDescription className="text-[12px] leading-relaxed">
+            <DialogDescription className="text-[13px] leading-relaxed">
               打开后，顶部可以把实盘（含美分）账户从「只读」切到「实盘交易」，下单将使用真实资金。
               风控上限、日亏限制和急停仍然生效。
             </DialogDescription>
@@ -1859,7 +1859,7 @@ function RiskSection() {
               variant="outline"
               size="sm"
               onClick={() => setLiveConfirm(false)}
-              className="text-[12px]"
+              className="text-[13px]"
             >
               取消
             </Button>
@@ -1870,7 +1870,7 @@ function RiskSection() {
                 setLiveConfirm(false);
                 void setAllowLive(true);
               }}
-              className="text-[12px]"
+              className="text-[13px]"
             >
               确认打开
             </Button>
@@ -2220,7 +2220,7 @@ function AiSection() {
               onChange={(event) => setModel(event.target.value)}
               spellCheck={false}
               list="ai-model-options"
-              className="w-56 font-mono text-[12px]"
+              className="w-56 font-mono text-[13px]"
               aria-label="模型名"
             />
             <datalist id="ai-model-options">
@@ -2260,7 +2260,7 @@ function AiSection() {
             onChange={(event) => setBaseUrl(event.target.value)}
             spellCheck={false}
             placeholder={provider === 'compatible' ? 'https://…/v1' : '默认'}
-            className="w-56 font-mono text-[12px]"
+            className="w-56 font-mono text-[13px]"
             aria-label="Base URL"
           />
         </Row>
@@ -2280,7 +2280,7 @@ function AiSection() {
               placeholder={hasKeyForProvider ? '已保存' : '粘贴 Key'}
               spellCheck={false}
               autoComplete="off"
-              className="w-56 font-mono text-[12px]"
+              className="w-56 font-mono text-[13px]"
               aria-label="API Key"
             />
             <Button
@@ -2335,7 +2335,7 @@ function AiSection() {
             onChange={(event) =>
               setGeneration({ ...generation, temperature: Number(event.target.value) })
             }
-            className="w-24 font-mono text-[12px]"
+            className="w-24 font-mono text-[13px]"
             aria-label="温度"
           />
         </Row>
@@ -2349,7 +2349,7 @@ function AiSection() {
             onChange={(event) =>
               setGeneration({ ...generation, maxTokens: Number(event.target.value) })
             }
-            className="w-24 font-mono text-[12px]"
+            className="w-24 font-mono text-[13px]"
             aria-label="最大输出 tokens"
           />
         </Row>
@@ -2363,7 +2363,7 @@ function AiSection() {
             onChange={(event) =>
               setGeneration({ ...generation, timeoutSeconds: Number(event.target.value) })
             }
-            className="w-24 font-mono text-[12px]"
+            className="w-24 font-mono text-[13px]"
             aria-label="超时秒数"
           />
         </Row>
@@ -2376,7 +2376,7 @@ function AiSection() {
             onChange={(event) =>
               setGeneration({ ...generation, retries: Number(event.target.value) })
             }
-            className="w-24 font-mono text-[12px]"
+            className="w-24 font-mono text-[13px]"
             aria-label="失败重试次数"
           />
         </Row>
@@ -2390,7 +2390,7 @@ function AiSection() {
             step={1000}
             value={dailyTokens}
             onChange={(event) => setDailyTokens(Number(event.target.value))}
-            className="w-32 font-mono text-[12px]"
+            className="w-32 font-mono text-[13px]"
             aria-label="每日 token 上限"
           />
         </Row>
@@ -2409,7 +2409,7 @@ function AiSection() {
           {profiles.map((item) => (
             <div key={item.name} className="rounded-lg border border-border p-3">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="min-w-16 text-[12px] font-medium">{item.name}</span>
+                <span className="min-w-16 text-[13px] font-medium">{item.name}</span>
                 <Select
                   value={item.provider}
                   onValueChange={(value) => {
@@ -2520,7 +2520,7 @@ function AiSection() {
         <div className="mt-4 space-y-2">
           {AI_TASKS.map((task) => (
             <div key={task} className="flex items-center justify-between gap-3">
-              <span className="text-[12px] text-foreground">{AI_TASK_LABELS[task]}</span>
+              <span className="text-[13px] text-foreground">{AI_TASK_LABELS[task]}</span>
               <Select
                 value={routing[task]}
                 onValueChange={(value) => {
@@ -2571,7 +2571,7 @@ function AiSection() {
             rows={5}
             maxLength={2000}
             placeholder="例如：多引用规则名；语气直接，不要客套；重点讲仓位与止损。"
-            className="text-[12px] [&_textarea]:min-h-24 [&_textarea]:resize-y [&_textarea]:leading-relaxed"
+            className="text-[13px] [&_textarea]:min-h-24 [&_textarea]:resize-y [&_textarea]:leading-relaxed"
             aria-label="提示词"
           />
           <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
@@ -2589,7 +2589,7 @@ function AiSection() {
             <summary className="cursor-pointer select-none hover:text-foreground">
               查看默认模板
             </summary>
-            <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap rounded-md border border-border/60 bg-muted/50 p-2 font-mono text-[10px] leading-relaxed">
+            <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap rounded-md border border-border/60 bg-muted/50 p-2 font-mono text-[11px] leading-relaxed">
               {status?.promptTemplates?.[promptKind] ?? ''}
             </pre>
           </details>
@@ -2599,21 +2599,21 @@ function AiSection() {
       <Card title="用量与诊断" description="只统计本机实际调用；缓存命中不产生费用。">
         <div className="grid grid-cols-2 gap-3">
           <div className="rounded-lg border border-border px-3 py-2">
-            <div className="text-[10px] text-muted-foreground">本月</div>
+            <div className="text-[11px] text-muted-foreground">本月</div>
             <div className="num mt-1 font-mono text-[16px]">
               {fmtAiTokens(usage?.month.tokens ?? 0)}
             </div>
-            <div className="mt-1 text-[10px] text-muted-foreground">
+            <div className="mt-1 text-[11px] text-muted-foreground">
               入 {fmtAiTokens(usage?.month.input ?? 0)} / 出 {fmtAiTokens(usage?.month.output ?? 0)} ·{' '}
               {usage?.month.calls ?? 0} 次
             </div>
           </div>
           <div className="rounded-lg border border-border px-3 py-2">
-            <div className="text-[10px] text-muted-foreground">今日</div>
+            <div className="text-[11px] text-muted-foreground">今日</div>
             <div className="num mt-1 font-mono text-[16px]">
               {fmtAiTokens(usage?.today.tokens ?? 0)}
             </div>
-            <div className="mt-1 text-[10px] text-muted-foreground">
+            <div className="mt-1 text-[11px] text-muted-foreground">
               {usage?.today.calls ?? 0} 次 · 上限 {dailyTokens > 0 ? fmtAiTokens(dailyTokens) : '不限'}
             </div>
           </div>
@@ -2679,7 +2679,7 @@ function UpdatesSection() {
     <>
       <Card title="版本" description="桌面版通过 GitHub Releases 检查更新。">
         <Row label="网关版本">
-          <span className="font-mono text-[12px] text-foreground/82">v{health?.version ?? '—'}</span>
+          <span className="font-mono text-[13px] text-foreground/82">v{health?.version ?? '—'}</span>
         </Row>
         <Row label="手动检查">
           <Button
@@ -2687,7 +2687,7 @@ function UpdatesSection() {
             size="sm"
             onClick={() => void checkForUpdates(true)}
             disabled={!available}
-            className="text-[12px] font-normal"
+            className="text-[13px] font-normal"
           >
             <RefreshCw size={14} strokeWidth={1.5} />
             检查更新
@@ -2700,7 +2700,7 @@ function UpdatesSection() {
           title="开发模式"
           description="当前在浏览器里运行，更新功能只在 Tauri 桌面版可用。"
         >
-          <div className="text-[12px] text-muted-foreground">打包后的桌面版会自动显示更新提示。</div>
+          <div className="text-[13px] text-muted-foreground">打包后的桌面版会自动显示更新提示。</div>
         </Card>
       )}
     </>
@@ -2719,12 +2719,12 @@ function AboutSection() {
           <StatusPill ok={!!health?.connected} label={health?.connected ? '已连接' : '未连接'} />
         </Row>
         <Row label="终端">
-          <span className="text-[12px] text-muted-foreground">
+          <span className="text-[13px] text-muted-foreground">
             {terminal ? `${terminal.company} · ${terminal.name} (build ${terminal.build})` : '未连接'}
           </span>
         </Row>
         <Row label="账户类型">
-          <span className="text-[12px] text-foreground">
+          <span className="text-[13px] text-foreground">
             {account?.accountType === 'real'
               ? '实盘'
               : account?.accountType === 'demo'
@@ -2733,7 +2733,7 @@ function AboutSection() {
           </span>
         </Row>
         <Row label="交易模式">
-          <span className="text-[12px] text-foreground">
+          <span className="text-[13px] text-foreground">
             {health?.tradeMode === 'readonly'
               ? '只读'
               : health?.tradeMode === 'demo'
@@ -2761,7 +2761,7 @@ function AboutSection() {
       </Card>
 
       <Card title="快捷键">
-        <div className="grid grid-cols-[64px_1fr] gap-x-3 gap-y-2.5 text-[12px]">
+        <div className="grid grid-cols-[64px_1fr] gap-x-3 gap-y-2.5 text-[13px]">
           <Kbd>B</Kbd>
           <span className="text-muted-foreground">建立买入市价草稿</span>
           <Kbd>S</Kbd>
@@ -2832,7 +2832,7 @@ function PineSection() {
         title="Pine 脚本（实验）"
         description="在本地运行原生 Pine v5/v6 indicator 脚本，行情只来自当前 MT5 网关。"
       >
-        <div className="space-y-2 text-[12px] leading-relaxed text-muted-foreground">
+        <div className="space-y-2 text-[13px] leading-relaxed text-muted-foreground">
           <p>
             支持 plot / hline 折线、ta.*、input.* 和常用逻辑；暂不支持 plotshape、bgcolor、
             绘图对象（box/line/label）、strategy 和外部数据源，计算结果也不保证与
@@ -2846,14 +2846,14 @@ function PineSection() {
           spellCheck={false}
           placeholder={'//@version=6\nindicator("EMA 示例", overlay=true)\nlen = input.int(20, "长度")\nplot(ta.ema(close, len), "EMA", color=color.orange)'}
           aria-label="Pine 脚本源码"
-          className="mt-4 font-mono text-[12px] leading-relaxed [&_textarea]:h-56 [&_textarea]:resize-y"
+          className="mt-4 font-mono text-[13px] leading-relaxed [&_textarea]:h-56 [&_textarea]:resize-y"
         />
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <Button
             size="sm"
             onClick={() => void save()}
             disabled={busy || !source.trim()}
-            className="text-[12px]"
+            className="text-[13px]"
           >
             {busy ? '解析中…' : '保存脚本'}
           </Button>
@@ -2861,7 +2861,7 @@ function PineSection() {
             variant="ghost"
             size="sm"
             onClick={() => setSource('')}
-            className="text-[12px] font-normal text-muted-foreground"
+            className="text-[13px] font-normal text-muted-foreground"
           >
             清空
           </Button>
@@ -2869,7 +2869,7 @@ function PineSection() {
             variant="outline"
             size="sm"
             onClick={() => window.location.reload()}
-            className="ml-auto text-[12px] font-normal"
+            className="ml-auto text-[13px] font-normal"
           >
             <RefreshCw size={14} strokeWidth={1.5} />
             刷新图表
@@ -2898,13 +2898,13 @@ function PineSection() {
         description="在图表「指标」窗口搜索脚本名称即可添加；删除后已添加的指标会失效。"
       >
         {scripts.length === 0 ? (
-          <p className="text-[12px] text-muted-foreground">还没有保存的脚本。</p>
+          <p className="text-[13px] text-muted-foreground">还没有保存的脚本。</p>
         ) : (
           <div className="divide-y divide-border/70">
             {scripts.map((script) => (
               <div key={script.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[12px] text-foreground">{script.title}</div>
+                  <div className="truncate text-[13px] text-foreground">{script.title}</div>
                   <div className="mt-1 text-[11px] text-muted-foreground">
                     {script.plots.length} 条曲线 · {script.inputs.length} 个参数
                     {script.warning ? ` · ${script.warning}` : ''}

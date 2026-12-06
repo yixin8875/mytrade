@@ -99,7 +99,7 @@ export function AuditPanel() {
   return (
     <>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-[12px] text-muted-foreground">
+        <p className="text-[13px] text-muted-foreground">
           UTC 日期 · JSONL 文件 · 最多返回 300 条
         </p>
         <Button
@@ -150,7 +150,7 @@ export function AuditPanel() {
             </span>
           </div>
           {error && (
-            <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive-foreground">
+            <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive-foreground">
               读取审计日志失败：{error}
             </div>
           )}
@@ -163,7 +163,7 @@ export function AuditPanel() {
           </div>
 
           {rows.length === 0 && !loading ? (
-            <div className="px-5 py-14 text-center text-[12px] text-muted-foreground">
+            <div className="px-5 py-14 text-center text-[13px] text-muted-foreground">
               这个日期没有匹配的审计记录
             </div>
           ) : (
@@ -173,7 +173,7 @@ export function AuditPanel() {
                   key={`${record.ts}-${index}`}
                   className="group border-b border-border/70 last:border-b-0"
                 >
-                  <summary className="flex cursor-pointer list-none items-center gap-2.5 px-5 py-2.5 text-[12px] hover:bg-accent/60">
+                  <summary className="flex cursor-pointer list-none items-center gap-2.5 px-5 py-2.5 text-[13px] hover:bg-accent/60">
                     <span className="num w-[76px] shrink-0 font-mono text-[11px] text-muted-foreground">
                       {fmtClock(record.ts)}
                     </span>

@@ -83,7 +83,7 @@ export function OrderFields({
               />
               <span
                 className={clsx(
-                  'shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium',
+                  'shrink-0 rounded border px-1.5 py-0.5 text-[11px] font-medium',
                   pendingInfo.type
                     ? 'border-brand/40 bg-brand/10 text-brand'
                     : 'border-warning/40/40 bg-warning/12 text-warning-foreground',
@@ -94,7 +94,7 @@ export function OrderFields({
             </div>
             <div
               className={clsx(
-                'mt-1 text-[10px] leading-4',
+                'mt-1 text-[11px] leading-4',
                 pendingInfo.warning ? 'text-warning-foreground' : 'text-muted-foreground',
               )}
             >
@@ -120,7 +120,7 @@ export function OrderFields({
                   onClick={() => patchRisk({ mode: value })}
                   data-checked={risk.mode === value ? '' : undefined}
                   aria-pressed={risk.mode === value}
-                  className="h-7 flex-1 text-[12px]"
+                  className="h-7 flex-1 text-[13px]"
                 >
                   {label}
                 </SegmentedControlItem>
@@ -132,7 +132,7 @@ export function OrderFields({
                 <span className="text-[11px] text-muted-foreground">
                   {risk.mode === 'percent' ? '风险比例' : '风险金额'}
                 </span>
-                <span className="text-[10px] text-muted-foreground">
+                <span className="text-[11px] text-muted-foreground">
                   余额 {fmtMoney(balance)} {currency}
                 </span>
               </div>
@@ -157,7 +157,7 @@ export function OrderFields({
                     }}
                     className={clsx(inputClass, 'pr-7 text-center')}
                   />
-                  <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">
+                  <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground">
                     {risk.mode === 'percent' ? '%' : currency}
                   </span>
                 </div>
@@ -176,7 +176,7 @@ export function OrderFields({
                 <span className="text-[11px] text-warning-foreground">止损价</span>
                 <span
                   className={clsx(
-                    'text-[10px]',
+                    'text-[11px]',
                     slSet ? 'text-muted-foreground' : 'text-warning-foreground',
                   )}
                 >
@@ -203,7 +203,7 @@ export function OrderFields({
                     key={points}
                     onClick={() => applySlPoints(points)}
                     title={`按现价偏移 ${points} 点`}
-                    className="h-7 shrink-0 rounded border border-border bg-card px-1 text-[10px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                    className="h-7 shrink-0 rounded border border-border bg-card px-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
                   >
                     {points}点
                   </button>
@@ -224,7 +224,7 @@ export function OrderFields({
             <div>
               <div className="mb-1 flex items-baseline justify-between gap-2">
                 <span className="text-[11px] text-brand">止盈价</span>
-                <span className="text-[10px] text-muted-foreground">
+                <span className="text-[11px] text-muted-foreground">
                   {rrShown != null ? `1 : ${rrShown.toFixed(2)}` : '可选'}
                 </span>
               </div>
@@ -247,7 +247,7 @@ export function OrderFields({
                     key={multiple}
                     onClick={() => applyTpR(multiple)}
                     title={`按止损距离设置 ${multiple}R 止盈`}
-                    className="h-7 shrink-0 rounded border border-border bg-card px-1.5 text-[10px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                    className="h-7 shrink-0 rounded border border-border bg-card px-1.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
                   >
                     {multiple}R
                   </button>
@@ -284,7 +284,7 @@ export function OrderFields({
               />
             </div>
             {!slSet && (
-              <div className="text-[10px] leading-4 text-muted-foreground">
+              <div className="text-[11px] leading-4 text-muted-foreground">
                 填写止损价后按风险金额自动算手数
               </div>
             )}
@@ -304,7 +304,7 @@ export function OrderFields({
             <span className="text-[11px] text-muted-foreground">手数</span>
             <span
               className={clsx(
-                'rounded px-1 py-px text-[9px] font-medium',
+                'rounded px-1 py-px text-[11px] font-medium',
                 autoLots
                   ? 'bg-brand/10 text-brand'
                   : risk.auto
@@ -345,7 +345,7 @@ export function OrderFields({
             </button>
           </div>
           {risk.auto && !draft.sl && (
-            <div className="mt-1 text-[10px] leading-4 text-muted-foreground">
+            <div className="mt-1 text-[11px] leading-4 text-muted-foreground">
               设置止损后按模板风险自动算手数
             </div>
           )}
@@ -371,7 +371,7 @@ export function OrderFields({
                 key={points}
                 onClick={() => applySlPoints(points)}
                 title={`按现价偏移 ${points} 点`}
-                className="h-7 shrink-0 rounded border border-border bg-card px-1 text-[10px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="h-7 shrink-0 rounded border border-border bg-card px-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
               >
                 {points}点
               </button>
@@ -407,7 +407,7 @@ export function OrderFields({
                 key={multiple}
                 onClick={() => applyTpR(multiple)}
                 title={`按止损距离设置 ${multiple}R 止盈`}
-                className="h-7 shrink-0 rounded border border-border bg-card px-1.5 text-[10px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="h-7 shrink-0 rounded border border-border bg-card px-1.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
               >
                 {multiple}R
               </button>

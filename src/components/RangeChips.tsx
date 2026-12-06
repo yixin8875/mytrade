@@ -32,7 +32,7 @@ export function RangeChips({
           onClick={() => onChange(item.value)}
           data-checked={value === item.value ? '' : undefined}
           aria-pressed={value === item.value}
-          className="text-[12px]"
+          className="text-[13px]"
         >
           {item.label}
         </SegmentedControlItem>

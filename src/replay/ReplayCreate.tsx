@@ -249,10 +249,10 @@ export function ReplayCreate({ open, onClose }: { open: boolean; onClose: () => 
 
         <div className="min-h-0 flex-1 overflow-auto px-6">
           <section className="border-b border-border py-4">
-            <h3 className="mb-3 text-[12px] font-medium">品种与区间</h3>
+            <h3 className="mb-3 text-[13px] font-medium">品种与区间</h3>
             <div className="grid grid-cols-2 gap-3">
               <label className="col-span-2 block">
-                <span className="mb-1 block text-[10px] text-muted-foreground">品种</span>
+                <span className="mb-1 block text-[11px] text-muted-foreground">品种</span>
                 <Select
                   value={symbol}
                   onValueChange={(value) => {
@@ -278,7 +278,7 @@ export function ReplayCreate({ open, onClose }: { open: boolean; onClose: () => 
               </label>
 
               <div className="col-span-2">
-                <span className="mb-1 block text-[10px] text-muted-foreground">区间</span>
+                <span className="mb-1 block text-[11px] text-muted-foreground">区间</span>
                 <div className="flex gap-0.5 rounded-lg bg-muted p-0.5">
                   {RANGES.map((item) => (
                     <Button
@@ -298,7 +298,7 @@ export function ReplayCreate({ open, onClose }: { open: boolean; onClose: () => 
               </div>
 
               <label className="block">
-                <span className="mb-1 block text-[10px] text-muted-foreground">开始时间</span>
+                <span className="mb-1 block text-[11px] text-muted-foreground">开始时间</span>
                 <Input
                   type="datetime-local"
                   value={start}
@@ -310,7 +310,7 @@ export function ReplayCreate({ open, onClose }: { open: boolean; onClose: () => 
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-[10px] text-muted-foreground">结束时间</span>
+                <span className="mb-1 block text-[11px] text-muted-foreground">结束时间</span>
                 <Input
                   type="datetime-local"
                   value={end}
@@ -323,7 +323,7 @@ export function ReplayCreate({ open, onClose }: { open: boolean; onClose: () => 
               </label>
 
               <label className="block">
-                <span className="mb-1 block text-[10px] text-muted-foreground">默认显示周期</span>
+                <span className="mb-1 block text-[11px] text-muted-foreground">默认显示周期</span>
                 <Select
                   value={timeframe}
                   onValueChange={(value) => {
@@ -345,7 +345,7 @@ export function ReplayCreate({ open, onClose }: { open: boolean; onClose: () => 
                 </Select>
               </label>
               <div>
-                <span className="mb-1 block text-[10px] text-muted-foreground">预热根数</span>
+                <span className="mb-1 block text-[11px] text-muted-foreground">预热根数</span>
                 <div className="flex h-8.5 w-full items-center rounded-lg border border-input bg-background px-[calc(--spacing(3)-1px)] font-mono text-[11px] text-muted-foreground sm:h-7.5">
                   1,000 根 M1
                 </div>
@@ -355,8 +355,8 @@ export function ReplayCreate({ open, onClose }: { open: boolean; onClose: () => 
 
           <section className="border-b border-border py-4">
             <div className="flex items-baseline justify-between gap-4">
-              <h3 className="text-[12px] font-medium">数据覆盖</h3>
-              <span className="text-[10px] text-muted-foreground">
+              <h3 className="text-[13px] font-medium">数据覆盖</h3>
+              <span className="text-[11px] text-muted-foreground">
                 可用至 {latest ? fmtDateTime(latest) : '读取中…'}
               </span>
             </div>
@@ -375,11 +375,11 @@ export function ReplayCreate({ open, onClose }: { open: boolean; onClose: () => 
                 />
               ))}
             </div>
-            <div className="mt-1.5 flex justify-between font-mono text-[10px] text-muted-foreground">
+            <div className="mt-1.5 flex justify-between font-mono text-[11px] text-muted-foreground">
               <span>{start ? start.slice(0, 10) : '—'}</span>
               <span>{end ? end.slice(0, 10) : '—'}</span>
             </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-3.5 text-[10px] text-muted-foreground">
+            <div className="mt-2.5 flex flex-wrap items-center gap-3.5 text-[11px] text-muted-foreground">
               <span>{estimate ? `预计 ${estimate.bars.toLocaleString()} 根 M1` : '等待区间'}</span>
               <span>{estimate ? `约 ${estimate.size}` : '—'}</span>
               <span>
@@ -396,10 +396,10 @@ export function ReplayCreate({ open, onClose }: { open: boolean; onClose: () => 
           </section>
 
           <section className="border-b border-border py-4">
-            <h3 className="mb-3 text-[12px] font-medium">初始账户</h3>
+            <h3 className="mb-3 text-[13px] font-medium">初始账户</h3>
             <div className="grid grid-cols-3 gap-3">
               <label className="block">
-                <span className="mb-1 block text-[10px] text-muted-foreground">初始资金</span>
+                <span className="mb-1 block text-[11px] text-muted-foreground">初始资金</span>
                 <Input
                   value={balance}
                   onChange={(event) => setBalance(event.target.value)}
@@ -408,7 +408,7 @@ export function ReplayCreate({ open, onClose }: { open: boolean; onClose: () => 
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-[10px] text-muted-foreground">杠杆</span>
+                <span className="mb-1 block text-[11px] text-muted-foreground">杠杆</span>
                 <Input
                   value={leverage}
                   onChange={(event) => setLeverage(event.target.value)}
@@ -417,7 +417,7 @@ export function ReplayCreate({ open, onClose }: { open: boolean; onClose: () => 
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-[10px] text-muted-foreground">账户货币</span>
+                <span className="mb-1 block text-[11px] text-muted-foreground">账户货币</span>
                 <Input
                   value={currency}
                   onChange={(event) => setCurrency(event.target.value.toUpperCase())}
@@ -434,8 +434,8 @@ export function ReplayCreate({ open, onClose }: { open: boolean; onClose: () => 
               className="h-auto w-full justify-between gap-4 p-0 text-left hover:bg-transparent"
             >
               <div>
-                <h3 className="text-[12px] font-medium">成本与撮合</h3>
-                <p className="mt-1 text-[10px] font-normal text-muted-foreground">
+                <h3 className="text-[13px] font-medium">成本与撮合</h3>
+                <p className="mt-1 text-[11px] font-normal text-muted-foreground">
                   点差 {spread || '—'} points · 佣金 {commission || '0'} / 手 / 单边 · 固定点差
                 </p>
               </div>
@@ -450,7 +450,7 @@ export function ReplayCreate({ open, onClose }: { open: boolean; onClose: () => 
             {advanced && (
               <div className="mt-3 grid grid-cols-3 gap-3">
                 <label className="block">
-                  <span className="mb-1 block text-[10px] text-muted-foreground">
+                  <span className="mb-1 block text-[11px] text-muted-foreground">
                     点差（points）
                   </span>
                   <Input
@@ -461,7 +461,7 @@ export function ReplayCreate({ open, onClose }: { open: boolean; onClose: () => 
                   />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-[10px] text-muted-foreground">佣金 / 手</span>
+                  <span className="mb-1 block text-[11px] text-muted-foreground">佣金 / 手</span>
                   <Input
                     value={commission}
                     onChange={(event) => setCommission(event.target.value)}
@@ -470,7 +470,7 @@ export function ReplayCreate({ open, onClose }: { open: boolean; onClose: () => 
                   />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-[10px] text-muted-foreground">单笔风险 %</span>
+                  <span className="mb-1 block text-[11px] text-muted-foreground">单笔风险 %</span>
                   <Input
                     value={riskPercent}
                     onChange={(event) => setRiskPercent(event.target.value)}
@@ -486,7 +486,7 @@ export function ReplayCreate({ open, onClose }: { open: boolean; onClose: () => 
         <DialogFooter className="flex-row items-center justify-end gap-2 border-t border-border bg-card px-6 py-4">
           <span
             className={cn(
-              'mr-auto text-[10px]',
+              'mr-auto text-[11px]',
               error ? 'text-destructive-foreground' : 'text-muted-foreground',
             )}
           >

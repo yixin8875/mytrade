@@ -172,7 +172,7 @@ function MenuItem({
       role="menuitem"
       disabled={disabled}
       onClick={onClick}
-      className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] text-foreground outline-none hover:bg-accent focus-visible:bg-accent disabled:pointer-events-none disabled:opacity-40"
+      className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] text-foreground outline-none hover:bg-accent focus-visible:bg-accent disabled:pointer-events-none disabled:opacity-40"
     >
       {children}
     </button>
@@ -438,7 +438,7 @@ export function DrawingTemplates({
     >
       {view === 'save' ? (
         <div className="p-1.5">
-          <div className="px-0.5 pb-2 text-[12px] font-medium">保存模板为</div>
+          <div className="px-0.5 pb-2 text-[13px] font-medium">保存模板为</div>
           <input
             ref={inputRef}
             value={name}
@@ -447,7 +447,7 @@ export function DrawingTemplates({
               if (event.key === 'Enter') save();
             }}
             placeholder="模板名称"
-            className="h-8 w-full rounded-lg border border-input bg-background px-2 text-[12px] text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25"
+            className="h-8 w-full rounded-lg border border-input bg-background px-2 text-[13px] text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25"
           />
           <div className="mt-2 flex justify-end gap-1.5">
             <Button
@@ -478,7 +478,7 @@ export function DrawingTemplates({
           </MenuItem>
 
           {!selection && (
-            <div className="px-2.5 pb-1 pt-0.5 text-[10px] leading-relaxed text-muted-foreground">
+            <div className="px-2.5 pb-1 pt-0.5 text-[11px] leading-relaxed text-muted-foreground">
               在图上选择一条画线后，可保存或恢复默认样式
             </div>
           )}
@@ -493,7 +493,7 @@ export function DrawingTemplates({
             ) : (
               groups.map((group) => (
                 <div key={group.type} className="py-0.5">
-                  <div className="px-2.5 pb-0.5 pt-1 text-[10px] text-muted-foreground">
+                  <div className="px-2.5 pb-0.5 pt-1 text-[11px] text-muted-foreground">
                     {toolLabel(group.type)}
                   </div>
                   {group.items.map((template) => (
@@ -506,7 +506,7 @@ export function DrawingTemplates({
                         role="menuitem"
                         onClick={() => apply(template)}
                         title="应用到当前选中的画线"
-                        className="min-w-0 flex-1 truncate px-2.5 py-1.5 text-left text-[12px] text-foreground outline-none"
+                        className="min-w-0 flex-1 truncate px-2.5 py-1.5 text-left text-[13px] text-foreground outline-none"
                       >
                         {template.name}
                       </button>

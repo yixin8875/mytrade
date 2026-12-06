@@ -192,7 +192,7 @@ export function TradeReviewDrawer({
                 <span className="text-[18px] font-medium">{detail.trade.symbol}</span>
                 <span
                   className={cn(
-                    'text-[12px]',
+                    'text-[13px]',
                     detail.trade.side === 'buy'
                       ? 'text-success-foreground'
                       : 'text-destructive-foreground',
@@ -203,7 +203,7 @@ export function TradeReviewDrawer({
                 <span className={cn('num font-mono text-[16px]', signedClass(detail.trade.profit))}>
                   {fmtSigned(detail.trade.profit)}
                 </span>
-                <span className="num font-mono text-[12px] text-muted-foreground">
+                <span className="num font-mono text-[13px] text-muted-foreground">
                   {fmtR(detail.trade.r)}
                 </span>
               </div>
@@ -242,7 +242,7 @@ export function TradeReviewDrawer({
         </header>
 
         {error && (
-          <div className="mx-5 mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive-foreground">
+          <div className="mx-5 mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive-foreground">
             {error}
           </div>
         )}
@@ -272,7 +272,7 @@ export function TradeReviewDrawer({
                   ...detail.playbooks.map((book) => ({ value: book.id, label: book.name })),
                 ]}
               >
-                <SelectTrigger aria-label="策略" className="h-8 w-full text-[12px]">
+                <SelectTrigger aria-label="策略" className="h-8 w-full text-[13px]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectPopup>
@@ -298,7 +298,7 @@ export function TradeReviewDrawer({
                 </div>
               )}
               {selectedBook?.description && (
-                <p className="mt-2 text-[12px] leading-relaxed text-muted-foreground">
+                <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
                   {selectedBook.description}
                 </p>
               )}
@@ -319,7 +319,7 @@ export function TradeReviewDrawer({
                 {detail.preTrade.rules.length > 0 ? (
                   <div className="mt-2 space-y-1.5">
                     {detail.preTrade.rules.map((item) => (
-                      <div key={item.rule} className="flex items-center gap-2 text-[12px]">
+                      <div key={item.rule} className="flex items-center gap-2 text-[13px]">
                         {item.followed === true ? (
                           <Check
                             size={13}
@@ -352,7 +352,7 @@ export function TradeReviewDrawer({
                         >
                           {item.rule}
                         </span>
-                        <span className="shrink-0 text-[10px] text-muted-foreground">
+                        <span className="shrink-0 text-[11px] text-muted-foreground">
                           {item.followed === true
                             ? '遵守'
                             : item.followed === false
@@ -372,7 +372,7 @@ export function TradeReviewDrawer({
                     破例理由：{detail.preTrade.reason}
                   </p>
                 )}
-                <p className="mt-2 text-[10px] leading-4 text-muted-foreground">
+                <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
                   这是下单时的只读快照，之后修改或归档清单不会改变这里。
                 </p>
               </section>
@@ -435,7 +435,7 @@ export function TradeReviewDrawer({
                 value={mistakes}
                 onChange={(event) => setMistakes(event.target.value)}
                 placeholder="追单、提前离场、移动止损…（顿号或逗号分隔）"
-                className="h-8 text-[12px]"
+                className="h-8 text-[13px]"
                 maxLength={200}
               />
             </section>
@@ -450,7 +450,7 @@ export function TradeReviewDrawer({
                 placeholder="当时看到了什么？按计划做了吗？下次怎么改？"
                 rows={5}
                 maxLength={4000}
-                className="text-[12px] [&_textarea]:min-h-24 [&_textarea]:resize-y [&_textarea]:leading-relaxed"
+                className="text-[13px] [&_textarea]:min-h-24 [&_textarea]:resize-y [&_textarea]:leading-relaxed"
               />
             </section>
           </div>
@@ -476,14 +476,14 @@ export function TradeReviewDrawer({
             )}
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={onClose} className="h-8 text-[12px]">
+            <Button variant="outline" size="sm" onClick={onClose} className="h-8 text-[13px]">
               关闭
             </Button>
             <Button
               size="sm"
               onClick={() => void save()}
               disabled={!detail || saving}
-              className="h-8 text-[12px]"
+              className="h-8 text-[13px]"
             >
               {saving ? '保存中…' : '保存复盘'}
             </Button>
@@ -510,7 +510,7 @@ function RuleRow({
   ];
   return (
     <div className="flex items-center gap-2 rounded-lg border border-border px-2.5 py-2">
-      <span className="min-w-0 flex-1 text-[12px] leading-snug text-foreground/80">{rule}</span>
+      <span className="min-w-0 flex-1 text-[13px] leading-snug text-foreground/80">{rule}</span>
       <div className="flex shrink-0 items-center gap-0.5 rounded-md border border-border p-0.5">
         {options.map((option) => {
           const Icon = option.icon;

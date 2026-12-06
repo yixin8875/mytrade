@@ -98,11 +98,11 @@ export function ExecutionsSection({ days }: { days: number }) {
                   : ''}
           </p>
         </div>
-        {loading && <span className="text-[12px] text-muted-foreground">读取中…</span>}
+        {loading && <span className="text-[13px] text-muted-foreground">读取中…</span>}
       </header>
 
       {error && (
-          <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive-foreground">
+          <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive-foreground">
             读取执行质量失败：{error}
           </div>
         )}
@@ -158,7 +158,7 @@ export function ExecutionsSection({ days }: { days: number }) {
                 {stats?.bySymbol.length ?? 0} 个品种 · 点击行看日志
               </span>
             </div>
-            <Table className="w-full border-collapse text-[12px]">
+            <Table className="w-full border-collapse text-[13px]">
               <TableHeader>
                 <TableRow className="border-0 text-left text-[11px] text-muted-foreground hover:bg-transparent">
                   <TableHead className="h-auto px-5 py-2 font-normal">品种</TableHead>
@@ -215,7 +215,7 @@ export function ExecutionsSection({ days }: { days: number }) {
                 ))}
                 {(stats?.bySymbol.length ?? 0) === 0 && (
                   <TableRow>
-                    <TableCell colSpan={6} className="px-5 py-10 text-center text-[12px] text-muted-foreground">
+                    <TableCell colSpan={6} className="px-5 py-10 text-center text-[13px] text-muted-foreground">
                       {loading ? '读取中…' : '暂无数据，下一笔下单后开始统计'}
                     </TableCell>
                   </TableRow>
@@ -234,12 +234,12 @@ export function ExecutionsSection({ days }: { days: number }) {
             <div className="divide-y divide-border/70">
               {(stats?.rejectReasons ?? []).map((item) => (
                 <div key={item.key} className="flex items-start justify-between gap-3 px-5 py-2.5">
-                  <span className="break-all text-[12px] text-foreground/80">{item.key}</span>
+                  <span className="break-all text-[13px] text-foreground/80">{item.key}</span>
                   <span className="num shrink-0 font-mono text-[11px] text-muted-foreground">{item.count}</span>
                 </div>
               ))}
               {(stats?.rejectReasons.length ?? 0) === 0 && (
-                <div className="px-5 py-10 text-center text-[12px] text-muted-foreground">
+                <div className="px-5 py-10 text-center text-[13px] text-muted-foreground">
                   {loading ? '读取中…' : '没有拒单'}
                 </div>
               )}
@@ -254,7 +254,7 @@ export function ExecutionsSection({ days }: { days: number }) {
               {stats ? `${stats.rows.length} 条` : '—'}
             </span>
           </div>
-          <Table className="w-full min-w-[900px] border-collapse text-[12px]">
+          <Table className="w-full min-w-[900px] border-collapse text-[13px]">
             <TableHeader>
               <TableRow className="border-0 text-left text-[11px] text-muted-foreground hover:bg-transparent">
                 <TableHead className="h-auto px-5 py-2 font-normal">时间</TableHead>
@@ -354,7 +354,7 @@ export function ExecutionsSection({ days }: { days: number }) {
               ))}
               {(stats?.rows.length ?? 0) === 0 && (
                 <TableRow>
-                  <TableCell colSpan={10} className="px-5 py-10 text-center text-[12px] text-muted-foreground">
+                  <TableCell colSpan={10} className="px-5 py-10 text-center text-[13px] text-muted-foreground">
                     {loading ? '读取中…' : '暂无请求记录'}
                   </TableCell>
                 </TableRow>
@@ -384,7 +384,7 @@ function Metric({
 }) {
   return (
     <div className="readout-cell">
-      <div className="text-[12px] text-muted-foreground">{label}</div>
+      <div className="text-[13px] text-muted-foreground">{label}</div>
       <div
         className={cn(
           'num mt-1.5 font-mono text-[24px] font-medium leading-none tracking-[-0.01em]',

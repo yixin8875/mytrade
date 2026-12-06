@@ -51,7 +51,7 @@ function Metric({
 }
 
 function CardTitle({ children }: { children: ReactNode }) {
-  return <span className="text-[12px] font-semibold text-foreground/80">{children}</span>;
+  return <span className="text-[13px] font-semibold text-foreground/80">{children}</span>;
 }
 
 /** 设置 → 诊断分区：本机稳定性观测（只读，不上传） */
@@ -115,7 +115,7 @@ export function StabilityPanel() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-[14px] font-medium">稳定性观测</h2>
-          <p className="mt-1 text-[12px] text-muted-foreground">
+          <p className="mt-1 text-[13px] text-muted-foreground">
             本机 SQLite 记录，保留 90 天；按本机时区归日，只观测不自动处理。轮询类只读命令成功时不逐条入库，只保留错误与慢调用。
           </p>
         </div>
@@ -153,13 +153,13 @@ export function StabilityPanel() {
       </div>
 
       {error && (
-        <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive-foreground">
+        <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive-foreground">
           读取稳定性数据失败：{error}
         </div>
       )}
 
       {!data && !loading && !error && (
-        <Card className="mt-4 px-5 py-10 text-center text-[12px] text-muted-foreground">
+        <Card className="mt-4 px-5 py-10 text-center text-[13px] text-muted-foreground">
           连接网关后显示稳定性数据
         </Card>
       )}
@@ -365,7 +365,7 @@ export function StabilityPanel() {
               </span>
             </div>
             {data.recent.length === 0 ? (
-              <div className="px-5 py-10 text-center text-[12px] text-muted-foreground">
+              <div className="px-5 py-10 text-center text-[13px] text-muted-foreground">
                 这段时间没有 warn / error 事件
               </div>
             ) : (
@@ -375,7 +375,7 @@ export function StabilityPanel() {
                     key={`${event.ts}-${index}`}
                     className="group border-b border-border/70 last:border-b-0"
                   >
-                    <summary className="flex cursor-pointer list-none items-center gap-2.5 px-5 py-2.5 text-[12px] hover:bg-accent/60">
+                    <summary className="flex cursor-pointer list-none items-center gap-2.5 px-5 py-2.5 text-[13px] hover:bg-accent/60">
                       <span className="num w-[76px] shrink-0 font-mono text-[11px] text-muted-foreground">
                         {fmtClock(event.ts)}
                       </span>

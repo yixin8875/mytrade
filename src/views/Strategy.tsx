@@ -190,7 +190,7 @@ export function StrategyView() {
         </header>
 
         {error && (
-          <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive-foreground">
+          <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive-foreground">
             读取失败：{error}
           </div>
         )}
@@ -209,7 +209,7 @@ export function StrategyView() {
                 {adherence.accounts.map((account) => (
                   <div
                     key={account.login}
-                    className="rounded-md border border-border/60 px-3 py-2 text-[12px]"
+                    className="rounded-md border border-border/60 px-3 py-2 text-[13px]"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate">{account.accountLabel}</span>
@@ -228,7 +228,7 @@ export function StrategyView() {
                         {fmtPct(account.rate)}
                       </span>
                     </div>
-                    <div className="mt-1 text-[10px] text-muted-foreground">
+                    <div className="mt-1 text-[11px] text-muted-foreground">
                       {account.total} 笔关联 · 已评估 {account.evaluated} 笔
                       {!account.timezoneKnown && ' · 时区未知'}
                     </div>
@@ -297,7 +297,7 @@ export function StrategyView() {
                 onDelete={() => void removeBook(selectedBook)}
               />
             ) : (
-              <Card className="flex items-center justify-center px-6 py-16 text-[12px] text-muted-foreground">
+              <Card className="flex items-center justify-center px-6 py-16 text-[13px] text-muted-foreground">
                 {loading ? '读取中…' : '选择左侧一本策略查看遵守度'}
               </Card>
             )}
@@ -337,14 +337,14 @@ function BookDetail({
           <div className="flex items-center gap-2">
             <h2 className="text-[16px] font-medium">{book.name}</h2>
             {book.archived_at && (
-              <span className="flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">
+              <span className="flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">
                 <Archive size={10} strokeWidth={1.8} />
                 已归档
               </span>
             )}
           </div>
           {book.description && (
-            <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">{book.description}</p>
+            <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">{book.description}</p>
           )}
         </div>
         <div className="flex items-center gap-2">
@@ -409,7 +409,7 @@ function BookDetail({
       )}
 
       {hint && (
-        <div className="mx-5 -mt-1 mb-4 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[12px] text-warning-foreground">
+        <div className="mx-5 -mt-1 mb-4 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[13px] text-warning-foreground">
           {hint}。遵守度只统计已勾选的规则，不把「没评估」当成「遵守」。
         </div>
       )}
@@ -419,7 +419,7 @@ function BookDetail({
         </div>
       )}
 
-      <Table className="w-full min-w-[640px] border-collapse text-[12px]">
+      <Table className="w-full min-w-[640px] border-collapse text-[13px]">
         <TableHeader>
           <TableRow className="border-y border-border text-left text-[11px] text-muted-foreground hover:bg-transparent">
             <TableHead className="h-auto px-5 py-2 font-normal">规则</TableHead>
@@ -433,7 +433,7 @@ function BookDetail({
         <TableBody>
           {stats.ruleStats.length === 0 && (
             <TableRow>
-              <TableCell colSpan={6} className="px-5 py-10 text-center text-[12px] text-muted-foreground">
+              <TableCell colSpan={6} className="px-5 py-10 text-center text-[13px] text-muted-foreground">
                 这本策略还没有规则。点「编辑」加上进出场条件。
               </TableCell>
             </TableRow>
@@ -496,7 +496,7 @@ function DetailStat({
       <div className={cn('num mt-1.5 font-mono text-[19px] font-medium leading-none', tone)}>
         {value}
       </div>
-      <div className="mt-2 truncate text-[10px] text-muted-foreground">{hint ?? ' '}</div>
+      <div className="mt-2 truncate text-[11px] text-muted-foreground">{hint ?? ' '}</div>
     </div>
   );
 }
@@ -506,7 +506,7 @@ function EmptyState({ onCreate }: { onCreate: () => void }) {
     <Card className="mt-6 flex flex-col items-center px-8 py-16 text-center">
       <ListChecks size={28} strokeWidth={1.3} className="text-muted-foreground" />
       <h2 className="mt-4 text-[15px] font-medium">先把一套做法写下来</h2>
-      <p className="mt-2 max-w-[420px] text-[12px] leading-relaxed text-muted-foreground">
+      <p className="mt-2 max-w-[420px] text-[13px] leading-relaxed text-muted-foreground">
         策略手册只做两件事：记录你认可的进场 / 出场条件，和让每笔交易回答「我按它做了吗」。
         规则不要写结果（要盈利），要写可核对的动作（等回调到前高再进）。
       </p>

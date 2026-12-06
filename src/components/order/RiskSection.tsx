@@ -38,7 +38,7 @@ export function RiskSection({
                   data-checked={active ? '' : undefined}
                   aria-pressed={active}
                   onClick={() => patchRisk({ mode: value })}
-                  className="h-7 flex-1 text-[12px]"
+                  className="h-7 flex-1 text-[13px]"
                 >
                   {label}
                 </SegmentedControlItem>
@@ -62,7 +62,7 @@ export function RiskSection({
               onClick={() => patchRisk({ auto: !risk.auto })}
               aria-pressed={risk.auto}
               className={cn(
-                'h-8 w-[92px] shrink-0 text-[12px]',
+                'h-8 w-[92px] shrink-0 text-[13px]',
                 risk.auto && 'border-brand/40 bg-brand/10 text-brand hover:bg-brand/10',
               )}
             >

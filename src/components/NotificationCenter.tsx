@@ -210,7 +210,7 @@ export function NotificationCenter() {
     >
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
         <Bell size={14} strokeWidth={1.5} className="text-muted-foreground" />
-        <span className="text-[12px] font-medium text-foreground">通知中心</span>
+        <span className="text-[13px] font-medium text-foreground">通知中心</span>
         {notices.length > 0 && (
           <span className="num font-mono text-[11px] text-muted-foreground">{notices.length}</span>
         )}
@@ -249,7 +249,7 @@ export function NotificationCenter() {
               : '一键平掉全部仓位并禁止再开仓'
           }
           className={cn(
-            'h-8 justify-start gap-2 px-2.5 text-[12px] font-normal',
+            'h-8 justify-start gap-2 px-2.5 text-[13px] font-normal',
             halted && 'border-warning/40 bg-warning/10 text-warning-foreground',
             (!terminal || busy) && 'cursor-not-allowed opacity-40',
           )}
@@ -262,7 +262,7 @@ export function NotificationCenter() {
           size="sm"
           onClick={goRoutines}
           title="打开今天的三分钟总结"
-          className="h-8 justify-start gap-2 px-2.5 text-[12px] font-normal"
+          className="h-8 justify-start gap-2 px-2.5 text-[13px] font-normal"
         >
           <ClipboardCheck size={14} strokeWidth={1.5} />
           盘后总结
@@ -272,7 +272,7 @@ export function NotificationCenter() {
           size="sm"
           onClick={goChallenge}
           title="查看挑战目标与风险预算"
-          className="h-8 justify-start gap-2 px-2.5 text-[12px] font-normal"
+          className="h-8 justify-start gap-2 px-2.5 text-[13px] font-normal"
         >
           <Target size={14} strokeWidth={1.5} />
           挑战进度
@@ -282,7 +282,7 @@ export function NotificationCenter() {
           size="sm"
           onClick={goAlerts}
           title="打开交易台的价格告警面板"
-          className="h-8 justify-start gap-2 px-2.5 text-[12px] font-normal"
+          className="h-8 justify-start gap-2 px-2.5 text-[13px] font-normal"
         >
           <BellRing size={14} strokeWidth={1.5} />
           价格告警
@@ -291,7 +291,7 @@ export function NotificationCenter() {
 
       <div className="min-h-0 flex-1 overflow-auto">
         {notices.length === 0 && (
-          <div className="px-4 py-10 text-center text-[12px] leading-relaxed text-muted-foreground">
+          <div className="px-4 py-10 text-center text-[13px] leading-relaxed text-muted-foreground">
             暂时没有通知。
             <br />
             风控停机、连接中断和挑战状态变化会记录在这里。
@@ -302,13 +302,13 @@ export function NotificationCenter() {
           return (
             <div
               key={notice.id}
-              className="flex items-start gap-2.5 border-b border-border/60 px-4 py-2.5 text-[12px] last:border-b-0"
+              className="flex items-start gap-2.5 border-b border-border/60 px-4 py-2.5 text-[13px] last:border-b-0"
             >
               <span className={cn('mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full', style.dot)} />
               <span className={cn('min-w-0 flex-1 leading-relaxed', style.text)}>
                 {notice.text}
               </span>
-              <span className="num mt-0.5 shrink-0 font-mono text-[10px] text-muted-foreground">
+              <span className="num mt-0.5 shrink-0 font-mono text-[11px] text-muted-foreground">
                 {clockOf(notice.at)}
               </span>
             </div>
@@ -316,7 +316,7 @@ export function NotificationCenter() {
         })}
       </div>
 
-      <div className="shrink-0 border-t border-border px-4 py-2 text-[10.5px] leading-relaxed text-muted-foreground">
+      <div className="shrink-0 border-t border-border px-4 py-2 text-[11px] leading-relaxed text-muted-foreground">
         通知只保留本次运行，最多 {NOTICE_LIMIT} 条；桌面弹窗沿用「设置 → 告警 → 桌面通知」。
       </div>
     </aside>

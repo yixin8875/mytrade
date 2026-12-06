@@ -4,7 +4,7 @@ import { Button } from '../ui/button';
 import { Kbd as CossKbd } from '../ui/kbd';
 
 export const inputClass =
-  'h-8 w-full min-w-0 rounded-lg border border-input bg-card px-2 font-mono text-[12px] text-foreground outline-none transition-[border-color,box-shadow,background-color] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:opacity-60';
+  'h-8 w-full min-w-0 rounded-lg border border-input bg-card px-2 font-mono text-[13px] text-foreground outline-none transition-[border-color,box-shadow,background-color] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:opacity-60';
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -66,7 +66,7 @@ export function RuleButton({
       size="xs"
       onClick={onClick}
       className={cn(
-        'h-5 rounded border px-1 text-[10px] leading-none',
+        'h-5 rounded border px-1 text-[11px] leading-none',
         active ? activeClass : 'border-transparent text-muted-foreground hover:bg-accent',
       )}
     >

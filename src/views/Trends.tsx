@@ -150,7 +150,7 @@ function RollCard({
         </span>
       </div>
       {notice ? (
-        <div className="flex h-[150px] items-center justify-center px-5 text-center text-[12px] leading-relaxed text-muted-foreground">
+        <div className="flex h-[150px] items-center justify-center px-5 text-center text-[13px] leading-relaxed text-muted-foreground">
           {loading ? '读取中…' : notice}
         </div>
       ) : (
@@ -282,7 +282,7 @@ function ScatterCard({
 
       {notice ? (
         <div className="px-5 py-6">
-          <p className="text-[12px] text-muted-foreground">{loading ? '读取中…' : notice}</p>
+          <p className="text-[13px] text-muted-foreground">{loading ? '读取中…' : notice}</p>
           {recent.length > 0 && (
             <Table className="mt-3 w-full text-[11px]">
               <TableHeader>
@@ -386,7 +386,7 @@ function ScatterCard({
               </>
             )}
           </svg>
-          <div className="mt-2 flex items-center justify-between text-[10px] text-muted-foreground">
+          <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
             <div className="flex gap-3">
               {geometry &&
                 durationTicks(geometry.maxMinutes).map((tick) => (
@@ -419,7 +419,7 @@ function ScatterCard({
               </div>
             </div>
           ) : (
-            <p className="mt-2 text-[10px] text-muted-foreground">
+            <p className="mt-2 text-[11px] text-muted-foreground">
               点一个散点查看这笔交易，并可直接打开当时的回放。
             </p>
           )}

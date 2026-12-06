@@ -199,7 +199,7 @@ export function LayoutPickerButton() {
           style={{ maxHeight: 'min(70vh, 520px)' }}
         >
           <div className="mb-2 flex items-baseline justify-between px-1">
-            <span className="text-[12px] font-medium text-foreground">图表布局</span>
+            <span className="text-[13px] font-medium text-foreground">图表布局</span>
             <span className="num font-mono text-[11px] text-muted-foreground">
               {preset.count} 图 · {preset.label}
             </span>

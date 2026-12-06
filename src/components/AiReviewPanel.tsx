@@ -377,7 +377,7 @@ export function AiReviewPanel({ date, target, onSelectDate }: Props) {
             </button>
           )}
           {showRaw && preview && (
-            <pre className="mt-2 max-h-64 overflow-auto rounded-md border border-border/60 bg-background/60 p-2 font-mono text-[10px] leading-relaxed text-muted-foreground">
+            <pre className="mt-2 max-h-64 overflow-auto rounded-md border border-border/60 bg-background/60 p-2 font-mono text-[11px] leading-relaxed text-muted-foreground">
               {JSON.stringify(preview.payload, null, 2)}
             </pre>
           )}
@@ -411,7 +411,7 @@ export function AiReviewPanel({ date, target, onSelectDate }: Props) {
                     {section.title}
                   </div>
                 )}
-                <ul className="mt-1 space-y-1 text-[12px] leading-relaxed text-foreground/82">
+                <ul className="mt-1 space-y-1 text-[13px] leading-relaxed text-foreground/82">
                   {section.lines.map((line, lineIndex) => (
                     <li key={lineIndex} className="flex gap-1.5">
                       <span className="text-muted-foreground">·</span>
@@ -422,7 +422,7 @@ export function AiReviewPanel({ date, target, onSelectDate }: Props) {
               </div>
             ))}
           </div>
-          <div className="mt-3 flex items-center gap-3 text-[10px] text-muted-foreground">
+          <div className="mt-3 flex items-center gap-3 text-[11px] text-muted-foreground">
             <span>{fmtWhen(result.generatedAt)}</span>
             <span>{result.model}</span>
             {result.usage && (
@@ -462,7 +462,7 @@ export function AiReviewPanel({ date, target, onSelectDate }: Props) {
                   className={cn('transition-transform', chatOpen && 'rotate-180')}
                 />
               </button>
-              <span className="text-[10px] text-muted-foreground">
+              <span className="text-[11px] text-muted-foreground">
                 只基于这份复盘回答，不新增数据
               </span>
             </div>
@@ -473,13 +473,13 @@ export function AiReviewPanel({ date, target, onSelectDate }: Props) {
                   <div
                     key={index}
                     className={cn(
-                      'rounded-lg border px-3 py-2 text-[12px] leading-relaxed',
+                      'rounded-lg border px-3 py-2 text-[13px] leading-relaxed',
                       item.role === 'user'
                         ? 'ml-8 border-border bg-muted/40'
                         : 'mr-8 border-border/60 bg-background',
                     )}
                   >
-                    <div className="text-[10px] text-muted-foreground">
+                    <div className="text-[11px] text-muted-foreground">
                       {item.role === 'user' ? '你' : 'AI'}
                     </div>
                     <div className="mt-0.5 whitespace-pre-wrap text-foreground/82">
@@ -525,7 +525,7 @@ export function AiReviewPanel({ date, target, onSelectDate }: Props) {
                       }}
                       placeholder="继续问这份复盘…"
                       maxLength={500}
-                      className="h-8 text-[12px]"
+                      className="h-8 text-[13px]"
                       aria-label="追问内容"
                     />
                     <Button

@@ -769,7 +769,7 @@ export function ChartChips({
                   {mark.priceText && !tight && (
                     <span
                       data-r-price={mark.text}
-                      className="absolute right-9 -top-[7px] whitespace-nowrap font-mono text-[10px] tabular-nums text-muted-foreground"
+                      className="absolute right-9 -top-[7px] whitespace-nowrap font-mono text-[11px] tabular-nums text-muted-foreground"
                     >
                       {mark.priceText}
                     </span>
@@ -815,7 +815,7 @@ export function ChartChips({
             style={{ top: pull.y, right: pull.right, backgroundColor: pull.color }}
           >
             <span
-              className="mr-1 rounded-[2px] px-1 text-[9px] font-semibold leading-[13px]"
+              className="mr-1 rounded-[2px] px-1 text-[11px] font-semibold leading-[13px]"
               style={{ backgroundColor: 'rgba(255,255,255,0.92)', color: pull.color }}
             >
               {pull.label}
@@ -846,7 +846,7 @@ export function ChartChips({
           >
             {chip.tags?.map((tag) => {
               const tagClass = clsx(
-                'mr-1 rounded-[2px] px-1 text-[9px] font-semibold leading-[13px]',
+                'mr-1 rounded-[2px] px-1 text-[11px] font-semibold leading-[13px]',
                 tag.muted ? 'bg-black/20 text-white' : undefined,
                 (tag.onClick || tag.pull) && 'hover:bg-white/40',
                 tag.onClick && 'cursor-pointer',

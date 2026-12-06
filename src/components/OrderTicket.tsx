@@ -481,7 +481,7 @@ export function OrderTicket() {
           <div className="truncate text-[13px] font-semibold text-foreground">
             {symbol || '下单'}
           </div>
-          <div className="truncate text-[10px] leading-tight text-muted-foreground">
+          <div className="truncate text-[11px] leading-tight text-muted-foreground">
             {info?.description ?? (ready ? '选择品种' : '等待 MT5 连接')}
           </div>
         </div>
@@ -508,19 +508,19 @@ export function OrderTicket() {
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-4 pt-2">
         <div className="flex items-end justify-between gap-2">
           <div>
-            <div className="text-[10px] text-muted-foreground">卖出 · Bid</div>
+            <div className="text-[11px] text-muted-foreground">卖出 · Bid</div>
             <div className="num font-mono text-[19px] font-medium leading-none text-destructive-foreground">
               {fmtPrice(bid, digits)}
             </div>
           </div>
-          <div className="pb-0.5 text-center text-[10px] leading-tight text-muted-foreground">
+          <div className="pb-0.5 text-center text-[11px] leading-tight text-muted-foreground">
             <div>点差</div>
             <div className="num font-mono text-[11px] text-muted-foreground">
               {preview ? `${preview.spreadPoints.toFixed(0)}` : '—'}
             </div>
           </div>
           <div className="text-right">
-            <div className="text-[10px] text-muted-foreground">买入 · Ask</div>
+            <div className="text-[11px] text-muted-foreground">买入 · Ask</div>
             <div className="num font-mono text-[19px] font-medium leading-none text-success-foreground">
               {fmtPrice(ask, digits)}
             </div>
@@ -532,7 +532,7 @@ export function OrderTicket() {
             onClick={() => setModeMenu(!modeMenu)}
             aria-haspopup="menu"
             aria-expanded={modeMenu}
-            className="flex h-8 w-full items-center justify-between rounded-lg border border-border bg-card px-2.5 text-[12px] text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
+            className="flex h-8 w-full items-center justify-between rounded-lg border border-border bg-card px-2.5 text-[13px] text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
           >
             <span className="flex items-center gap-1.5">
               <span className="text-muted-foreground">下单模式</span>
@@ -567,8 +567,8 @@ export function OrderTicket() {
                     )}
                   />
                   <span className="min-w-0">
-                    <span className="block text-[12px] text-foreground">{label}</span>
-                    <span className="block text-[10px] leading-tight text-muted-foreground">{hint}</span>
+                    <span className="block text-[13px] text-foreground">{label}</span>
+                    <span className="block text-[11px] leading-tight text-muted-foreground">{hint}</span>
                   </span>
                 </button>
               ))}
@@ -588,7 +588,7 @@ export function OrderTicket() {
             title="以市价卖出"
           >
             <span className="text-[13px] font-medium">卖出</span>
-            <span className="num font-mono text-[12px] leading-none">
+            <span className="num font-mono text-[13px] leading-none">
               {fmtPrice(bid, digits)}
             </span>
           </Button>
@@ -602,7 +602,7 @@ export function OrderTicket() {
             title="以市价买入"
           >
             <span className="text-[13px] font-medium">买入</span>
-            <span className="num font-mono text-[12px] leading-none">
+            <span className="num font-mono text-[13px] leading-none">
               {fmtPrice(ask, digits)}
             </span>
           </Button>
@@ -622,7 +622,7 @@ export function OrderTicket() {
                 onClick={() => setOrderMode(pending)}
                 data-checked={selected ? '' : undefined}
                 aria-pressed={selected}
-                className="h-7 flex-1 text-[12px]"
+                className="h-7 flex-1 text-[13px]"
               >
                 {label}
               </SegmentedControlItem>
@@ -732,7 +732,7 @@ export function OrderTicket() {
             : '挂单价格高于 / 低于市价时自动切换停损或限价；按住线上 TP / SL 徽标上下拖动即可设置保护。'}
         </p>
 
-        <div className="space-y-1.5 rounded-lg bg-muted px-3 py-2.5 text-[12px]">
+        <div className="space-y-1.5 rounded-lg bg-muted px-3 py-2.5 text-[13px]">
           <PreviewRow label="保证金" value={fmtMoney(preview?.margin)} />
           <PreviewRow
             label="风险"
@@ -767,12 +767,12 @@ export function OrderTicket() {
           disabled={!ready || !info || pendingBlocked || riskNeedsSl}
           title={riskNeedsSl ? '先填写止损价，手数会按风险金额自动算' : undefined}
           className={clsx(
-            'mt-auto h-10 w-full rounded-lg text-[13px] font-medium text-white outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background',
-            draft.side === 'buy'
-              ? 'bg-success-solid hover:bg-success-solid-hover'
-              : 'bg-destructive-solid hover:bg-destructive-solid-hover',
-            (!ready || !info || pendingBlocked || riskNeedsSl) &&
-              'cursor-not-allowed opacity-40',
+            'mt-auto h-10 w-full rounded-lg text-[13px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background',
+            !ready || !info || pendingBlocked || riskNeedsSl
+              ? 'cursor-not-allowed border border-border bg-muted text-muted-foreground'
+              : draft.side === 'buy'
+                ? 'bg-success-solid text-white hover:bg-success-solid-hover'
+                : 'bg-destructive-solid text-white hover:bg-destructive-solid-hover',
           )}
         >
           {buttonText}

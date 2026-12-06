@@ -114,7 +114,7 @@ function Section({
             {title}
           </CardTitle>
           {description && (
-            <CardDescription className="mt-1.5 max-w-[620px] text-[12px] leading-relaxed">
+            <CardDescription className="mt-1.5 max-w-[620px] text-[13px] leading-relaxed">
               {description}
             </CardDescription>
           )}
@@ -336,7 +336,7 @@ export function AccountManager() {
               size="sm"
               onClick={() => void refresh()}
               disabled={!gatewayOnline}
-              className="text-[12px] font-normal"
+              className="text-[13px] font-normal"
             >
               <RefreshCw size={14} strokeWidth={1.5} />
               刷新
@@ -345,7 +345,7 @@ export function AccountManager() {
               size="sm"
               onClick={() => setDraft(newDraft(active))}
               disabled={!gatewayOnline}
-              className="text-[12px]"
+              className="text-[13px]"
             >
               <Plus size={14} strokeWidth={1.5} />
               添加账户
@@ -392,7 +392,7 @@ export function AccountManager() {
                   value={draft.label}
                   placeholder="主账户"
                   onChange={(event) => setDraft({ ...draft, label: event.target.value })}
-                  className="text-[12px]"
+                  className="text-[13px]"
                 />
               </Field>
               <Field label="MT5 登录号">
@@ -402,7 +402,7 @@ export function AccountManager() {
                   value={draft.login}
                   placeholder="10000001"
                   onChange={(event) => setDraft({ ...draft, login: event.target.value })}
-                  className="font-mono text-[12px]"
+                  className="font-mono text-[13px]"
                 />
               </Field>
               <Field label="服务器" hint="必须与 MT5 登录窗口里的服务器名一致">
@@ -410,7 +410,7 @@ export function AccountManager() {
                   value={draft.server}
                   placeholder="Broker-Demo"
                   onChange={(event) => setDraft({ ...draft, server: event.target.value })}
-                  className="text-[12px]"
+                  className="text-[13px]"
                 />
               </Field>
               <Field label="终端路径" hint="通常以 terminal64.exe 结尾">
@@ -439,7 +439,7 @@ export function AccountManager() {
                   disabled={draft.clearPassword}
                   placeholder={editing?.hasPassword ? '••••••••' : 'MT5 登录密码'}
                   onChange={(event) => setDraft({ ...draft, password: event.target.value })}
-                  className={cn('text-[12px]', draft.clearPassword && 'opacity-40')}
+                  className={cn('text-[13px]', draft.clearPassword && 'opacity-40')}
                 />
               </Field>
               <div className="flex items-end pb-1">
@@ -471,7 +471,7 @@ export function AccountManager() {
                 size="sm"
                 onClick={() => void save()}
                 loading={busy === 'save'}
-                className="text-[12px]"
+                className="text-[13px]"
               >
                 保存
               </Button>
@@ -479,7 +479,7 @@ export function AccountManager() {
                 variant="outline"
                 size="sm"
                 onClick={() => setDraft(null)}
-                className="text-[12px] font-normal"
+                className="text-[13px] font-normal"
               >
                 取消
               </Button>
@@ -492,7 +492,7 @@ export function AccountManager() {
 
         <div className="mt-4 divide-y divide-border/70 border-t border-border">
           {accounts.length === 0 && (
-            <div className="py-8 text-center text-[12px] leading-relaxed text-muted-foreground">
+            <div className="py-8 text-center text-[13px] leading-relaxed text-muted-foreground">
               没有读取到账户信息。
               <br />
               请确认网关已启动；升级后需要重启一次网关。
@@ -636,7 +636,7 @@ export function AccountManager() {
         title="自动登录说明"
         icon={<KeyRound size={16} strokeWidth={1.5} className="text-muted-foreground" />}
       >
-        <ul className="space-y-2 text-[12px] leading-relaxed text-muted-foreground">
+        <ul className="space-y-2 text-[13px] leading-relaxed text-muted-foreground">
           <li>· 保存密码后，网关启动时会先连接终端，再用登录号/服务器/密码登录目标账户。</li>
           <li>· 同一 terminal64.exe 可配置多个账户；切换会改变该终端当前登录的账户。</li>
           <li>· 希望多个账户同时在线时，请为每个账户使用不同的 terminal64.exe 路径。</li>

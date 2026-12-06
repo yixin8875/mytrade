@@ -162,12 +162,12 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
             </div>
             {replaySession ? (
               <>
-                <div className="mt-1 truncate text-[12px] leading-tight">{replaySession.name}</div>
+                <div className="mt-1 truncate text-[13px] leading-tight">{replaySession.name}</div>
                 <div className="mt-1.5 flex items-baseline justify-between gap-2">
                   <span className="num font-mono text-[19px] font-medium leading-none tracking-tight">
                     {fmtMoney(replaySession.equity)}
                   </span>
-                  <span className="num font-mono text-[10px] text-muted-foreground">
+                  <span className="num font-mono text-[11px] text-muted-foreground">
                     {Math.round(sessionProgress(replaySession) * 100)}%
                   </span>
                 </div>
@@ -292,7 +292,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
             <Eye size={16} strokeWidth={1.5} className="text-muted-foreground" />
           )}
           <span className="flex-1">隐私模式</span>
-          <span className="text-[10px] text-muted-foreground">
+          <span className="text-[11px] text-muted-foreground">
             {privacy ? (masked ? '已遮金额' : '交易台不遮') : '关'}
           </span>
         </Button>
@@ -391,7 +391,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
                 {badge > 0 && (
                   <Badge
                     size="sm"
-                    className="absolute -right-1 -top-1 h-4 min-w-4 rounded-full px-1 font-mono text-[9px] leading-none"
+                    className="absolute -right-1 -top-1 h-4 min-w-4 rounded-full px-1 font-mono text-[11px] leading-none"
                   >
                     {badge > 99 ? '99' : badge}
                   </Badge>
@@ -424,7 +424,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
             {unreadNotices > 0 && (
               <Badge
                 size="sm"
-                className="absolute -right-1 -top-1 h-4 min-w-4 rounded-full px-1 font-mono text-[9px] leading-none"
+                className="absolute -right-1 -top-1 h-4 min-w-4 rounded-full px-1 font-mono text-[11px] leading-none"
               >
                 {unreadNotices > 99 ? '99' : unreadNotices}
               </Badge>

@@ -156,7 +156,7 @@ export function RoutinesView() {
         </header>
 
         {error && (
-          <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive-foreground">
+          <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive-foreground">
             读取失败：{error}
           </div>
         )}
@@ -166,7 +166,7 @@ export function RoutinesView() {
             <ListChecks size={26} strokeWidth={1.4} className="text-muted-foreground" />
             <div>
               <p className="text-[14px] font-medium">还没有例行清单</p>
-              <p className="mt-1 text-[12px] text-muted-foreground">
+              <p className="mt-1 text-[13px] text-muted-foreground">
                 先套用一套常用的盘前 / 盘中 / 盘后动作，之后随时可以改。
               </p>
             </div>
@@ -206,7 +206,7 @@ export function RoutinesView() {
                     <div className="text-[13px] font-medium">
                       {day ? dateLabel(day.date, day.today) : '—'}
                     </div>
-                    <div className="num font-mono text-[10px] text-muted-foreground">{day?.date ?? ''}</div>
+                    <div className="num font-mono text-[11px] text-muted-foreground">{day?.date ?? ''}</div>
                   </div>
                   <Tooltip>
                     <TooltipTrigger
@@ -232,7 +232,7 @@ export function RoutinesView() {
                 </div>
                 <div className="flex items-center gap-3">
                   {day && !day.editable && (
-                    <span className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                    <span className="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">
                       只读
                     </span>
                   )}
@@ -243,7 +243,7 @@ export function RoutinesView() {
                         style={{ width: `${Math.round((day?.summary.rate ?? 0) * 100)}%` }}
                       />
                     </div>
-                    <span className="num font-mono text-[12px] text-muted-foreground">
+                    <span className="num font-mono text-[13px] text-muted-foreground">
                       {day ? `${day.summary.done}/${day.summary.total}` : '—'}
                       <span className="ml-1 text-muted-foreground">
                         {rateText(day?.summary.rate ?? null)}
@@ -265,7 +265,7 @@ export function RoutinesView() {
               ))}
 
               {day && day.items.length === 0 && (
-                <p className="px-1 text-[12px] text-muted-foreground">
+                <p className="px-1 text-[13px] text-muted-foreground">
                   这一天没有需要执行的例行。
                   {day.editable ? '可以在「管理清单」里调整星期安排。' : ''}
                 </p>
@@ -319,7 +319,7 @@ function PhaseLane({
         </span>
       </div>
       {items.length === 0 ? (
-        <p className="px-4 py-3 text-[12px] text-muted-foreground">这一组今天没有安排</p>
+        <p className="px-4 py-3 text-[13px] text-muted-foreground">这一组今天没有安排</p>
       ) : (
         <ul className="divide-y divide-border/60">
           {items.map((item) => (
@@ -353,7 +353,7 @@ function PhaseLane({
                   {item.title}
                 </span>
                 {item.weekdays.length < 7 && (
-                  <span className="shrink-0 text-[10px] text-muted-foreground">
+                  <span className="shrink-0 text-[11px] text-muted-foreground">
                     {weekdayMaskText(item.weekdays)}
                   </span>
                 )}
@@ -396,7 +396,7 @@ function Heatmap({ heat }: { heat: RoutineHeatmap | null }) {
         <div className="flex gap-2">
           <div className="flex flex-col justify-between py-[1px]">
             {WEEKDAYS.map((label) => (
-              <span key={label} className="h-[14px] text-[9px] leading-[14px] text-muted-foreground">
+              <span key={label} className="h-[14px] text-[11px] leading-[14px] text-muted-foreground">
                 {label}
               </span>
             ))}
@@ -428,7 +428,7 @@ function Heatmap({ heat }: { heat: RoutineHeatmap | null }) {
             )}
           </div>
         </div>
-        <div className="mt-3 flex items-center justify-between text-[10px] text-muted-foreground">
+        <div className="mt-3 flex items-center justify-between text-[11px] text-muted-foreground">
           <span>越接近绿色完成度越高</span>
           <div className="flex items-center gap-1">
             <span className="h-[10px] w-[10px] rounded-[2px] bg-border/25" />
@@ -554,7 +554,7 @@ function RoutineManager({
         </DialogHeader>
 
         <DialogPanel className="space-y-2">
-          {list === null && <p className="text-[12px] text-muted-foreground">读取中…</p>}
+          {list === null && <p className="text-[13px] text-muted-foreground">读取中…</p>}
           {active.map((routine) => {
             const key = String(routine.id);
             const draft = drafts[key];
@@ -576,7 +576,7 @@ function RoutineManager({
             );
           })}
           {list !== null && active.length === 0 && !creating && (
-            <p className="py-4 text-center text-[12px] text-muted-foreground">还没有例行，先加一条。</p>
+            <p className="py-4 text-center text-[13px] text-muted-foreground">还没有例行，先加一条。</p>
           )}
 
           {creating ? (
@@ -613,7 +613,7 @@ function RoutineManager({
                 {archived.map((routine) => (
                   <div
                     key={routine.id}
-                    className="flex items-center justify-between rounded border border-border/60 px-3 py-1.5 text-[12px] text-muted-foreground"
+                    className="flex items-center justify-between rounded border border-border/60 px-3 py-1.5 text-[13px] text-muted-foreground"
                   >
                     <span className="truncate">
                       {PHASE_LABELS[routine.phase]} · {routine.title}
@@ -685,7 +685,7 @@ function DraftRow({
               title={`周${label}`}
               size="icon-xs"
               variant={on ? 'default' : 'ghost'}
-              className="size-[22px] text-[10px]"
+              className="size-[22px] text-[11px]"
             >
               {label}
             </Button>

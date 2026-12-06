@@ -366,12 +366,12 @@ function Metric({ label, value, tone }: { label: string; value: string; tone?: n
 
 function GroupTable({ rows }: { rows: GroupRow[] }) {
   if (rows.length === 0) {
-    return <p className="px-4 py-8 text-center text-[12px] text-muted-foreground">当前筛选没有交易</p>;
+    return <p className="px-4 py-8 text-center text-[13px] text-muted-foreground">当前筛选没有交易</p>;
   }
   return (
-    <Table className="w-full text-[12px]">
+    <Table className="w-full text-[13px]">
       <TableHeader>
-        <TableRow className="border-b border-border text-left text-[10px] text-muted-foreground hover:bg-transparent">
+        <TableRow className="border-b border-border text-left text-[11px] text-muted-foreground hover:bg-transparent">
           <TableHead className="h-auto px-4 py-2 font-normal">分组</TableHead>
           <TableHead className="h-auto px-2 py-2 text-right font-normal">笔数</TableHead>
           <TableHead className="h-auto px-2 py-2 text-right font-normal">净盈亏</TableHead>
@@ -416,7 +416,7 @@ function CrossMatrix({
   metric: CrossMetric;
 }) {
   if (rows.length === 0 || cols.length === 0) {
-    return <p className="px-4 py-8 text-center text-[12px] text-muted-foreground">当前筛选没有交易</p>;
+    return <p className="px-4 py-8 text-center text-[13px] text-muted-foreground">当前筛选没有交易</p>;
   }
   const format = (value: number | null) => {
     if (value == null) return '—';
@@ -470,7 +470,7 @@ function CrossMatrix({
                     title={`${row} × ${col} · ${cell.count} 笔`}
                   >
                     {format(cell.value)}
-                    <span className="ml-0.5 text-[9px] text-muted-foreground">({cell.count})</span>
+                    <span className="ml-0.5 text-[11px] text-muted-foreground">({cell.count})</span>
                   </TableCell>
                 );
               })}

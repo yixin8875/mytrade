@@ -119,7 +119,7 @@ export function WatchlistPanel() {
   return (
     <section className="flex h-full min-h-0 flex-col bg-card" data-panel="watchlist">
       <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border px-3">
-        <span className="text-[12px] font-semibold text-foreground">
+        <span className="text-[13px] font-semibold text-foreground">
           行情
           <span className="num ml-1.5 font-mono text-[11px] font-normal text-muted-foreground">
             {watchlist.length}
@@ -160,12 +160,12 @@ export function WatchlistPanel() {
                       }}
                       placeholder="搜索品种 / 名称"
                       aria-label="搜索可添加品种"
-                      className="h-6 min-w-0 flex-1 bg-transparent text-[12px] text-foreground outline-none placeholder:text-muted-foreground"
+                      className="h-6 min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
                     />
                   </div>
                   <div className="max-h-64 overflow-y-auto py-1">
                     {candidates.length === 0 && (
-                      <div className="px-3 py-4 text-center text-[12px] text-muted-foreground">
+                      <div className="px-3 py-4 text-center text-[13px] text-muted-foreground">
                         没有匹配的品种
                       </div>
                     )}
@@ -175,7 +175,7 @@ export function WatchlistPanel() {
                         onClick={() => addSymbol(item.name)}
                         className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:bg-accent"
                       >
-                        <span className="w-[72px] shrink-0 text-[12px] font-medium text-foreground">
+                        <span className="w-[72px] shrink-0 text-[13px] font-medium text-foreground">
                           {item.name}
                         </span>
                         <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
@@ -248,7 +248,7 @@ export function WatchlistPanel() {
         </SegmentedControl>
       </div>
 
-      <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_52px_52px_48px] items-center gap-1 border-y border-border bg-muted/60 px-2 py-1 text-[10px] text-muted-foreground">
+      <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_52px_52px_48px] items-center gap-1 border-y border-border bg-muted/60 px-2 py-1 text-[11px] text-muted-foreground">
         <span>品种</span>
         <span className="text-right">卖价</span>
         <span className="text-right">买价</span>
@@ -305,7 +305,7 @@ export function WatchlistPanel() {
                     >
                       {name}
                     </div>
-                    <div className="truncate text-[10px] leading-tight text-muted-foreground">
+                    <div className="truncate text-[11px] leading-tight text-muted-foreground">
                       {info?.description ?? row?.description ?? ''}
                     </div>
                   </div>
@@ -342,7 +342,7 @@ export function WatchlistPanel() {
         })}
       </div>
 
-      <div className="shrink-0 border-t border-border px-2 py-1.5 text-[10px] leading-tight text-muted-foreground">
+      <div className="shrink-0 border-t border-border px-2 py-1.5 text-[11px] leading-tight text-muted-foreground">
         点差按「点」计，涨跌幅按 D1 开盘价；蓝点=持仓，琥珀点=挂单。
       </div>
     </section>

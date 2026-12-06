@@ -161,7 +161,7 @@ export function TopBar() {
         onClick={() => setCalendarOpen(!calendarOpen)}
         aria-pressed={calendarOpen}
         title="财经日历"
-        className="gap-1.5 px-2 font-normal text-[12px]"
+        className="gap-1.5 px-2 font-normal text-[13px]"
       >
         <CalendarDays size={14} strokeWidth={1.5} />
         日历
@@ -173,7 +173,7 @@ export function TopBar() {
         onClick={() => setAiOpen(!aiOpen)}
         aria-pressed={aiOpen}
         title="AI 盘面 / 行情研判"
-        className="gap-1.5 px-2 font-normal text-[12px]"
+        className="gap-1.5 px-2 font-normal text-[13px]"
       >
         <Sparkles size={14} strokeWidth={1.5} />
         AI 盘面
@@ -181,7 +181,7 @@ export function TopBar() {
 
       <AccountSwitcher />
 
-      <div className="flex shrink-0 items-baseline gap-1.5 border-l border-border pl-3 font-mono text-[12px]">
+      <div className="flex shrink-0 items-baseline gap-1.5 border-l border-border pl-3 font-mono text-[13px]">
         <span className="font-sans text-[11px] text-muted-foreground">余额</span>
         <span className="num">{fmtMoney(account?.balance)}</span>
       </div>
@@ -193,7 +193,7 @@ export function TopBar() {
         >
           <span className={clsx('h-1.5 w-1.5 rounded-full', tone.dot)} />
           <div className="leading-tight">
-            <div className={clsx('num font-mono text-[12px]', tone.text)}>
+            <div className={clsx('num font-mono text-[13px]', tone.text)}>
               今日 {fmtSigned(riskStatus.dayPnl)}
               {riskStatus.dailyLossLimit > 0 && (
                 <span className="ml-1 text-muted-foreground">/ -{fmtMoney(riskStatus.dailyLossLimit)}</span>
@@ -223,7 +223,7 @@ export function TopBar() {
             : '一键平掉全部仓位并禁止再开仓'
         }
         className={cn(
-          'shrink-0 px-2.5 text-[12px]',
+          'shrink-0 px-2.5 text-[13px]',
           halted && 'border-warning/40 bg-warning/10 text-warning-foreground hover:bg-warning/15',
           (!terminal || busy === 'kill') && 'cursor-not-allowed opacity-40',
         )}
@@ -244,7 +244,7 @@ export function TopBar() {
               : '切换只读 / 模拟可交易'
         }
         className={cn(
-          'px-2.5 text-[12px]',
+          'px-2.5 text-[13px]',
           !confirmLive && mode === 'readonly' && 'bg-muted text-muted-foreground',
           !confirmLive && mode === 'demo' && 'border-success/35 bg-success/10 text-success-foreground',
           !confirmLive &&

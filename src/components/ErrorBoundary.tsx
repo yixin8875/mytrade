@@ -42,14 +42,14 @@ export class ErrorBoundary extends Component<Props, State> {
           </pre>
           <div className="mt-4 flex gap-2">
             <Button
-              className="h-9 flex-1 text-[12px]"
+              className="h-9 flex-1 text-[13px]"
               onClick={() => window.location.reload()}
             >
               重新加载
             </Button>
             <Button
               variant="outline"
-              className="h-9 flex-1 text-[12px]"
+              className="h-9 flex-1 text-[13px]"
               onClick={() => void downloadDiagnostics(gateway)}
             >
               导出诊断

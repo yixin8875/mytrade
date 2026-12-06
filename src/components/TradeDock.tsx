@@ -59,7 +59,7 @@ const TABS: { key: DockTab; label: string }[] = [
 ];
 
 // 操作列要同时放下「保本 / 平掉一半 / 平仓」三个按钮。
-// 按钮的 text-[10px] 会被基类的 sm:text-sm 顶成 14px，所以还要加 sm:text-[10px]
+// 按钮的 text-[11px] 会被基类的 sm:text-sm 顶成 14px，所以还要加 sm:text-[11px]
 // 压回 10px；否则三个按钮约 144px，90px 的操作列装不下，会向左盖住盈亏数字。
 // 其余列按比例分配宽度并带最小宽度：窗口变窄时一起收缩、变宽时一起铺开，
 // 不会像固定 112px + 单列 1fr 那样把空档全堆在「品种/方向」和「手数」之间。
@@ -553,9 +553,9 @@ export function TradeDock() {
             className="h-full w-full justify-start gap-0.5 rounded-none px-0"
           >
             {TABS.map((tab) => (
-              <TabsTab key={tab.key} value={tab.key} className="h-6 gap-1.5 px-3 text-[12px]">
+              <TabsTab key={tab.key} value={tab.key} className="h-6 gap-1.5 px-3 text-[13px]">
                 {tab.label}
-                <span className="num font-mono text-[10px] text-muted-foreground">
+                <span className="num font-mono text-[11px] text-muted-foreground">
                   {counts[tab.key]}
                 </span>
               </TabsTab>
@@ -659,7 +659,7 @@ export function TradeDock() {
             <>
               <div
                 className={clsx(
-                  'sticky top-0 z-[1] grid items-center gap-2 border-b border-border bg-card px-2 py-1 text-[10px] text-muted-foreground',
+                  'sticky top-0 z-[1] grid items-center gap-2 border-b border-border bg-card px-2 py-1 text-[11px] text-muted-foreground',
                   GRID_POSITION,
                 )}
               >
@@ -673,7 +673,7 @@ export function TradeDock() {
                 <span className="text-right">操作</span>
               </div>
               {positions.length === 0 && (
-                <div className="px-3 py-4 text-[12px] text-muted-foreground">当前没有持仓</div>
+                <div className="px-3 py-4 text-[13px] text-muted-foreground">当前没有持仓</div>
               )}
               {positions.map((position) => {
                 const info = infoOf(position.symbol);
@@ -707,7 +707,7 @@ export function TradeDock() {
                       >
                         <span
                           className={clsx(
-                            'rounded px-1 py-0.5 text-[10px] font-medium',
+                            'rounded px-1 py-0.5 text-[11px] font-medium',
                             position.side === 'buy'
                               ? 'bg-success/10 text-success-foreground'
                               : 'bg-destructive/10 text-destructive-foreground',
@@ -743,7 +743,7 @@ export function TradeDock() {
                           size="xs"
                           onClick={() => void breakeven(position)}
                           disabled={busy === position.ticket}
-                          className="shrink-0 px-1 text-[10px] sm:text-[10px] text-muted-foreground"
+                          className="shrink-0 px-1 text-[11px] sm:text-[11px] text-muted-foreground"
                         >
                           保本
                         </Button>
@@ -753,7 +753,7 @@ export function TradeDock() {
                           onClick={() => void closeHalf(position)}
                           disabled={busy === position.ticket}
                           className={clsx(
-                            'shrink-0 px-1 text-[10px] sm:text-[10px]',
+                            'shrink-0 px-1 text-[11px] sm:text-[11px]',
                             confirmHalf !== position.ticket && 'text-muted-foreground',
                           )}
                         >
@@ -765,7 +765,7 @@ export function TradeDock() {
                           onClick={() => void close(position.ticket)}
                           disabled={busy === position.ticket}
                           className={clsx(
-                            'shrink-0 px-1 text-[10px] sm:text-[10px]',
+                            'shrink-0 px-1 text-[11px] sm:text-[11px]',
                             confirmClose !== position.ticket &&
                               'text-destructive-foreground hover:bg-destructive/10',
                           )}
@@ -778,7 +778,7 @@ export function TradeDock() {
                     {expanded && (
                       <div className="grid grid-cols-[1fr_1fr_1fr] gap-3 border-t border-border/60 bg-muted/40 px-3 py-2">
                         <div>
-                          <div className="mb-1 text-[10px] text-muted-foreground">止损 / 止盈</div>
+                          <div className="mb-1 text-[11px] text-muted-foreground">止损 / 止盈</div>
                           <div className="flex items-center gap-1">
                             <input
                               value={slInput}
@@ -798,7 +798,7 @@ export function TradeDock() {
                               size="xs"
                               onClick={() => void saveStops(position)}
                               disabled={busy === position.ticket}
-                              className="px-2 text-[10px]"
+                              className="px-2 text-[11px]"
                             >
                               保存
                             </Button>
@@ -806,7 +806,7 @@ export function TradeDock() {
                         </div>
 
                         <div>
-                          <div className="mb-1 text-[10px] text-muted-foreground">
+                          <div className="mb-1 text-[11px] text-muted-foreground">
                             移动止损
                             {position.trailing ? `（${position.trailing.distancePoints} 点）` : ''}
                           </div>
@@ -818,13 +818,13 @@ export function TradeDock() {
                               aria-label={`${position.symbol} 移动止损距离`}
                               className="h-6 w-[64px] rounded border border-border bg-card px-1.5 font-mono text-[11px] text-foreground outline-none focus:border-brand"
                             />
-                            <span className="text-[10px] text-muted-foreground">点</span>
+                            <span className="text-[11px] text-muted-foreground">点</span>
                             <Button
                               variant="secondary"
                               size="xs"
                               onClick={() => void applyTrailing(position)}
                               disabled={busy === position.ticket}
-                              className="px-2 text-[10px]"
+                              className="px-2 text-[11px]"
                             >
                               {position.trailing ? '更新' : '启动'}
                             </Button>
@@ -834,7 +834,7 @@ export function TradeDock() {
                                 size="xs"
                                 onClick={() => void clearTrailing(position)}
                                 disabled={busy === position.ticket}
-                                className="px-1.5 text-[10px] text-muted-foreground hover:text-destructive-foreground"
+                                className="px-1.5 text-[11px] text-muted-foreground hover:text-destructive-foreground"
                               >
                                 取消
                               </Button>
@@ -844,7 +844,7 @@ export function TradeDock() {
 
                         <div>
                           <div
-                            className="mb-1 flex items-center gap-1.5 text-[10px] text-muted-foreground"
+                            className="mb-1 flex items-center gap-1.5 text-[11px] text-muted-foreground"
                             title="比例按开仓手数计；有最终止盈时它也算一份"
                           >
                             分批止盈
@@ -873,7 +873,7 @@ export function TradeDock() {
                                   ? '先预览再确认；加档会自动均分未完成档位和最终止盈'
                                   : '剩余比例不足，无法再加一档'
                               }
-                              className="px-2 text-[10px]"
+                              className="px-2 text-[11px]"
                             >
                               ＋ 加一档
                             </Button>
@@ -886,7 +886,7 @@ export function TradeDock() {
                                 activeCloseSteps(position.plan).length === 0
                               }
                               title="按剩余预算均分未完成档；有最终止盈时它也占一份"
-                              className="px-1.5 text-[10px] text-muted-foreground"
+                              className="px-1.5 text-[11px] text-muted-foreground"
                             >
                               均分
                             </Button>
@@ -896,14 +896,14 @@ export function TradeDock() {
                                 size="xs"
                                 onClick={() => void clearPlan(position)}
                                 disabled={busy === position.ticket}
-                                className="px-1.5 text-[10px] text-muted-foreground hover:text-destructive-foreground"
+                                className="px-1.5 text-[11px] text-muted-foreground hover:text-destructive-foreground"
                               >
                                 清空
                               </Button>
                             )}
                             {planDraft?.ticket === position.ticket && (
                               <div
-                                className="flex flex-wrap items-center gap-1 rounded border border-brand/40 bg-card px-1.5 py-0.5 font-mono text-[10px]"
+                                className="flex flex-wrap items-center gap-1 rounded border border-brand/40 bg-card px-1.5 py-0.5 font-mono text-[11px]"
                                 aria-label="新增分批预览"
                               >
                                 <span className="text-muted-foreground">新档</span>
@@ -941,7 +941,7 @@ export function TradeDock() {
                                   })()}
                                 </span>
                                 {planTarget && planTarget.perStep >= 1 && (
-                                  <span className="basis-full text-[10px] text-muted-foreground">
+                                  <span className="basis-full text-[11px] text-muted-foreground">
                                     均分后每档 {planTarget.perStep}%
                                     {planTarget.entries.length > 0 &&
                                       `（已有 ${planTarget.entries.length} 档将改为 ${planTarget.perStep}%）`}
@@ -958,7 +958,7 @@ export function TradeDock() {
                                   size="xs"
                                   onClick={() => void confirmPlanDraft(position)}
                                   disabled={busy === position.ticket}
-                                  className="px-1.5 text-[10px]"
+                                  className="px-1.5 text-[11px]"
                                 >
                                   确认
                                 </Button>
@@ -966,7 +966,7 @@ export function TradeDock() {
                                   variant="ghost"
                                   size="xs"
                                   onClick={() => setPlanDraft(null)}
-                                  className="px-1.5 text-[10px] text-muted-foreground"
+                                  className="px-1.5 text-[11px] text-muted-foreground"
                                 >
                                   取消
                                 </Button>
@@ -976,7 +976,7 @@ export function TradeDock() {
                               <span
                                 key={step.id}
                                 className={clsx(
-                                  'flex items-center gap-1 rounded bg-card px-1.5 py-0.5 font-mono text-[10px]',
+                                  'flex items-center gap-1 rounded bg-card px-1.5 py-0.5 font-mono text-[11px]',
                                   step.done || step.skipped
                                     ? 'text-muted-foreground line-through'
                                     : 'text-foreground',
@@ -1047,7 +1047,7 @@ export function TradeDock() {
             <>
               <div
                 className={clsx(
-                  'sticky top-0 z-[1] grid items-center gap-2 border-b border-border bg-card px-2 py-1 text-[10px] text-muted-foreground',
+                  'sticky top-0 z-[1] grid items-center gap-2 border-b border-border bg-card px-2 py-1 text-[11px] text-muted-foreground',
                   GRID_ORDER,
                 )}
               >
@@ -1061,7 +1061,7 @@ export function TradeDock() {
                 <span className="text-right">操作</span>
               </div>
               {orders.length === 0 && (
-                <div className="px-3 py-4 text-[12px] text-muted-foreground">当前没有挂单</div>
+                <div className="px-3 py-4 text-[13px] text-muted-foreground">当前没有挂单</div>
               )}
               {orders.map((order) => {
                 const info = infoOf(order.symbol);
@@ -1075,7 +1075,7 @@ export function TradeDock() {
                     )}
                   >
                     <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">
+                      <span className="rounded bg-muted px-1 py-0.5 text-[11px] text-muted-foreground">
                         {order.side === 'buy' ? '买' : '卖'}
                       </span>
                       <span className="truncate font-medium text-foreground">{order.symbol}</span>
@@ -1099,7 +1099,7 @@ export function TradeDock() {
                         variant="ghost"
                         size="xs"
                         onClick={() => void cancelOrderWithUndo(order, notify)}
-                        className="shrink-0 px-1 text-[10px] sm:text-[10px] text-destructive-foreground hover:bg-destructive/10"
+                        className="shrink-0 px-1 text-[11px] sm:text-[11px] text-destructive-foreground hover:bg-destructive/10"
                       >
                         撤单
                       </Button>
@@ -1114,7 +1114,7 @@ export function TradeDock() {
             <>
               <div
                 className={clsx(
-                  'sticky top-0 z-[1] grid items-center gap-2 border-b border-border bg-card px-2 py-1 text-[10px] text-muted-foreground',
+                  'sticky top-0 z-[1] grid items-center gap-2 border-b border-border bg-card px-2 py-1 text-[11px] text-muted-foreground',
                   GRID_DEAL,
                 )}
               >
@@ -1128,7 +1128,7 @@ export function TradeDock() {
                 <span className="text-right">类型</span>
               </div>
               {deals.length === 0 && (
-                <div className="px-3 py-4 text-[12px] text-muted-foreground">
+                <div className="px-3 py-4 text-[13px] text-muted-foreground">
                   {loading ? '加载成交记录…' : '最近 7 天没有成交'}
                 </div>
               )}
@@ -1155,7 +1155,7 @@ export function TradeDock() {
                   <span className="num text-right font-mono text-muted-foreground">
                     {fmtMoney(deal.commission + deal.swap)}
                   </span>
-                  <span className="text-right text-[10px] text-muted-foreground">
+                  <span className="text-right text-[11px] text-muted-foreground">
                     {deal.entry === 0 ? '开仓' : deal.entry === 1 ? '平仓' : '—'}
                   </span>
                 </div>
@@ -1167,7 +1167,7 @@ export function TradeDock() {
             <>
               <div
                 className={clsx(
-                  'sticky top-0 z-[1] grid items-center gap-2 border-b border-border bg-card px-2 py-1 text-[10px] text-muted-foreground',
+                  'sticky top-0 z-[1] grid items-center gap-2 border-b border-border bg-card px-2 py-1 text-[11px] text-muted-foreground',
                   GRID_CLOSED,
                 )}
               >
@@ -1181,7 +1181,7 @@ export function TradeDock() {
                 <span className="text-right">持续</span>
               </div>
               {closed.length === 0 && (
-                <div className="px-3 py-4 text-[12px] text-muted-foreground">
+                <div className="px-3 py-4 text-[13px] text-muted-foreground">
                   {loading ? '加载已平仓记录…' : '最近 30 天没有已平仓交易'}
                 </div>
               )}
@@ -1210,7 +1210,7 @@ export function TradeDock() {
                     <span className={clsx('num text-right font-mono', signedClass(net))}>
                       {fmtSigned(net)}
                     </span>
-                    <span className="text-right text-[10px] text-muted-foreground">
+                    <span className="text-right text-[11px] text-muted-foreground">
                       {closedByLabel(row.closed_by)}
                     </span>
                     <span className="num text-right font-mono text-muted-foreground">

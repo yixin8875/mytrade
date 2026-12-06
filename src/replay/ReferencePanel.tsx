@@ -47,7 +47,7 @@ export function ReferenceSummary({
   return (
     <div
       className={cn(
-        'grid grid-cols-2 gap-x-3 gap-y-1.5 text-[10px] text-muted-foreground',
+        'grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px] text-muted-foreground',
         className,
       )}
     >
@@ -191,28 +191,28 @@ export function ReferencePanel({
   return (
     <div className="pb-4">
       {session.dataSource === 'demo' && (
-        <div className="mx-5 mt-3 rounded-[8px] bg-warning/10 px-3 py-2 text-[10px] leading-4 text-warning-foreground">
+        <div className="mx-5 mt-3 rounded-[8px] bg-warning/10 px-3 py-2 text-[11px] leading-4 text-warning-foreground">
           演示数据 · 不能作为真实行情对照。参照层默认隐藏，需要手动打开。
         </div>
       )}
 
       <div className="border-b border-border px-5 py-3">
         <div className="flex items-center gap-2">
-          <span className="text-[12px] font-medium">参照交易 · 实盘</span>
-          <span className="font-mono text-[10px] text-muted-foreground">#{reference.positionId}</span>
+          <span className="text-[13px] font-medium">参照交易 · 实盘</span>
+          <span className="font-mono text-[11px] text-muted-foreground">#{reference.positionId}</span>
           <span className="flex-1" />
           <Button
             variant="link"
             size="xs"
             onClick={onToggleVisible}
-            className="h-auto gap-1 p-0 text-[10px] font-normal text-muted-foreground hover:text-foreground hover:no-underline"
+            className="h-auto gap-1 p-0 text-[11px] font-normal text-muted-foreground hover:text-foreground hover:no-underline"
           >
             {visible ? <EyeOff strokeWidth={1.5} /> : <Eye strokeWidth={1.5} />}
             {visible ? '隐藏参照层' : '显示参照层'}
           </Button>
         </div>
         {accountMismatch && (
-          <div className="mt-1 text-[10px] text-muted-foreground">
+          <div className="mt-1 text-[11px] text-muted-foreground">
             账户 {reference.login} · 当前终端为 {currentLogin}
           </div>
         )}
@@ -224,9 +224,9 @@ export function ReferencePanel({
         <div className="border-b border-border px-5 py-3">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-medium">逐笔成交</span>
-            <span className="text-[10px] text-muted-foreground">{reference.fills!.length} 笔</span>
+            <span className="text-[11px] text-muted-foreground">{reference.fills!.length} 笔</span>
           </div>
-          <table className="mt-2 w-full text-[10px]">
+          <table className="mt-2 w-full text-[11px]">
             <thead>
               <tr className="text-left text-muted-foreground">
                 <th className="pb-1 font-normal">时间</th>
@@ -261,7 +261,7 @@ export function ReferencePanel({
               ))}
             </tbody>
           </table>
-          <p className="mt-1.5 text-[10px] leading-4 text-muted-foreground">
+          <p className="mt-1.5 text-[11px] leading-4 text-muted-foreground">
             来自网关执行记录；图表上的灰色标记只在游标走过之后出现。
           </p>
         </div>
@@ -271,17 +271,17 @@ export function ReferencePanel({
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-medium">当时的判断</span>
           {note?.playbookName && (
-            <span className="text-[10px] text-muted-foreground">{note.playbookName}</span>
+            <span className="text-[11px] text-muted-foreground">{note.playbookName}</span>
           )}
         </div>
         {noteLoading ? (
-          <div className="mt-2 text-[10px] text-muted-foreground">读取复盘…</div>
+          <div className="mt-2 text-[11px] text-muted-foreground">读取复盘…</div>
         ) : noteError ? (
-          <div className="mt-2 text-[10px] leading-4 text-muted-foreground">
+          <div className="mt-2 text-[11px] leading-4 text-muted-foreground">
             复盘记录不可用：{noteError}
           </div>
         ) : !reviewed ? (
-          <div className="mt-2 flex items-center gap-2 text-[10px] text-muted-foreground">
+          <div className="mt-2 flex items-center gap-2 text-[11px] text-muted-foreground">
             这笔还没复盘。
             <Button
               variant="link"
@@ -290,14 +290,14 @@ export function ReferencePanel({
                 if (reference) setJournalFocus(reference.positionId);
                 setPage('journal');
               }}
-              className="h-auto p-0 text-[10px] font-normal text-brand"
+              className="h-auto p-0 text-[11px] font-normal text-brand"
             >
               去复盘
             </Button>
           </div>
         ) : (
           <div className="mt-2 space-y-2">
-            <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+            <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
               {note?.rating != null && (
                 <span>
                   评分{' '}
@@ -315,11 +315,11 @@ export function ReferencePanel({
             )}
             {rules.length > 0 && (
               <div className="space-y-1">
-                <div className="text-[10px] text-muted-foreground">当时勾选的规则</div>
+                <div className="text-[11px] text-muted-foreground">当时勾选的规则</div>
                 {rules.map((item) => {
                   const mark = ruleMark(item.followed);
                   return (
-                    <div key={item.rule} className="flex items-start gap-2 text-[10px] leading-4">
+                    <div key={item.rule} className="flex items-start gap-2 text-[11px] leading-4">
                       <span className={cn('w-9 shrink-0', mark.tone)}>{mark.text}</span>
                       <span className="min-w-0 text-foreground/80">{item.rule}</span>
                     </div>
@@ -343,7 +343,7 @@ export function ReferencePanel({
             profit={reference.profit}
           />
         ) : (
-          <div className="mt-2 text-[10px] text-muted-foreground">这笔交易没有保存截图。</div>
+          <div className="mt-2 text-[11px] text-muted-foreground">这笔交易没有保存截图。</div>
         )}
       </div>
 
@@ -352,7 +352,7 @@ export function ReferencePanel({
           <RotateCcw strokeWidth={1.6} />
           重演这笔
         </Button>
-        <div className="mt-1.5 text-[10px] leading-4 text-muted-foreground">
+        <div className="mt-1.5 text-[11px] leading-4 text-muted-foreground">
           按实盘方向、手数、止损止盈预填下单票，不会自动发送。
         </div>
       </div>
@@ -454,7 +454,7 @@ function ShotPreview({
                 旧截图没有坐标信息，无法在图上定位
               </div>
             )}
-            <div className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-md bg-black/60 px-2 py-1 text-[10px] text-white/85">
+            <div className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-md bg-black/60 px-2 py-1 text-[11px] text-white/85">
               <Camera size={12} strokeWidth={1.5} />
               实盘成交截图
             </div>

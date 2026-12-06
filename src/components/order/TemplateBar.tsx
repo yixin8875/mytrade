@@ -112,13 +112,13 @@ export function TemplateBar({
           <span className="min-w-0 flex-1">
             <span
               className={cn(
-                'block truncate text-[12px] font-medium',
+                'block truncate text-[13px] font-medium',
                 armed ? 'text-brand' : 'text-foreground',
               )}
             >
               {template.name}
             </span>
-            <span className="block truncate text-[10px] text-muted-foreground">{summary}</span>
+            <span className="block truncate text-[11px] text-muted-foreground">{summary}</span>
           </span>
           <ChevronDown
             size={13}
@@ -137,7 +137,7 @@ export function TemplateBar({
               ? '停用模板：已填入的风险、手数与止损止盈保持不变'
               : '启用模板：带入风险比例、止盈与阶段计划'
           }
-          className="h-9 w-[62px] shrink-0 text-[12px]"
+          className="h-9 w-[62px] shrink-0 text-[13px]"
         >
           {armed ? '已启用' : '启用'}
         </Button>
@@ -180,15 +180,15 @@ export function TemplateBar({
                   )}
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-1.5 text-[12px] text-foreground">
+                  <span className="flex items-center gap-1.5 text-[13px] text-foreground">
                     <span className="truncate">{item.name}</span>
                     {item.autoApply && (
-                      <span className="shrink-0 rounded bg-brand/10 px-1 py-px text-[10px] text-brand">
+                      <span className="shrink-0 rounded bg-brand/10 px-1 py-px text-[11px] text-brand">
                         默认
                       </span>
                     )}
                   </span>
-                  <span className="block truncate text-[10px] text-muted-foreground">
+                  <span className="block truncate text-[11px] text-muted-foreground">
                     {templateSummary(item, currency)}
                   </span>
                 </span>
@@ -201,7 +201,7 @@ export function TemplateBar({
               setTemplateMenu(false);
               onCreate();
             }}
-            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >
             <Plus size={13} strokeWidth={1.8} />
             新建模板
@@ -212,7 +212,7 @@ export function TemplateBar({
               onToggleDefault();
             }}
             className={cn(
-              'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] transition-colors hover:bg-accent hover:text-foreground',
+              'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] transition-colors hover:bg-accent hover:text-foreground',
               template.autoApply ? 'text-brand' : 'text-muted-foreground',
             )}
           >
@@ -229,7 +229,7 @@ export function TemplateBar({
               setEditorOpen(false);
               onOpenSettings();
             }}
-            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >
             <Settings2 size={13} strokeWidth={1.6} />
             管理模板（设置页）
@@ -243,7 +243,7 @@ export function TemplateBar({
           className="absolute left-0 right-0 top-full z-30 mt-1 max-h-[70vh] overflow-y-auto rounded-xl border border-border bg-popover p-3 shadow-lg/5"
         >
           <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="truncate text-[12px] font-medium text-foreground">
+            <span className="truncate text-[13px] font-medium text-foreground">
               编辑「{template.name}」
             </span>
             <Button
@@ -262,7 +262,7 @@ export function TemplateBar({
       {armed && (
         <div className="mt-3 rounded-lg border border-brand/25 bg-brand/5 px-2.5 py-2 text-[11px] leading-relaxed">
           <div className="flex items-center justify-between gap-2">
-            <span className="truncate text-[12px] font-medium text-brand">{template.name}</span>
+            <span className="truncate text-[13px] font-medium text-brand">{template.name}</span>
             <span className="shrink-0 text-muted-foreground">{summary}</span>
           </div>
           <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-muted-foreground">
@@ -303,7 +303,7 @@ export function TemplateBar({
                 variant="outline"
                 size="xs"
                 onClick={onRestoreRisk}
-                className="h-auto shrink-0 rounded border-warning/40 bg-transparent px-1.5 py-0.5 text-[10px] font-normal text-warning-foreground hover:bg-warning/12"
+                className="h-auto shrink-0 rounded border-warning/40 bg-transparent px-1.5 py-0.5 text-[11px] font-normal text-warning-foreground hover:bg-warning/12"
               >
                 恢复
               </Button>
@@ -316,7 +316,7 @@ export function TemplateBar({
                 variant="outline"
                 size="xs"
                 onClick={onUseTemplateTp}
-                className="h-auto shrink-0 rounded border-warning/40 bg-transparent px-1.5 py-0.5 text-[10px] font-normal text-warning-foreground hover:bg-warning/12"
+                className="h-auto shrink-0 rounded border-warning/40 bg-transparent px-1.5 py-0.5 text-[11px] font-normal text-warning-foreground hover:bg-warning/12"
               >
                 用模板止盈
               </Button>

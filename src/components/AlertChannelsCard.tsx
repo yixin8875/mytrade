@@ -120,10 +120,10 @@ export function AlertChannelsCard() {
   return (
     <div className="space-y-4">
       {loading ? (
-        <div className="text-[12px] text-muted-foreground">读取中…</div>
+        <div className="text-[13px] text-muted-foreground">读取中…</div>
       ) : loadError ? (
         <div className="flex items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2.5">
-          <span className="min-w-0 flex-1 text-[12px] text-destructive-foreground">
+          <span className="min-w-0 flex-1 text-[13px] text-destructive-foreground">
             {loadError === 'UNSUPPORTED'
               ? '当前网关版本不支持通道管理，请升级后重试'
               : `读取失败：${loadError}`}
@@ -133,7 +133,7 @@ export function AlertChannelsCard() {
           </Button>
         </div>
       ) : channels.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-[12px] text-muted-foreground">
+        <div className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-[13px] text-muted-foreground">
           还没有配置推送通道。添加后，价格告警会同时推送到这里。
         </div>
       ) : (
@@ -145,7 +145,7 @@ export function AlertChannelsCard() {
             >
               <Badge variant="outline">{channel.typeLabel}</Badge>
               <div className="min-w-0 flex-1">
-                <div className="truncate text-[12px] text-foreground">{channel.name}</div>
+                <div className="truncate text-[13px] text-foreground">{channel.name}</div>
                 <div className="truncate text-[11px] text-muted-foreground">
                   {describeChannel(channel)}
                 </div>
@@ -318,7 +318,7 @@ function ChannelDialog({
           <DialogTitle className="text-[14px] font-medium">
             {channel ? '编辑推送通道' : '添加推送通道'}
           </DialogTitle>
-          <DialogDescription className="text-[12px] leading-relaxed">
+          <DialogDescription className="text-[13px] leading-relaxed">
             密钥只保存在本机网关配置里，不会回传界面；编辑时留空表示保持不变。
           </DialogDescription>
         </DialogHeader>
@@ -326,13 +326,13 @@ function ChannelDialog({
         <div className="mx-6 max-h-[60vh] space-y-3 overflow-y-auto pr-1">
           {channel ? (
             <div className="flex items-center gap-2">
-              <span className="text-[12px] text-muted-foreground">通道类型</span>
+              <span className="text-[13px] text-muted-foreground">通道类型</span>
               <Badge variant="outline">{spec.label}</Badge>
               <span className="text-[11px] text-muted-foreground">类型不可修改</span>
             </div>
           ) : (
             <label className="block">
-              <span className="mb-1.5 block text-[12px] text-foreground">通道类型</span>
+              <span className="mb-1.5 block text-[13px] text-foreground">通道类型</span>
               <Select
                 value={type}
                 onValueChange={(next) => changeType(next ?? '')}
@@ -340,7 +340,7 @@ function ChannelDialog({
               >
                 <SelectTrigger
                   aria-label="通道类型"
-                  className="h-8 min-h-8 w-full min-w-0 px-2 text-[12px]"
+                  className="h-8 min-h-8 w-full min-w-0 px-2 text-[13px]"
                 >
                   <SelectValue />
                 </SelectTrigger>
@@ -356,13 +356,13 @@ function ChannelDialog({
           )}
 
           <label className="block">
-            <span className="mb-1.5 block text-[12px] text-foreground">名称</span>
+            <span className="mb-1.5 block text-[13px] text-foreground">名称</span>
             <Input
               value={name}
               maxLength={40}
               placeholder={spec.label}
               onChange={(event) => setName(event.target.value)}
-              className="h-8 text-[12px]"
+              className="h-8 text-[13px]"
             />
           </label>
 
@@ -387,7 +387,7 @@ function ChannelDialog({
           ))}
 
           {error && (
-            <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-[12px] text-destructive-foreground">
+            <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-[13px] text-destructive-foreground">
               {error}
             </div>
           )}
@@ -430,7 +430,7 @@ function ChannelFieldControl({
 
   return (
     <div>
-      <div className="mb-1.5 flex items-center gap-2 text-[12px] text-foreground">
+      <div className="mb-1.5 flex items-center gap-2 text-[13px] text-foreground">
         <span>{field.label}</span>
         {field.required && <span className="text-destructive-foreground">*</span>}
         {showConfigured && (
@@ -463,7 +463,7 @@ function ChannelFieldControl({
         >
           <SelectTrigger
             aria-label={field.label}
-            className="h-8 min-h-8 w-full min-w-0 px-2 text-[12px]"
+            className="h-8 min-h-8 w-full min-w-0 px-2 text-[13px]"
           >
             <SelectValue />
           </SelectTrigger>
@@ -484,7 +484,7 @@ function ChannelFieldControl({
           placeholder={placeholder}
           disabled={cleared}
           onChange={(event) => onChange(event.target.value)}
-          className="text-[12px]"
+          className="text-[13px]"
         />
       ) : (
         <Input
@@ -498,7 +498,7 @@ function ChannelFieldControl({
           disabled={cleared}
           maxLength={field.maxLength}
           onChange={(event) => onChange(event.target.value)}
-          className="h-8 text-[12px]"
+          className="h-8 text-[13px]"
         />
       )}
 

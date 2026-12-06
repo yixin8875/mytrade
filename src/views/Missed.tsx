@@ -193,13 +193,13 @@ export function MissedView() {
         </header>
 
         {error && (
-          <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive-foreground">
+          <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive-foreground">
             读取失败：{error}
           </div>
         )}
 
         {summary && (
-          <Card className="mt-5 flex flex-row flex-wrap items-center gap-x-5 gap-y-1 px-4 py-2.5 text-[12px] text-muted-foreground">
+          <Card className="mt-5 flex flex-row flex-wrap items-center gap-x-5 gap-y-1 px-4 py-2.5 text-[13px] text-muted-foreground">
             <span>{summaryLine(summary)}</span>
             <span className="text-[11px] text-muted-foreground">
               理论值，不含点差 / 滑点 / 手续费；不进入任何绩效统计
@@ -335,7 +335,7 @@ export function MissedView() {
             <Target size={26} strokeWidth={1.4} className="text-muted-foreground" />
             <div>
               <p className="text-[14px] font-medium">还没有记录</p>
-              <p className="mt-1 text-[12px] text-muted-foreground">
+              <p className="mt-1 text-[13px] text-muted-foreground">
                 下次看到符合规则却没出手的机会，顺手记一笔，过几天回看它走成什么样。
               </p>
             </div>
@@ -357,7 +357,7 @@ export function MissedView() {
                     <span className="text-[13px] font-medium">{item.symbol}</span>
                     <span
                       className={cn(
-                        'rounded px-1.5 py-0.5 text-[10px]',
+                        'rounded px-1.5 py-0.5 text-[11px]',
                         item.side === 'buy'
                           ? 'bg-success/15 text-success-foreground'
                           : 'bg-destructive/10 text-destructive-foreground',
@@ -366,12 +366,12 @@ export function MissedView() {
                       {item.side === 'buy' ? '多' : '空'}
                     </span>
                     {item.playbookId && (
-                      <span className="truncate text-[10px] text-muted-foreground">
+                      <span className="truncate text-[11px] text-muted-foreground">
                         {books.find((book) => book.id === item.playbookId)?.name ?? '策略'}
                       </span>
                     )}
                     {statsScope.mode !== 'current' && item.accountLabel && (
-                      <span className="rounded border border-border/60 px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                      <span className="rounded border border-border/60 px-1.5 py-0.5 text-[11px] text-muted-foreground">
                         {item.accountLabel}
                       </span>
                     )}
@@ -389,7 +389,7 @@ export function MissedView() {
                       <>
                         <span
                           className={cn(
-                            'rounded border px-1.5 py-0.5 text-[10px]',
+                            'rounded border px-1.5 py-0.5 text-[11px]',
                             missedStatusTone(item.sim.status),
                           )}
                         >
@@ -407,10 +407,10 @@ export function MissedView() {
                         )}
                       </>
                     ) : (
-                      <span className="text-[10px] text-muted-foreground">未模拟</span>
+                      <span className="text-[11px] text-muted-foreground">未模拟</span>
                     )}
                     {item.accountCurrent === false ? (
-                      <span className="text-[10px] text-muted-foreground">
+                      <span className="text-[11px] text-muted-foreground">
                         其他账户只读
                       </span>
                     ) : (
@@ -465,7 +465,7 @@ export function MissedView() {
                   </p>
                 )}
                 {item.sim && item.sim.status !== 'no_entry' && item.sim.status !== 'no_data' && (
-                  <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-muted-foreground">
+                  <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
                     {item.sim.entryPrice != null && item.sim.entryAt != null && (
                       <span>
                         入场 {fmtPrice(item.sim.entryPrice)} ·{' '}

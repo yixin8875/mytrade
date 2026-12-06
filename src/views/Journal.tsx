@@ -195,7 +195,7 @@ export function JournalView() {
         </header>
 
         {error && (
-          <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive-foreground">
+          <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive-foreground">
             读取日志失败：{error}
           </div>
         )}
@@ -237,7 +237,7 @@ export function JournalView() {
                 account: event.target.value ? Number(event.target.value) : undefined,
               }))
             }
-            className="h-7 w-[140px] rounded-md border border-input bg-background px-2 text-[12px] text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+            className="h-7 w-[140px] rounded-md border border-input bg-background px-2 text-[13px] text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
             aria-label="按账户筛选"
           >
             <option value="">全部账户</option>
@@ -257,7 +257,7 @@ export function JournalView() {
             onChange={(event) =>
               setFilter((prev) => ({ ...prev, symbol: event.target.value || undefined }))
             }
-            className="h-7 w-[116px] rounded-md border border-input bg-background px-2 text-[12px] text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+            className="h-7 w-[116px] rounded-md border border-input bg-background px-2 text-[13px] text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
             aria-label="按品种筛选"
           >
             <option value="">全部品种</option>
@@ -276,7 +276,7 @@ export function JournalView() {
             onChange={(event) =>
               setFilter((prev) => ({ ...prev, tag: event.target.value || undefined }))
             }
-            className="h-7 w-[116px] rounded-md border border-input bg-background px-2 text-[12px] text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+            className="h-7 w-[116px] rounded-md border border-input bg-background px-2 text-[13px] text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
             aria-label="按标签筛选"
           >
             <option value="">全部标签</option>
@@ -333,14 +333,14 @@ export function JournalView() {
               清除筛选
             </Button>
           )}
-          <span className="ml-auto text-[10px] text-muted-foreground">
+          <span className="ml-auto text-[11px] text-muted-foreground">
             统计卡与列表按同一筛选口径
           </span>
         </Card>
 
         <Card className="mt-2 min-w-0 overflow-hidden">
           <div className="max-h-[calc(100vh-320px)] min-h-[240px] overflow-auto">
-            <Table className="w-full min-w-[880px] border-collapse text-[12px]">
+            <Table className="w-full min-w-[880px] border-collapse text-[13px]">
               <TableHeader className="sticky top-0 z-10 bg-card">
                 <TableRow className="border-0 text-left text-[11px] text-muted-foreground shadow-[inset_0_-1px_0_var(--border)] hover:bg-transparent">
                   <TableHead className="h-auto w-[116px] px-4 py-2 font-normal">平仓时间</TableHead>
@@ -357,7 +357,7 @@ export function JournalView() {
               <TableBody>
                 {records.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={9} className="px-4 py-14 text-center text-[12px] text-muted-foreground">
+                    <TableCell colSpan={9} className="px-4 py-14 text-center text-[13px] text-muted-foreground">
                       {loading
                         ? '读取中…'
                         : filterActive
@@ -397,10 +397,10 @@ export function JournalView() {
                       >
                         {fmtLocalTime(record.close_time, rowOffset(record, serverOffset))}
                         {closedBy && (
-                          <span className="ml-1.5 text-[10px] text-muted-foreground">· {closedBy}</span>
+                          <span className="ml-1.5 text-[11px] text-muted-foreground">· {closedBy}</span>
                         )}
                         {!record.reviewed_at && (
-                          <span className="ml-1.5 text-[10px] text-muted-foreground" title="还没有复盘">
+                          <span className="ml-1.5 text-[11px] text-muted-foreground" title="还没有复盘">
                             · 待复盘
                           </span>
                         )}
@@ -414,7 +414,7 @@ export function JournalView() {
                         >
                           {record.account_label || `登录号 ${record.login}`}
                           {record.account_removed && (
-                            <span className="ml-1 text-[10px] text-muted-foreground">
+                            <span className="ml-1 text-[11px] text-muted-foreground">
                               已移除
                             </span>
                           )}
@@ -451,7 +451,7 @@ export function JournalView() {
                       >
                         {fmtSigned(record.profit)}
                         {rMultiple != null && (
-                          <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">
+                          <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">
                             {rMultiple >= 0 ? '+' : ''}
                             {rMultiple.toFixed(2)}R
                           </span>
@@ -485,7 +485,7 @@ export function JournalView() {
                             disabled={foreign}
                             variant="ghost"
                             size="xs"
-                            className="h-6 max-w-[104px] justify-start px-1.5 text-[12px] text-foreground/80"
+                            className="h-6 max-w-[104px] justify-start px-1.5 text-[13px] text-foreground/80"
                             title={foreign ? '切换到该账户后可修改标签' : '点击修改策略标签'}
                           >
                             <span className="truncate">
@@ -611,7 +611,7 @@ function StatCard({
 }) {
   return (
     <div className="readout-cell">
-      <div className="text-[12px] text-muted-foreground">{label}</div>
+      <div className="text-[13px] text-muted-foreground">{label}</div>
       <div className={cn('num mt-1.5 font-mono text-[20px] font-medium leading-none tracking-[-0.01em]', tone)}>
         {value}
       </div>

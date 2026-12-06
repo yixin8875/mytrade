@@ -504,14 +504,14 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
           {Math.round(progress * 100)}%
         </span>
         <div className="flex-1" />
-        <Badge variant="outline" size="sm" className="text-[10px]">
+        <Badge variant="outline" size="sm" className="text-[11px]">
           模拟撮合
         </Badge>
         {finished ? (
           <Button onClick={() => goReplayReport(session.id)}>查看报告</Button>
         ) : confirmFinish ? (
           <div className="flex items-center gap-1.5">
-            <span className="text-[10px] text-muted-foreground">结束并平掉持仓？</span>
+            <span className="text-[11px] text-muted-foreground">结束并平掉持仓？</span>
             <Button
               onClick={() => {
                 finish();
@@ -601,23 +601,23 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
           <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
             <span className="font-mono text-[11px] text-foreground/80">{tfLabel(timeframe)}</span>
             <span className="mx-1 h-4 w-px bg-border" />
-            <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
+            <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
               <Lock size={13} strokeWidth={1.5} />
               品种与区间已锁定 · 周期在图表上方切换
             </span>
             <div className="flex-1" />
             {session.dataSource === 'demo' && (
-              <Badge variant="warning" size="sm" className="text-[10px]">
+              <Badge variant="warning" size="sm" className="text-[11px]">
                 演示数据
               </Badge>
             )}
-            <span className="text-[10px] text-muted-foreground">
+            <span className="text-[11px] text-muted-foreground">
               {session.settings.spreadPoints} points 点差
             </span>
           </div>
 
           {session.reference && session.dataSource === 'demo' && (
-            <div className="shrink-0 border-b border-warning/30 bg-warning/10 px-4 py-1.5 text-[10px] text-warning-foreground">
+            <div className="shrink-0 border-b border-warning/30 bg-warning/10 px-4 py-1.5 text-[11px] text-warning-foreground">
               演示数据 · 不能作为真实行情对照
             </div>
           )}
@@ -646,7 +646,7 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                     style={{ width: `${Math.round((loading?.progress ?? 0.02) * 100)}%` }}
                   />
                 </div>
-                <div className="text-[10px] text-muted-foreground">
+                <div className="text-[11px] text-muted-foreground">
                   先读本地缓存，缺的部分按 5,000 根一段向网关取 M1
                 </div>
               </div>
@@ -679,8 +679,8 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
         <aside className="flex w-[336px] shrink-0 flex-col bg-card">
           <div className="shrink-0 border-b border-border px-5 py-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[12px] font-medium">模拟账户</span>
-              <span className="text-[10px] text-muted-foreground">
+              <span className="text-[13px] font-medium">模拟账户</span>
+              <span className="text-[11px] text-muted-foreground">
                 {session.settings.currency} · 1:{session.settings.leverage}
               </span>
             </div>
@@ -693,7 +693,7 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                 {fmtSigned(equity - initial)}
               </span>
             </div>
-            <div className="mt-2 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[10px] text-muted-foreground">
+            <div className="mt-2 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11px] text-muted-foreground">
               <span>
                 余额{' '}
                 <b className="font-mono font-normal text-foreground/80">
@@ -730,11 +730,11 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                 <TabsTab
                   key={value}
                   value={value}
-                  className="h-auto gap-1.5 px-2 text-[12px] font-normal data-active:font-medium"
+                  className="h-auto gap-1.5 px-2 text-[13px] font-normal data-active:font-medium"
                 >
                   {label}
                   {count != null && (
-                    <span className="num font-mono text-[10px] text-muted-foreground">
+                    <span className="num font-mono text-[11px] text-muted-foreground">
                       {count}
                     </span>
                   )}
@@ -772,7 +772,7 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                           {sideText(position.side)}
                         </span>
                         <span className="text-[13px] font-medium">{session.symbol}</span>
-                        <span className="font-mono text-[10px] text-muted-foreground">
+                        <span className="font-mono text-[11px] text-muted-foreground">
                           {fmtVolume(position.volume, stepVolume)} 手
                         </span>
                         <span
@@ -785,7 +785,7 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                         </span>
                       </div>
                       {position.templateName && (
-                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-muted-foreground">
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
                           <span className="rounded-[4px] bg-accent px-1.5">模板</span>
                           <span className="text-foreground/80">{position.templateName}</span>
                           {position.steps?.length ? (
@@ -803,7 +803,7 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                           ) : null}
                         </div>
                       )}
-                      <div className="mt-1.5 flex items-center gap-4 text-[10px] text-muted-foreground">
+                      <div className="mt-1.5 flex items-center gap-4 text-[11px] text-muted-foreground">
                         <span>
                           入场{' '}
                           <b className="font-mono font-normal text-foreground/80">
@@ -818,7 +818,7 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                         </span>
                         {r != null && <span className={pnlClass(r)}>{fmtSigned(r)}R</span>}
                       </div>
-                      <div className="mt-2 flex items-center gap-3 text-[10px] text-muted-foreground">
+                      <div className="mt-2 flex items-center gap-3 text-[11px] text-muted-foreground">
                         <span>
                           SL{' '}
                           <b className="font-mono font-normal text-foreground/80">
@@ -836,7 +836,7 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                           variant="link"
                           size="xs"
                           onClick={() => closePosition(position.id)}
-                          className="h-auto p-0 text-[10px] font-normal text-muted-foreground hover:text-foreground hover:no-underline"
+                          className="h-auto p-0 text-[11px] font-normal text-muted-foreground hover:text-foreground hover:no-underline"
                         >
                           平仓
                         </Button>
@@ -844,7 +844,7 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                           variant="link"
                           size="xs"
                           onClick={() => startEdit(position.id, position.sl, position.tp)}
-                          className="h-auto p-0 text-[10px] font-normal text-muted-foreground hover:text-foreground hover:no-underline"
+                          className="h-auto p-0 text-[11px] font-normal text-muted-foreground hover:text-foreground hover:no-underline"
                         >
                           改止损
                         </Button>
@@ -853,7 +853,7 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                         <div className="mt-2 rounded-[8px] border border-border bg-sidebar p-2">
                           <div className="grid grid-cols-2 gap-2">
                             <label className="block">
-                              <span className="mb-1 block text-[10px] text-muted-foreground">
+                              <span className="mb-1 block text-[11px] text-muted-foreground">
                                 止损
                               </span>
                               <Input
@@ -863,7 +863,7 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                               />
                             </label>
                             <label className="block">
-                              <span className="mb-1 block text-[10px] text-muted-foreground">
+                              <span className="mb-1 block text-[11px] text-muted-foreground">
                                 止盈
                               </span>
                               <Input
@@ -878,7 +878,7 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                               variant="link"
                               size="xs"
                               onClick={() => setEditing(null)}
-                              className="h-auto p-0 text-[10px] font-normal text-muted-foreground hover:text-foreground hover:no-underline"
+                              className="h-auto p-0 text-[11px] font-normal text-muted-foreground hover:text-foreground hover:no-underline"
                             >
                               取消
                             </Button>
@@ -886,7 +886,7 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                               variant="link"
                               size="xs"
                               onClick={() => saveEdit(position.id)}
-                              className="h-auto p-0 text-[10px] font-medium text-brand"
+                              className="h-auto p-0 text-[11px] font-medium text-brand"
                             >
                               保存
                             </Button>
@@ -898,7 +898,7 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                 })}
                 {latestNote && (
                   <div className="border-b border-border px-5 py-3">
-                    <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                    <div className="flex items-center justify-between text-[11px] text-muted-foreground">
                       <span>最新笔记</span>
                       <span className="num font-mono">{fmtShort(latestNote.time)}</span>
                     </div>
@@ -929,7 +929,7 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                         {order.type === 'limit' ? '限价' : order.type === 'stop' ? '停损' : '市价'}
                         {sideText(order.side)}
                       </span>
-                      <span className="font-mono text-[10px] text-muted-foreground">
+                      <span className="font-mono text-[11px] text-muted-foreground">
                         {fmtVolume(order.volume, stepVolume)} 手
                       </span>
                       <div className="flex-1" />
@@ -937,12 +937,12 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                         variant="link"
                         size="xs"
                         onClick={() => cancelOrder(order.id)}
-                        className="h-auto p-0 text-[10px] font-normal text-muted-foreground hover:text-destructive-foreground hover:no-underline"
+                        className="h-auto p-0 text-[11px] font-normal text-muted-foreground hover:text-destructive-foreground hover:no-underline"
                       >
                         撤单
                       </Button>
                     </div>
-                    <div className="mt-1.5 flex items-center gap-4 text-[10px] text-muted-foreground">
+                    <div className="mt-1.5 flex items-center gap-4 text-[11px] text-muted-foreground">
                       <span>
                         委托{' '}
                         <b className="font-mono font-normal text-foreground/80">
@@ -953,14 +953,14 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                       <span>TP {fmtPrice(order.tp, digits)}</span>
                     </div>
                     {order.templateName && (
-                      <div className="mt-1 text-[10px] text-muted-foreground">
+                      <div className="mt-1 text-[11px] text-muted-foreground">
                         模板 {order.templateName}
                         {order.steps?.length
                           ? ` · ${order.steps.map(stepSummary).join(' · ')}`
                           : ''}
                       </div>
                     )}
-                    <div className="mt-1 text-[10px] text-muted-foreground">
+                    <div className="mt-1 text-[11px] text-muted-foreground">
                       {order.type === 'market'
                         ? '下一根 M1 开盘按对手价成交'
                         : '价格触发后按委托价成交，跳空时按开盘价'}
@@ -980,10 +980,10 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                   )}
                   {[...session.notes].reverse().map((note) => (
                     <div key={note.id} className="border-b border-border px-5 py-3">
-                      <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+                      <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
                         <span className="num font-mono">{fmtShort(note.time)}</span>
                         {note.tag && (
-                          <span className="rounded-[4px] bg-accent px-1.5 text-[10px]">
+                          <span className="rounded-[4px] bg-accent px-1.5 text-[11px]">
                             {note.tag}
                           </span>
                         )}
@@ -1073,7 +1073,7 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                   ['保证金', fmtMoney(account?.margin ?? 0), ''],
                 ].map(([label, value, tone]) => (
                   <div key={label} className="bg-card px-4 py-3">
-                    <div className="text-[10px] text-muted-foreground">{label}</div>
+                    <div className="text-[11px] text-muted-foreground">{label}</div>
                     <div className={cn('num mt-1 font-mono text-[13px] font-medium', tone)}>
                       {value}
                     </div>
@@ -1085,8 +1085,8 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
 
           <div className="shrink-0 border-t border-border px-5 py-4">
             <div className="flex items-baseline justify-between gap-2">
-              <span className="text-[12px] font-medium">模拟下单</span>
-              <span className="text-[10px] text-muted-foreground">按 {riskPercent}% 风险</span>
+              <span className="text-[13px] font-medium">模拟下单</span>
+              <span className="text-[11px] text-muted-foreground">按 {riskPercent}% 风险</span>
             </div>
 
             <div className="mt-2.5 flex items-center gap-2">
@@ -1137,7 +1137,7 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                 {templateArmed ? '已启用' : '启用'}
               </Button>
             </div>
-            <div className="mt-1 truncate text-[10px] text-muted-foreground">
+            <div className="mt-1 truncate text-[11px] text-muted-foreground">
               {templateSummary(template)}
             </div>
 
@@ -1155,7 +1155,7 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                     ticketInited.current = null;
                   }}
                   className={cn(
-                    'h-[30px] rounded-md text-[12px]',
+                    'h-[30px] rounded-md text-[13px]',
                     side === item.value
                       ? item.value === 'buy'
                         ? 'bg-success/10 font-medium text-success-foreground hover:bg-success/10'
@@ -1195,13 +1195,13 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
               ))}
             </div>
 
-            <div className="mt-2 flex items-center justify-between gap-2 text-[10px]">
+            <div className="mt-2 flex items-center justify-between gap-2 text-[11px]">
               <Button
                 variant="ghost"
                 size="xs"
                 onClick={toggleDraft}
                 className={cn(
-                  'gap-1 px-1.5 py-1 text-[10px]',
+                  'gap-1 px-1.5 py-1 text-[11px]',
                   draftActive
                     ? 'bg-brand-soft text-brand hover:bg-brand-soft'
                     : 'text-muted-foreground hover:bg-accent hover:text-foreground',
@@ -1219,7 +1219,7 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                   variant="link"
                   size="xs"
                   onClick={() => setDraftActive(false)}
-                  className="h-auto p-0 text-[10px] font-normal text-muted-foreground hover:text-foreground hover:no-underline"
+                  className="h-auto p-0 text-[11px] font-normal text-muted-foreground hover:text-foreground hover:no-underline"
                 >
                   清除划线
                 </Button>
@@ -1228,7 +1228,7 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
 
             <div className="mt-2.5 grid grid-cols-2 gap-2">
               <label className="block">
-                <span className="mb-1 block text-[10px] text-muted-foreground">手数</span>
+                <span className="mb-1 block text-[11px] text-muted-foreground">手数</span>
                 <Input
                   value={volume}
                   onChange={(event) => {
@@ -1241,13 +1241,13 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                 />
               </label>
               <div>
-                <span className="mb-1 block text-[10px] text-muted-foreground">风险</span>
+                <span className="mb-1 block text-[11px] text-muted-foreground">风险</span>
                 <div className="flex h-8.5 w-full items-center rounded-lg border border-input bg-background px-[calc(--spacing(3)-1px)] font-mono sm:h-7.5 text-[11px] text-foreground/80">
                   {riskAmount == null ? '—' : fmtMoney(riskAmount)}
                 </div>
               </div>
               <label className="block">
-                <span className="mb-1 block text-[10px] text-muted-foreground">
+                <span className="mb-1 block text-[11px] text-muted-foreground">
                   {type === 'market' ? '参考价' : '委托价'}
                 </span>
                 <Input
@@ -1268,13 +1268,13 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                 />
               </label>
               <div>
-                <span className="mb-1 block text-[10px] text-muted-foreground">保证金</span>
+                <span className="mb-1 block text-[11px] text-muted-foreground">保证金</span>
                 <div className="flex h-8.5 w-full items-center rounded-lg border border-input bg-background px-[calc(--spacing(3)-1px)] font-mono sm:h-7.5 text-[11px] text-foreground/80">
                   ≈ {fmtMoney(margin)}
                 </div>
               </div>
               <label className="block">
-                <span className="mb-1 block text-[10px] text-muted-foreground">止损</span>
+                <span className="mb-1 block text-[11px] text-muted-foreground">止损</span>
                 <Input
                   value={sl}
                   onChange={(event) => {
@@ -1292,7 +1292,7 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-[10px] text-muted-foreground">止盈</span>
+                <span className="mb-1 block text-[11px] text-muted-foreground">止盈</span>
                 <Input
                   value={tp}
                   onChange={(event) => {
@@ -1303,7 +1303,7 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                 />
               </label>
             </div>
-            <div className="mt-2.5 flex items-center justify-between gap-3 text-[10px] text-muted-foreground">
+            <div className="mt-2.5 flex items-center justify-between gap-3 text-[11px] text-muted-foreground">
               <span>
                 风险 {riskPct == null ? '—' : `${riskPct.toFixed(2)}%`}
                 {rr != null ? ` · R ${rr.toFixed(1)}` : ''}
@@ -1313,14 +1313,14 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
               </span>
             </div>
             {retryTag != null && (
-              <div className="mt-2 flex items-center gap-2 rounded-[6px] bg-brand-soft px-2 py-1 text-[10px] text-brand">
+              <div className="mt-2 flex items-center gap-2 rounded-[6px] bg-brand-soft px-2 py-1 text-[11px] text-brand">
                 <span>重演参照 #{session.reference?.positionId ?? '—'}</span>
                 {retryTag && <span className="min-w-0 truncate">标签 {retryTag}</span>}
                 <Button
                   variant="link"
                   size="xs"
                   onClick={() => setRetryTag(null)}
-                  className="ml-auto h-auto shrink-0 p-0 text-[10px] font-normal text-brand"
+                  className="ml-auto h-auto shrink-0 p-0 text-[11px] font-normal text-brand"
                 >
                   取消重演
                 </Button>
@@ -1329,13 +1329,13 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
             <Button
               onClick={submit}
               disabled={finished || preparing || !bar}
-              className="mt-2.5 h-9 w-full text-[12px]"
+              className="mt-2.5 h-9 w-full text-[13px]"
             >
               模拟{sideText(side)} {fmtVolume(Number(volume) || 0, stepVolume)} 手
             </Button>
             <div
               className={cn(
-                'mt-1.5 min-h-[14px] text-[10px]',
+                'mt-1.5 min-h-[14px] text-[11px]',
                 ticketError ? 'text-destructive-foreground' : 'text-muted-foreground',
               )}
             >
@@ -1404,7 +1404,7 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
                 size="xs"
                 onClick={() => setSpeed(value)}
                 className={cn(
-                  'h-[26px] px-2 font-mono text-[10px]',
+                  'h-[26px] px-2 font-mono text-[11px]',
                   speed === value
                     ? 'bg-card text-foreground shadow-sm hover:bg-card'
                     : 'text-muted-foreground hover:text-foreground',
@@ -1417,7 +1417,7 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <div className="relative h-3 font-mono text-[10px] text-muted-foreground">
+          <div className="relative h-3 font-mono text-[11px] text-muted-foreground">
             <span className="absolute left-0 top-0">{fmtDate(session.startTs)}</span>
             <span className="absolute left-1/2 top-0 -translate-x-1/2 whitespace-nowrap">
               {fmtDate((session.startTs + session.endTs) / 2)}
@@ -1428,16 +1428,16 @@ export function ReplayWorkspace({ sessionId }: { sessionId: string }) {
         </div>
 
         <div className="flex min-w-[104px] shrink-0 flex-col items-end gap-0.5">
-          <span className="num font-mono text-[12px] text-foreground">
+          <span className="num font-mono text-[13px] text-foreground">
             {fmtShort(virtualTime)}
           </span>
-          <span className="text-[10px] text-muted-foreground">
+          <span className="text-[11px] text-muted-foreground">
             {Math.round(progress * 100)}% · {played.toLocaleString()} /{' '}
             {session.totalBars.toLocaleString()} 根
           </span>
         </div>
 
-        <label className="flex shrink-0 cursor-pointer items-center gap-2 text-[10px] text-muted-foreground">
+        <label className="flex shrink-0 cursor-pointer items-center gap-2 text-[11px] text-muted-foreground">
           <Switch checked={follow} onCheckedChange={setFollow} title="跟随游标" />
           跟随游标
         </label>

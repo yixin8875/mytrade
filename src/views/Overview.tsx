@@ -170,7 +170,7 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
             <div className="flex items-center justify-between border-b border-border px-5 py-4">
               <div>
                 <div className="text-[13px] font-semibold">最近交易</div>
-                <div className="mt-1 text-[12px] text-muted-foreground">近 30 天已平仓记录</div>
+                <div className="mt-1 text-[13px] text-muted-foreground">近 30 天已平仓记录</div>
               </div>
               <Button
                 onClick={() => onNavigate('journal')}
@@ -184,11 +184,11 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
             </div>
 
             {recent.length === 0 ? (
-              <div className="px-5 py-12 text-center text-[12px] text-muted-foreground">
+              <div className="px-5 py-12 text-center text-[13px] text-muted-foreground">
                 {loading ? '读取中…' : '还没有已平仓交易，去交易台开始第一笔'}
               </div>
             ) : (
-              <Table className="w-full border-collapse text-[12px]">
+              <Table className="w-full border-collapse text-[13px]">
                 <TableHeader>
                   <TableRow className="border-0 text-left text-[11px] text-muted-foreground hover:bg-transparent">
                     <TableHead className="h-auto px-5 py-2 font-normal">平仓时间</TableHead>
@@ -236,7 +236,7 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
               </Table>
             )}
 
-            <div className="flex items-center justify-between border-t border-border bg-card/60 px-5 py-3 text-[12px] text-muted-foreground">
+            <div className="flex items-center justify-between border-t border-border bg-card/60 px-5 py-3 text-[13px] text-muted-foreground">
               <span>
                 {stats
                   ? `近 30 天 ${stats.summary.trades} 笔 · 胜率 ${
@@ -281,7 +281,7 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
               </div>
 
               <div className="mt-5">
-                <div className="flex items-baseline justify-between text-[12px] text-muted-foreground">
+                <div className="flex items-baseline justify-between text-[13px] text-muted-foreground">
                   <span>当日亏损</span>
                   <span className="num font-mono text-foreground/80">
                     {fmtMoney(risk?.dailyLoss ?? 0)}
@@ -318,7 +318,7 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
               </div>
 
               {risk?.blockReason && !risk.halted && (
-                <div className="mt-3 rounded-lg bg-warning/10 px-3 py-2 text-[12px] text-warning-foreground">
+                <div className="mt-3 rounded-lg bg-warning/10 px-3 py-2 text-[13px] text-warning-foreground">
                   {risk.blockReason}
                 </div>
               )}
@@ -343,12 +343,12 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
               </div>
 
               {positions.length === 0 ? (
-                <div className="py-7 text-center text-[12px] text-muted-foreground">暂无持仓</div>
+                <div className="py-7 text-center text-[13px] text-muted-foreground">暂无持仓</div>
               ) : (
                 <div className="mt-3 divide-y divide-border/70">
                   {positions.slice(0, 4).map((position) => (
                     <div key={position.ticket} className="flex items-center gap-2 py-2.5">
-                      <span className="w-16 shrink-0 text-[12px] font-medium">{position.symbol}</span>
+                      <span className="w-16 shrink-0 text-[13px] font-medium">{position.symbol}</span>
                       <span
                         className={cn(
                           'inline-flex items-center gap-1 text-[11px]',
@@ -367,7 +367,7 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
                         {fmtVolume(position.volume)}
                       </span>
                       <span className="flex-1" />
-                      <span className={cn('num font-mono text-[12px] font-medium', signedClass(position.profit))}>
+                      <span className={cn('num font-mono text-[13px] font-medium', signedClass(position.profit))}>
                         {fmtSigned(position.profit)}
                       </span>
                     </div>
@@ -411,7 +411,7 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
                       className="text-muted-foreground transition-colors group-hover:text-foreground"
                     />
                   </span>
-                  <span className="mt-1 block text-[12px] leading-relaxed text-muted-foreground">
+                  <span className="mt-1 block text-[13px] leading-relaxed text-muted-foreground">
                     {item.hint}
                   </span>
                 </span>
@@ -582,7 +582,7 @@ function TodayBoard({ onNavigate }: { onNavigate: (page: Page) => void }) {
           asideTone={total > 0 && done >= total ? 'text-success-foreground' : 'text-muted-foreground'}
         >
           {total === 0 ? (
-            <p className="text-[12px] leading-relaxed text-muted-foreground">
+            <p className="text-[13px] leading-relaxed text-muted-foreground">
               还没有例行清单。先生成一份盘前 / 盘中 / 盘后的默认清单，之后每天打勾。
             </p>
           ) : (
@@ -630,7 +630,7 @@ function TodayBoard({ onNavigate }: { onNavigate: (page: Page) => void }) {
           aside={mode === 'off' ? '未开启' : '生效中'}
           asideTone={mode === 'off' ? 'text-warning-foreground' : 'text-success-foreground'}
         >
-          <p className="text-[12px] leading-relaxed text-muted-foreground">
+          <p className="text-[13px] leading-relaxed text-muted-foreground">
             {MODE_TEXT[mode]}
             {override.mode ? '（账户覆盖）' : ''}
           </p>
@@ -649,10 +649,10 @@ function TodayBoard({ onNavigate }: { onNavigate: (page: Page) => void }) {
           asideTone="text-muted-foreground"
         >
           {today == null ? (
-            <p className="text-[12px] text-muted-foreground">读取中…</p>
+            <p className="text-[13px] text-muted-foreground">读取中…</p>
           ) : (
             <div className="space-y-1">
-              <div className="flex items-baseline justify-between text-[12px]">
+              <div className="flex items-baseline justify-between text-[13px]">
                 <span className="text-muted-foreground">今日盈亏（含浮动）</span>
                 <span
                   className={cn('num font-mono font-medium', signedClass(todayPnl))}
@@ -660,7 +660,7 @@ function TodayBoard({ onNavigate }: { onNavigate: (page: Page) => void }) {
                   {fmtSigned(todayPnl)}
                 </span>
               </div>
-              <div className="flex items-baseline justify-between text-[12px]">
+              <div className="flex items-baseline justify-between text-[13px]">
                 <span className="text-muted-foreground">待复盘</span>
                 <span
                   className={cn(
@@ -691,7 +691,7 @@ function TodayBoard({ onNavigate }: { onNavigate: (page: Page) => void }) {
         >
           {resumable ? (
             <>
-              <p className="truncate text-[12px] font-medium" title={resumable.name}>
+              <p className="truncate text-[13px] font-medium" title={resumable.name}>
                 {resumable.name}
               </p>
               <p className="mt-1 text-[11px] text-muted-foreground">
@@ -699,7 +699,7 @@ function TodayBoard({ onNavigate }: { onNavigate: (page: Page) => void }) {
               </p>
             </>
           ) : (
-            <p className="text-[12px] leading-relaxed text-muted-foreground">
+            <p className="text-[13px] leading-relaxed text-muted-foreground">
               没有未结束的回放。挑一笔今天的交易，重演一遍入场与离场。
             </p>
           )}
@@ -800,14 +800,14 @@ function ScoreCard({ onNavigate }: { onNavigate: (page: Page) => void }) {
         <Gauge size={16} strokeWidth={1.5} className="text-muted-foreground" />
         <span className="text-[13px] font-semibold">过程评分</span>
         <span className="flex-1" />
-        {score && <span className="num font-mono text-[10px] text-muted-foreground">v{score.version}</span>}
+        {score && <span className="num font-mono text-[11px] text-muted-foreground">v{score.version}</span>}
       </div>
 
       <div className="mt-3 flex items-end gap-3">
         <span className={cn('num font-mono text-[28px] leading-none', scoreTone(value))}>
           {value == null ? '—' : Math.round(value)}
         </span>
-        <span className={cn('pb-0.5 text-[12px]', scoreTone(value))}>{scoreWords(value)}</span>
+        <span className={cn('pb-0.5 text-[13px]', scoreTone(value))}>{scoreWords(value)}</span>
       </div>
 
       <div className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
@@ -843,7 +843,7 @@ function Metric({
 }) {
   return (
     <div className="readout-cell">
-      <div className="text-[12px] text-muted-foreground">{label}</div>
+      <div className="text-[13px] text-muted-foreground">{label}</div>
       <div
         className={cn(
           'num mt-1.5 font-mono text-[24px] font-medium leading-none tracking-[-0.01em]',

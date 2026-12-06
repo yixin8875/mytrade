@@ -242,7 +242,7 @@ export function CommandPalette() {
 
         <div className="max-h-[360px] overflow-auto p-2">
           {items.length === 0 && (
-            <div className="px-3 py-8 text-center text-[12px] text-muted-foreground">
+            <div className="px-3 py-8 text-center text-[13px] text-muted-foreground">
               没有匹配的命令
             </div>
           )}
@@ -264,7 +264,7 @@ export function CommandPalette() {
           ))}
         </div>
 
-        <div className="flex items-center justify-end gap-3 border-t border-border px-4 py-2 text-[10.5px] text-muted-foreground">
+        <div className="flex items-center justify-end gap-3 border-t border-border px-4 py-2 text-[11px] text-muted-foreground">
           <span>↑↓ 选择</span>
           <span>Enter 执行</span>
           <span>Ctrl K 开关</span>

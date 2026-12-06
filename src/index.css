@@ -312,7 +312,7 @@ html[data-theme="dark"] {
     background: var(--sidebar);
     color: var(--foreground);
     font-family: var(--font-sans);
-    font-size: 12px;
+    font-size: 13px;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
     overflow: hidden;
@@ -383,7 +383,7 @@ html[data-theme="dark"] {
   border: 1px solid var(--border);
   background: var(--card);
   padding: 0 10px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted-foreground);
   transition:
     color 0.15s cubic-bezier(0.22, 1, 0.36, 1),

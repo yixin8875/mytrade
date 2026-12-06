@@ -145,18 +145,18 @@ export function ReplayList({ onCreate }: { onCreate: () => void }) {
 
         <div className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border lg:grid-cols-4">
           <div className="bg-card px-5 py-4">
-            <div className="text-[12px] text-muted-foreground">进行中</div>
+            <div className="text-[13px] text-muted-foreground">进行中</div>
             <div className="num mt-1.5 font-mono text-[24px] font-medium leading-none">
               {stats.active.length}
             </div>
-            <div className="mt-2 text-[10px] text-muted-foreground">
+            <div className="mt-2 text-[11px] text-muted-foreground">
               {stats.active.length
                 ? `最近更新 ${relativeTime(current?.updatedAt ?? 0)}`
                 : '还没有进行中的复盘'}
             </div>
           </div>
           <div className="bg-card px-5 py-4">
-            <div className="text-[12px] text-muted-foreground">累计模拟盈亏</div>
+            <div className="text-[13px] text-muted-foreground">累计模拟盈亏</div>
             <div
               className={cn(
                 'num mt-1.5 font-mono text-[24px] font-medium leading-none',
@@ -166,23 +166,23 @@ export function ReplayList({ onCreate }: { onCreate: () => void }) {
               {stats.totalPnl >= 0 ? '+' : ''}
               {fmtMoney(stats.totalPnl)}
             </div>
-            <div className="mt-2 text-[10px] text-muted-foreground">已完成会话 · USD</div>
+            <div className="mt-2 text-[11px] text-muted-foreground">已完成会话 · USD</div>
           </div>
           <div className="bg-card px-5 py-4">
-            <div className="text-[12px] text-muted-foreground">交易笔数</div>
+            <div className="text-[13px] text-muted-foreground">交易笔数</div>
             <div className="num mt-1.5 font-mono text-[24px] font-medium leading-none">
               {stats.trades}
             </div>
-            <div className="mt-2 text-[10px] text-muted-foreground">
+            <div className="mt-2 text-[11px] text-muted-foreground">
               已平仓 · {stats.avgR == null ? '暂无 R' : `平均 ${fmtSigned(stats.avgR)}R`}
             </div>
           </div>
           <div className="bg-card px-5 py-4">
-            <div className="text-[12px] text-muted-foreground">已完成复盘</div>
+            <div className="text-[13px] text-muted-foreground">已完成复盘</div>
             <div className="num mt-1.5 font-mono text-[24px] font-medium leading-none">
               {stats.finished.length}
             </div>
-            <div className="mt-2 text-[10px] text-muted-foreground">
+            <div className="mt-2 text-[11px] text-muted-foreground">
               {storageMode === 'gateway' ? '会话保存在网关数据库' : '网关不可用 · 只读本机快照'}
             </div>
           </div>
@@ -191,7 +191,7 @@ export function ReplayList({ onCreate }: { onCreate: () => void }) {
         {current && (
           <section className="mt-4 grid overflow-hidden rounded-2xl border border-border bg-card md:grid-cols-[minmax(0,1fr)_300px]">
             <div className="px-6 py-5">
-              <div className="text-[10px] text-muted-foreground">
+              <div className="text-[11px] text-muted-foreground">
                 {current.status === 'finished' ? '最近完成' : '进行中'}
               </div>
               <div className="mt-1.5 text-[15px] font-medium">{current.name}</div>
@@ -215,7 +215,7 @@ export function ReplayList({ onCreate }: { onCreate: () => void }) {
               </div>
               <div className="mt-4 flex flex-wrap items-end gap-7">
                 <div>
-                  <span className="block text-[10px] text-muted-foreground">模拟盈亏</span>
+                  <span className="block text-[11px] text-muted-foreground">模拟盈亏</span>
                   <div
                     className={cn(
                       'num mt-1 font-mono text-[15px] font-medium',
@@ -229,19 +229,19 @@ export function ReplayList({ onCreate }: { onCreate: () => void }) {
                   </div>
                 </div>
                 <div>
-                  <span className="block text-[10px] text-muted-foreground">持仓</span>
+                  <span className="block text-[11px] text-muted-foreground">持仓</span>
                   <div className="num mt-1 font-mono text-[15px] font-medium">
                     {current.positions.length}
                   </div>
                 </div>
                 <div>
-                  <span className="block text-[10px] text-muted-foreground">交易</span>
+                  <span className="block text-[11px] text-muted-foreground">交易</span>
                   <div className="num mt-1 font-mono text-[15px] font-medium">
                     {current.trades.length}
                   </div>
                 </div>
                 <div>
-                  <span className="block text-[10px] text-muted-foreground">最大回撤</span>
+                  <span className="block text-[11px] text-muted-foreground">最大回撤</span>
                   <div className="num mt-1 font-mono text-[15px] font-medium text-destructive-foreground">
                     -{current.maxDrawdownPct.toFixed(1)}%
                   </div>
@@ -251,7 +251,7 @@ export function ReplayList({ onCreate }: { onCreate: () => void }) {
             <div className="flex flex-col justify-between gap-4 border-t border-border px-6 py-5 md:border-l md:border-t-0">
               <Tape session={current} height={18} count={48} className="h-[18px] w-full" />
               <div className="flex items-center justify-between gap-3">
-                <span className="text-[10px] text-muted-foreground">
+                <span className="text-[11px] text-muted-foreground">
                   {current.status === 'finished'
                     ? '复盘已结束'
                     : `已回放 ${progressPct(current)}% · ${Math.max(0, current.cursorIndex - current.startIndex).toLocaleString()} 根`}
@@ -288,7 +288,7 @@ export function ReplayList({ onCreate }: { onCreate: () => void }) {
               </Button>
             ))}
           </div>
-          <span className="text-[10px] text-muted-foreground">
+          <span className="text-[11px] text-muted-foreground">
             共 {visibleSessions.length} 个会话
             {sessions.length >= SESSION_SOFT_LIMIT ? ' · 建议归档旧会话' : ''}
             {storageMode === 'local' ? ' · 本机缓存（离线）' : ''}
@@ -296,34 +296,34 @@ export function ReplayList({ onCreate }: { onCreate: () => void }) {
         </div>
 
         <section className="mt-2 overflow-hidden rounded-xl border border-border bg-card">
-          <Table className="text-[12px]">
+          <Table className="text-[13px]">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="h-auto px-4 py-2.5 text-[10px] font-normal text-muted-foreground">
+                <TableHead className="h-auto px-4 py-2.5 text-[11px] font-normal text-muted-foreground">
                   名称
                 </TableHead>
-                <TableHead className="h-auto px-4 py-2.5 text-[10px] font-normal text-muted-foreground">
+                <TableHead className="h-auto px-4 py-2.5 text-[11px] font-normal text-muted-foreground">
                   品种 / 周期
                 </TableHead>
-                <TableHead className="h-auto px-4 py-2.5 text-[10px] font-normal text-muted-foreground">
+                <TableHead className="h-auto px-4 py-2.5 text-[11px] font-normal text-muted-foreground">
                   区间
                 </TableHead>
-                <TableHead className="h-auto px-4 py-2.5 text-[10px] font-normal text-muted-foreground">
+                <TableHead className="h-auto px-4 py-2.5 text-[11px] font-normal text-muted-foreground">
                   进度
                 </TableHead>
-                <TableHead className="h-auto px-4 py-2.5 text-[10px] font-normal text-muted-foreground">
+                <TableHead className="h-auto px-4 py-2.5 text-[11px] font-normal text-muted-foreground">
                   状态
                 </TableHead>
-                <TableHead className="h-auto px-4 py-2.5 text-right text-[10px] font-normal text-muted-foreground">
+                <TableHead className="h-auto px-4 py-2.5 text-right text-[11px] font-normal text-muted-foreground">
                   模拟盈亏
                 </TableHead>
-                <TableHead className="h-auto px-4 py-2.5 text-right text-[10px] font-normal text-muted-foreground">
+                <TableHead className="h-auto px-4 py-2.5 text-right text-[11px] font-normal text-muted-foreground">
                   交易
                 </TableHead>
-                <TableHead className="h-auto px-4 py-2.5 text-right text-[10px] font-normal text-muted-foreground">
+                <TableHead className="h-auto px-4 py-2.5 text-right text-[11px] font-normal text-muted-foreground">
                   最大回撤
                 </TableHead>
-                <TableHead className="h-auto px-4 py-2.5 text-[10px] font-normal text-muted-foreground">
+                <TableHead className="h-auto px-4 py-2.5 text-[11px] font-normal text-muted-foreground">
                   更新时间
                 </TableHead>
                 <TableHead className="h-auto px-4 py-2.5" />
@@ -357,17 +357,17 @@ export function ReplayList({ onCreate }: { onCreate: () => void }) {
                         variant="link"
                         size="xs"
                         onClick={() => openSession(session)}
-                        className="h-auto p-0 text-left text-[12px] font-medium text-foreground"
+                        className="h-auto p-0 text-left text-[13px] font-medium text-foreground"
                       >
                         {session.name}
                       </Button>
                       {session.origin === 'journal' && (
-                        <Badge variant="outline" size="sm" className="ml-1.5 text-[9px]">
+                        <Badge variant="outline" size="sm" className="ml-1.5 text-[11px]">
                           来自实盘
                         </Badge>
                       )}
                       {session.origin === 'missed' && (
-                        <Badge variant="outline" size="sm" className="ml-1.5 text-[9px]">
+                        <Badge variant="outline" size="sm" className="ml-1.5 text-[11px]">
                           来自机会
                         </Badge>
                       )}
@@ -381,7 +381,7 @@ export function ReplayList({ onCreate }: { onCreate: () => void }) {
                     <TableCell className="px-4 py-3">
                       <div className="flex items-center gap-2">
                         <Tape session={session} height={10} count={24} className="h-2.5 w-16" />
-                        <span className="num font-mono text-[10px] text-muted-foreground">
+                        <span className="num font-mono text-[11px] text-muted-foreground">
                           {archived ? '已归档' : finished ? '报告' : `${progressPct(session)}%`}
                         </span>
                       </div>
@@ -528,11 +528,11 @@ export function ReplayList({ onCreate }: { onCreate: () => void }) {
 
         <section className="mt-4 flex flex-wrap items-center gap-6 rounded-xl border border-border bg-card px-5 py-4">
           <div className="min-w-[190px]">
-            <div className="flex items-center gap-1.5 text-[12px] font-medium">
+            <div className="flex items-center gap-1.5 text-[13px] font-medium">
               <Database className="size-3.5 text-muted-foreground" strokeWidth={1.5} />
               本地行情缓存
             </div>
-            <div className="mt-1 text-[10px] text-muted-foreground">
+            <div className="mt-1 text-[11px] text-muted-foreground">
               {cache.length
                 ? `${cache.length} 个品种 · ${cache.reduce((sum, row) => sum + row.bars, 0).toLocaleString()} 根 · ${(cache.reduce((sum, row) => sum + row.bytes, 0) / 1024 / 1024).toFixed(1)} MB`
                 : '还没有缓存行情'}
@@ -560,7 +560,7 @@ export function ReplayList({ onCreate }: { onCreate: () => void }) {
               );
             })}
           </div>
-          <span className="whitespace-nowrap text-[10px] text-muted-foreground">
+          <span className="whitespace-nowrap text-[11px] text-muted-foreground">
             {storageMode === 'gateway'
               ? '行情缓存只在本机 · 会话记录已写入网关'
               : '网关离线 · 复盘会话暂存本机'}
@@ -573,7 +573,7 @@ export function ReplayList({ onCreate }: { onCreate: () => void }) {
                 void clearCache().then(() => setCache([]));
               }
             }}
-            className="h-auto whitespace-nowrap p-0 text-[10px] font-normal text-muted-foreground hover:text-foreground"
+            className="h-auto whitespace-nowrap p-0 text-[11px] font-normal text-muted-foreground hover:text-foreground"
           >
             清理缓存
           </Button>

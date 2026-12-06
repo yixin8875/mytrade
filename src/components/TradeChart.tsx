@@ -447,8 +447,8 @@ function Metric({
   return (
     <span className="flex items-baseline gap-1.5">
       <span className="text-muted-foreground">{label}</span>
-      <span className={clsx('num font-mono text-[12px] text-foreground/85', tone)}>{value}</span>
-      {hint && <span className="num font-mono text-[10px] text-muted-foreground">{hint}</span>}
+      <span className={clsx('num font-mono text-[13px] text-foreground/85', tone)}>{value}</span>
+      {hint && <span className="num font-mono text-[11px] text-muted-foreground">{hint}</span>}
     </span>
   );
 }

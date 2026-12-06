@@ -171,7 +171,7 @@ export function ReportsSection({ days }: { days: number }) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <StatsScopePicker />
-          <span className="text-[12px] text-muted-foreground">
+          <span className="text-[13px] text-muted-foreground">
             {days > 0 ? `最近 ${days} 天` : '全部历史'}
           </span>
         </div>
@@ -199,7 +199,7 @@ export function ReportsSection({ days }: { days: number }) {
       )}
 
       {error && (
-        <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive-foreground">
+        <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive-foreground">
           读取统计失败：{error}
         </div>
       )}
@@ -305,11 +305,11 @@ export function ReportsSection({ days }: { days: number }) {
                     ))}
                   </div>
                 </div>
-                <div className="mt-1 text-[12px] text-muted-foreground">
+                <div className="mt-1 text-[13px] text-muted-foreground">
                   {mode === 'pnl' ? '按平仓顺序累计' : '按初始风险折算，仅统计带止损的交易'}
                 </div>
               </div>
-              <div className="flex items-baseline gap-4 text-[12px] text-muted-foreground">
+              <div className="flex items-baseline gap-4 text-[13px] text-muted-foreground">
                 <span>
                   最大回撤
                   <span className="num ml-1.5 font-mono text-foreground/80">
@@ -343,7 +343,7 @@ export function ReportsSection({ days }: { days: number }) {
 
             <div className="px-5 pb-4 pt-4">
               {(mode === 'pnl' ? empty || emptyPnl : noR) ? (
-                <div className="flex h-[260px] items-center justify-center px-8 text-center text-[12px] text-muted-foreground">
+                <div className="flex h-[260px] items-center justify-center px-8 text-center text-[13px] text-muted-foreground">
                   {loading
                     ? '读取中…'
                     : mode === 'pnl'
@@ -367,7 +367,7 @@ export function ReportsSection({ days }: { days: number }) {
             <div className="border-b border-border px-5 py-4 text-[13px] font-semibold">
               区间概览
               {mixed && (
-                <span className="ml-2 text-[10px] font-normal text-muted-foreground">
+                <span className="ml-2 text-[11px] font-normal text-muted-foreground">
                   金额按 {activeGroup?.currency ?? '未知币种'} 计
                 </span>
               )}
@@ -501,7 +501,7 @@ function CurveChart({
 
   if (!geometry) {
     return (
-      <div className="flex h-[260px] items-center justify-center text-[12px] text-muted-foreground">
+      <div className="flex h-[260px] items-center justify-center text-[13px] text-muted-foreground">
         {loading ? '读取中…' : '暂无曲线数据'}
       </div>
     );
@@ -588,12 +588,12 @@ function TemplateCard({
       <div className="flex items-baseline justify-between gap-4 border-b border-border px-5 py-4">
         <div>
           <div className="text-[13px] font-semibold">模板执行</div>
-          <div className="mt-1 text-[12px] text-muted-foreground">分批止盈计划实际走到了哪一步</div>
+          <div className="mt-1 text-[13px] text-muted-foreground">分批止盈计划实际走到了哪一步</div>
         </div>
         <span className="num font-mono text-[11px] text-muted-foreground">{planned} 笔计划</span>
       </div>
       {planned === 0 ? (
-        <div className="flex flex-1 items-center justify-center px-6 py-10 text-center text-[12px] text-muted-foreground">
+        <div className="flex flex-1 items-center justify-center px-6 py-10 text-center text-[13px] text-muted-foreground">
           {loading ? '读取中…' : '这个区间没有使用分批止盈模板的交易'}
         </div>
       ) : (
@@ -644,12 +644,12 @@ function ExecutionCrossCard({
       <div className="flex items-baseline justify-between gap-4 border-b border-border px-5 py-4">
         <div>
           <div className="text-[13px] font-semibold">执行成本</div>
-          <div className="mt-1 text-[12px] text-muted-foreground">入场点差 / 滑点与输赢的对照</div>
+          <div className="mt-1 text-[13px] text-muted-foreground">入场点差 / 滑点与输赢的对照</div>
         </div>
         <span className="num font-mono text-[11px] text-muted-foreground">{matched} 笔可对照</span>
       </div>
       {matched === 0 ? (
-        <div className="flex flex-1 items-center justify-center px-6 py-10 text-center text-[12px] text-muted-foreground">
+        <div className="flex flex-1 items-center justify-center px-6 py-10 text-center text-[13px] text-muted-foreground">
           {loading ? '读取中…' : '还没有可对照的入场执行记录'}
         </div>
       ) : (
@@ -699,7 +699,7 @@ function BreakdownCard({
       </div>
       <div className="p-2">
         {rows.length === 0 && (
-          <div className="px-2 py-8 text-center text-[12px] text-muted-foreground">
+          <div className="px-2 py-8 text-center text-[13px] text-muted-foreground">
             {loading ? '读取中…' : '暂无数据'}
           </div>
         )}
@@ -724,7 +724,7 @@ function BreakdownCard({
               style={{ width: max > 0 ? `${(Math.abs(row.pnl) / max) * 100}%` : '0%' }}
             />
             <div className="relative">
-              <div className="flex items-center gap-2 text-[12px]">
+              <div className="flex items-center gap-2 text-[13px]">
                 <span className="w-16 shrink-0 truncate font-medium text-foreground">
                   {row.key}
                 </span>
@@ -743,7 +743,7 @@ function BreakdownCard({
                   {fmtSigned(row.pnl)}
                 </span>
               </div>
-              <div className="mt-0.5 flex items-center gap-1.5 pl-[72px] text-[10.5px] text-muted-foreground">
+              <div className="mt-0.5 flex items-center gap-1.5 pl-[72px] text-[11px] text-muted-foreground">
                 <span>每笔 {row.expectancy != null ? fmtSigned(row.expectancy) : '—'}</span>
                 {row.avgR != null && <span>· 均 {fmtR(row.avgR)}</span>}
               </div>
@@ -768,7 +768,7 @@ function Metric({
 }) {
   return (
     <div className="readout-cell">
-      <div className="text-[12px] text-muted-foreground">{label}</div>
+      <div className="text-[13px] text-muted-foreground">{label}</div>
       <div
         className={cn(
           'num mt-1.5 font-mono text-[24px] font-medium leading-none tracking-[-0.01em]',
@@ -784,7 +784,7 @@ function Metric({
 
 function InfoRow({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return (
-    <div className="flex items-center justify-between py-3 text-[12px]">
+    <div className="flex items-center justify-between py-3 text-[13px]">
       <span className="text-muted-foreground">{label}</span>
       <span className={cn('num font-mono font-medium text-foreground', tone)}>{value}</span>
     </div>

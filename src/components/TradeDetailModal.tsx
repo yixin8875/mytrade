@@ -84,11 +84,11 @@ export function TradeDetailModal({
           <span className="num font-mono text-[11px] text-muted-foreground">
             {fmtVolume(record.volume)} 手
           </span>
-          <span className={cn('num font-mono text-[12px] font-medium', signedClass(record.profit))}>
+          <span className={cn('num font-mono text-[13px] font-medium', signedClass(record.profit))}>
             {fmtSigned(record.profit)}
           </span>
           {record.tag && (
-            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-foreground/80">
+            <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-foreground/80">
               {record.tag}
             </span>
           )}

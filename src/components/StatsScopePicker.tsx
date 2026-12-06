@@ -98,7 +98,7 @@ export function StatsScopePicker({ className }: { className?: string }) {
           <Button
             variant="outline"
             size="sm"
-            className={cn('h-8 gap-2 text-[12px] font-normal', className)}
+            className={cn('h-8 gap-2 text-[13px] font-normal', className)}
             aria-label="统计范围"
             title="统计范围"
           />
@@ -130,7 +130,7 @@ export function StatsScopePicker({ className }: { className?: string }) {
               type="button"
               onClick={() => apply({ mode, logins: [] })}
               className={cn(
-                'flex h-8 items-center justify-center gap-1.5 rounded-md border text-[12px] transition-colors',
+                'flex h-8 items-center justify-center gap-1.5 rounded-md border text-[13px] transition-colors',
                 scope.mode === mode
                   ? 'border-border bg-accent text-foreground'
                   : 'border-transparent text-muted-foreground hover:bg-accent/60',
@@ -158,7 +158,7 @@ export function StatsScopePicker({ className }: { className?: string }) {
               return (
                 <label
                   key={item.login}
-                  className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1.5 text-[12px] hover:bg-accent/60"
+                  className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1.5 text-[13px] hover:bg-accent/60"
                 >
                   <Checkbox
                     checked={checked}
@@ -172,7 +172,7 @@ export function StatsScopePicker({ className }: { className?: string }) {
                     </span>
                   </span>
                   {item.login === currentLogin && (
-                    <span className="shrink-0 text-[10px] text-muted-foreground">当前</span>
+                    <span className="shrink-0 text-[11px] text-muted-foreground">当前</span>
                   )}
                 </label>
               );

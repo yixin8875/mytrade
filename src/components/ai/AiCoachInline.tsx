@@ -11,12 +11,12 @@ function Sections({ text }: { text: string }) {
       {parseAiReview(text).map((section, index) => (
         <div key={`${section.title}-${index}`} className="space-y-0.5">
           {section.title && (
-            <div className="text-[10px] font-medium text-foreground">{section.title}</div>
+            <div className="text-[11px] font-medium text-foreground">{section.title}</div>
           )}
           {section.lines.map((line, lineIndex) => (
             <div
               key={`${line}-${lineIndex}`}
-              className="text-[10px] leading-4 text-muted-foreground"
+              className="text-[11px] leading-4 text-muted-foreground"
             >
               {line}
             </div>
@@ -89,13 +89,13 @@ export function AiCoachInline({
     <div className="mt-2 rounded-lg border border-border bg-muted/30 px-2.5 py-2">
       <div className="flex items-center gap-1.5">
         <Sparkles size={12} strokeWidth={1.5} className="text-muted-foreground" />
-        <span className="text-[10px] font-medium text-foreground">{title}</span>
+        <span className="text-[11px] font-medium text-foreground">{title}</span>
         <Button
           variant="ghost"
           size="xs"
           onClick={() => void run()}
           disabled={busy}
-          className="ml-auto h-6 px-1.5 text-[10px] text-muted-foreground"
+          className="ml-auto h-6 px-1.5 text-[11px] text-muted-foreground"
         >
           {busy ? '检查中…' : buttonLabel}
         </Button>
@@ -103,34 +103,34 @@ export function AiCoachInline({
           variant="ghost"
           size="xs"
           onClick={() => void loadPreview()}
-          className="h-6 px-1 text-[10px] font-normal text-muted-foreground"
+          className="h-6 px-1 text-[11px] font-normal text-muted-foreground"
         >
           发送内容
         </Button>
       </div>
 
       {showPreview && preview && (
-        <div className="mt-1.5 rounded border border-border bg-card px-2 py-1 text-[10px] leading-4">
+        <div className="mt-1.5 rounded border border-border bg-card px-2 py-1 text-[11px] leading-4">
           {preview.fields.map((field) => (
             <div key={field.key}>
               <span className="text-muted-foreground">{field.label}：</span>
               <span className="text-foreground">{field.text}</span>
             </div>
           ))}
-          <div className="num mt-1 text-right font-mono text-[9px] text-muted-foreground">
+          <div className="num mt-1 text-right font-mono text-[11px] text-muted-foreground">
             {preview.bytes} B
           </div>
         </div>
       )}
 
       {error && (
-        <div className="mt-1.5 text-[10px] leading-4 text-destructive-foreground">{error}</div>
+        <div className="mt-1.5 text-[11px] leading-4 text-destructive-foreground">{error}</div>
       )}
 
       {result && (
         <div className="mt-1.5 space-y-1.5 border-t border-border/60 pt-1.5">
           <Sections text={result.text} />
-          <div className="text-[9px] text-muted-foreground">
+          <div className="text-[11px] text-muted-foreground">
             {result.disclaimer} · {result.provider} / {result.model}
             {result.cached ? ' · 缓存' : ''}
           </div>

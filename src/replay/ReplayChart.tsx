@@ -810,12 +810,12 @@ export function ReplayChart({
           anchor={templateSpot}
         />
       )}
-      <div className="pointer-events-none absolute bottom-8 right-[72px] z-10 flex items-center gap-1 text-[10px] text-console-faint">
+      <div className="pointer-events-none absolute bottom-8 right-[72px] z-10 flex items-center gap-1 text-[11px] text-console-faint">
         <Lock size={14} strokeWidth={1.5} />
         复盘 · 模拟
       </div>
       {error && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-console-card/90 px-6 text-center text-[12px] text-console-loss">
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-console-card/90 px-6 text-center text-[13px] text-console-loss">
           {error}
         </div>
       )}

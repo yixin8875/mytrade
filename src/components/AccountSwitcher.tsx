@@ -73,7 +73,7 @@ export function AccountSwitcher() {
             variant="outline"
             size="sm"
             className={cn(
-              'h-7 shrink-0 gap-2 px-2 text-[12px] font-normal',
+              'h-7 shrink-0 gap-2 px-2 text-[13px] font-normal',
               busy && 'cursor-wait opacity-70',
             )}
           />
@@ -124,7 +124,7 @@ export function AccountSwitcher() {
                 )}
               />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[12px] text-foreground">{item.label}</span>
+                <span className="block truncate text-[13px] text-foreground">{item.label}</span>
                 <span className="block truncate font-mono text-[11px] text-muted-foreground">
                   {item.login || '未指定登录号'}
                   {item.server ? ` · ${item.server}` : ''}
