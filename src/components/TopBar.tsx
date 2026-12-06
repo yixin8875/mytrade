@@ -1,15 +1,26 @@
 import { useState } from 'react';
 import { clsx } from 'clsx';
-import { CalendarDays, Sparkles } from 'lucide-react';
+import {
+  CalendarDays,
+  Check,
+  MoreHorizontal,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Search,
+  Settings as SettingsIcon,
+  Sparkles,
+} from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { gateway } from '../gateway/client';
 import { useApp } from '../store/useApp';
 import { fmtMoney, fmtSigned } from '../lib/format';
+import { modKey } from '../lib/platform';
 import { AccountSwitcher } from './AccountSwitcher';
 import { LayoutPickerButton } from './LayoutPicker';
 import { SymbolTabs } from './SymbolTabs';
 import { Button } from './ui/button';
-import { Separator } from './ui/separator';
+import { Kbd } from './ui/kbd';
+import { Popover, PopoverPopup, PopoverTrigger } from './ui/popover';
 import type { RiskStatus, TradeMode } from '../gateway/types';
 
 /** 亏损额度使用比例 → 状态点与文字色（绿 → 琥珀 → 红） */
@@ -43,15 +54,24 @@ export function TopBar() {
   const conn = useApp((s) => s.conn);
   const health = useApp((s) => s.health);
   const account = useApp((s) => s.account);
+  const symbol = useApp((s) => s.symbol);
+  const symbols = useApp((s) => s.symbols);
   const riskStatus = useApp((s) => s.riskStatus);
   const calendarOpen = useApp((s) => s.calendarOpen);
   const setCalendarOpen = useApp((s) => s.setCalendarOpen);
   const aiOpen = useApp((s) => s.aiOpen);
   const setAiOpen = useApp((s) => s.setAiOpen);
+  const compactRail = useApp((s) => s.compactRail);
+  const setCompactRail = useApp((s) => s.setCompactRail);
+  const setRailPinned = useApp((s) => s.setRailPinned);
+  const setPaletteOpen = useApp((s) => s.setPaletteOpen);
+  const openSettings = useApp((s) => s.openSettings);
+  const settingsSection = useApp((s) => s.settingsSection);
   const notify = useApp((s) => s.notify);
   const [confirmKill, setConfirmKill] = useState(false);
   const [confirmLive, setConfirmLive] = useState(false);
   const [busy, setBusy] = useState<'mode' | 'kill' | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const online = conn === 'open';
   const terminal = online && !!health?.connected;
@@ -60,6 +80,7 @@ export function TopBar() {
   const allowLive = health?.config?.allow_live ?? false;
   // 实盘账户默认锁在只读，只有配置文件显式开启 allow_live 才允许切换
   const modeLocked = realAccount && !allowLive;
+  const info = symbols.find((item) => item.name === symbol);
 
   const toggleMode = async () => {
     if (!terminal) {
@@ -146,141 +167,240 @@ export function TopBar() {
   };
 
   const tone = riskStatus ? riskTone(riskStatus) : null;
+  const riskPct =
+    riskStatus && riskStatus.dailyLossLimit > 0
+      ? Math.min(100, (riskStatus.dailyLoss / riskStatus.dailyLossLimit) * 100)
+      : null;
+  const connLabel = terminal ? '已连接' : online ? '等待终端' : '未连接';
+  const connTone = terminal ? 'bg-success' : online ? 'bg-warning' : 'bg-destructive';
+
+  // 侧栏在 240px 与 56px 之间切换；交易台的浮动导航收起后再展开完整侧栏
+  const toggleSidebar = () => {
+    if (compactRail) {
+      setRailPinned(false);
+      setCompactRail(false);
+    } else {
+      setCompactRail(true);
+    }
+  };
 
   return (
-    <header className="material-toolbar flex h-12 shrink-0 items-center gap-3 border-b border-border px-3">
-      <LayoutPickerButton />
-
-      <Separator orientation="vertical" className="h-5" />
-
-      <SymbolTabs />
-
-      <Button
-        variant={calendarOpen ? 'secondary' : 'ghost'}
-        size="sm"
-        onClick={() => setCalendarOpen(!calendarOpen)}
-        aria-pressed={calendarOpen}
-        title="财经日历"
-        className="gap-1.5 px-2 font-normal text-[13px]"
-      >
-        <CalendarDays size={14} strokeWidth={1.5} />
-        日历
-      </Button>
-
-      <Button
-        variant={aiOpen ? 'secondary' : 'ghost'}
-        size="sm"
-        onClick={() => setAiOpen(!aiOpen)}
-        aria-pressed={aiOpen}
-        title="AI 盘面 / 行情研判"
-        className="gap-1.5 px-2 font-normal text-[13px]"
-      >
-        <Sparkles size={14} strokeWidth={1.5} />
-        AI 盘面
-      </Button>
-
-      <AccountSwitcher />
-
-      <div className="flex shrink-0 items-baseline gap-1.5 border-l border-border pl-3 text-[13px]">
-        <span className="font-sans text-[11px] text-muted-foreground">余额</span>
-        <span className="figure">{fmtMoney(account?.balance)}</span>
-      </div>
-
-      {riskStatus && tone && (
-        <div
-          title={riskHint(riskStatus)}
-          className="flex shrink-0 items-center gap-2 border-l border-border pl-4"
+    <header className="material-toolbar flex h-[52px] shrink-0 items-center gap-3 border-b border-border px-3">
+      {/* Leading：侧栏开合 + 当前视图 */}
+      <div className="flex w-[210px] shrink-0 items-center gap-2">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={toggleSidebar}
+          title={compactRail ? '展开侧栏' : '收起侧栏'}
+          aria-label={compactRail ? '展开侧栏' : '收起侧栏'}
         >
-          <span className={clsx('h-1.5 w-1.5 rounded-full', tone.dot)} />
-          <div className="leading-tight">
-            <div className={clsx('figure text-[13px]', tone.text)}>
-              今日 {fmtSigned(riskStatus.dayPnl)}
-              {riskStatus.dailyLossLimit > 0 && (
-                <span className="ml-1 text-muted-foreground">/ -{fmtMoney(riskStatus.dailyLossLimit)}</span>
-              )}
-            </div>
-            <div className="text-[11px] text-muted-foreground">
-              {halted
-                ? '已停机'
-                : riskStatus.blockReason
-                  ? riskStatus.blockReason
-                  : riskStatus.dailyLossLimit > 0
-                    ? `额度剩 ${fmtMoney(riskStatus.remaining)}`
-                    : `开仓 ${riskStatus.tradesToday}`}
-            </div>
+          {compactRail ? (
+            <PanelLeftOpen size={16} strokeWidth={1.5} />
+          ) : (
+            <PanelLeftClose size={16} strokeWidth={1.5} />
+          )}
+        </Button>
+        <div className="min-w-0 leading-tight">
+          <div className="truncate text-card-title font-semibold">交易台</div>
+          <div className="truncate text-[11px] text-muted-foreground">
+            {symbol ? `${symbol}${info?.description ? ` · ${info.description}` : ''}` : '选择品种'}
           </div>
         </div>
-      )}
+      </div>
 
-      <Button
-        variant={confirmKill ? 'destructive' : 'outline'}
-        size="sm"
-        onClick={() => void killSwitch()}
-        disabled={!terminal || busy === 'kill'}
-        title={
-          halted
-            ? `已停机：${riskStatus?.haltReason || '手动停机'}，点击恢复`
-            : '一键平掉全部仓位并禁止再开仓'
-        }
-        className={cn(
-          'shrink-0 px-2.5 text-[13px]',
-          halted && 'border-warning/40 bg-warning/10 text-warning-foreground hover:bg-warning/15',
-          (!terminal || busy === 'kill') &&
-            'cursor-not-allowed border-border bg-muted text-muted-foreground hover:bg-muted hover:text-muted-foreground',
-        )}
-      >
-        {busy === 'kill' ? '处理中…' : halted ? '恢复交易' : confirmKill ? '确认平仓？' : '急停'}
-      </Button>
+      {/* Center：品种切换 + 图表布局 */}
+      <div className="flex min-w-0 flex-1 items-center justify-center gap-2">
+        <div className="flex min-w-0 max-w-[560px] flex-1 items-center">
+          <SymbolTabs />
+        </div>
+        <LayoutPickerButton />
+      </div>
 
-      <Button
-        variant={confirmLive ? 'destructive' : 'ghost'}
-        size="sm"
-        onClick={() => void toggleMode()}
-        disabled={!terminal || modeLocked || busy === 'mode'}
-        title={
-          modeLocked
-            ? '实盘账户：请先在「设置 → 交易与风控」打开实盘开关'
-            : realAccount
-              ? '切换只读 / 实盘交易（真实资金）'
-              : '切换只读 / 模拟可交易'
-        }
-        className={cn(
-          'gap-1.5 px-2.5 text-[13px] text-muted-foreground',
-          !confirmLive && 'hover:text-foreground',
-          (!terminal || modeLocked || busy === 'mode') &&
-            'cursor-not-allowed border-border bg-muted text-muted-foreground hover:bg-muted hover:text-muted-foreground',
-        )}
-      >
-        {!confirmLive && (
-          <span
-            aria-hidden="true"
-            className={cn(
-              'size-1.5 shrink-0 rounded-full',
-              mode === 'readonly' && 'bg-muted-foreground/60',
-              mode === 'demo' && 'bg-success',
-              mode === 'live' && 'bg-destructive',
-            )}
-          />
-        )}
-        {busy === 'mode'
-          ? '切换中…'
-          : confirmLive
-            ? '确认实盘？'
-            : mode === 'readonly'
-              ? '只读'
-              : mode === 'demo'
-                ? '模拟可交易'
-                : '实盘交易'}
-      </Button>
+      {/* Trailing：账户、风险、搜索、更多、急停、交易模式 */}
+      <div className="flex shrink-0 items-center justify-end gap-2">
+        <AccountSwitcher />
 
-      <div className="flex items-center gap-1.5 pl-1 text-[11px] text-muted-foreground">
-        <span
-          className={clsx(
-            'h-1.5 w-1.5 rounded-full',
-            terminal ? 'bg-success' : online ? 'bg-warning' : 'bg-destructive',
+        {riskStatus && tone && (
+          <div
+            title={riskHint(riskStatus)}
+            className="hidden shrink-0 items-center gap-2 border-l border-border pl-3 xl:flex"
+          >
+            <span className={clsx('h-1.5 w-1.5 rounded-full', tone.dot)} />
+            <div className="leading-tight">
+              <div className={clsx('figure text-[12px]', tone.text)}>
+                今日 {fmtSigned(riskStatus.dayPnl)}
+              </div>
+              <div className="text-[10px] text-muted-foreground">
+                {halted
+                  ? '已停机'
+                  : riskPct != null
+                    ? `风险 ${riskPct.toFixed(0)}%`
+                    : riskStatus.blockReason || `开仓 ${riskStatus.tradesToday}`}
+              </div>
+            </div>
+          </div>
+        )}
+
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => setPaletteOpen(true)}
+          title={`搜索命令（${modKey('K')}）`}
+          aria-label="搜索命令"
+          className="gap-1.5 px-2"
+        >
+          <Search size={14} strokeWidth={1.5} />
+          <Kbd className="hidden lg:inline-flex">{modKey('K')}</Kbd>
+        </Button>
+
+        <Popover open={moreOpen} onOpenChange={setMoreOpen}>
+          <PopoverTrigger
+            render={<Button variant="ghost" size="icon-sm" />}
+            title="更多"
+            aria-label="更多"
+          >
+            <MoreHorizontal size={16} strokeWidth={1.5} />
+          </PopoverTrigger>
+          <PopoverPopup
+            align="end"
+            sideOffset={8}
+            className="w-[280px] border-border/60 bg-[var(--toolbar-material)]! p-0 shadow-[0_16px_40px_rgb(0_0_0/14%)] backdrop-blur-2xl backdrop-saturate-150"
+          >
+            <div className="border-b border-border px-3 py-2.5">
+              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                <span>账户</span>
+                <span className="flex items-center gap-1.5">
+                  <span className={clsx('h-1.5 w-1.5 rounded-full', connTone)} />
+                  {connLabel}
+                </span>
+              </div>
+              <div className="mt-1 flex items-baseline justify-between gap-2">
+                <span className="min-w-0 truncate text-[13px] font-medium">
+                  {account?.name || account?.company || 'MT5'}
+                  {account?.login ? (
+                    <span className="ml-1 text-[11px] text-muted-foreground">{account.login}</span>
+                  ) : null}
+                </span>
+                <span className="figure shrink-0 text-[13px]">{fmtMoney(account?.balance)}</span>
+              </div>
+            </div>
+            <div className="p-1.5">
+              <button
+                type="button"
+                aria-pressed={calendarOpen}
+                onClick={() => {
+                  setCalendarOpen(!calendarOpen);
+                  setMoreOpen(false);
+                }}
+                className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-foreground outline-none transition-colors hover:bg-accent focus-visible:bg-accent"
+              >
+                <CalendarDays size={15} strokeWidth={1.5} className="text-muted-foreground" />
+                <span className="flex-1">财经日历</span>
+                {calendarOpen && <Check size={13} strokeWidth={2} className="text-brand" />}
+              </button>
+              <button
+                type="button"
+                aria-pressed={aiOpen}
+                onClick={() => {
+                  setAiOpen(!aiOpen);
+                  setMoreOpen(false);
+                }}
+                className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-foreground outline-none transition-colors hover:bg-accent focus-visible:bg-accent"
+              >
+                <Sparkles size={15} strokeWidth={1.5} className="text-muted-foreground" />
+                <span className="flex-1">AI 盘面</span>
+                {aiOpen && <Check size={13} strokeWidth={2} className="text-brand" />}
+              </button>
+              <div className="my-1 border-t border-border" />
+              <button
+                type="button"
+                onClick={() => {
+                  openSettings(settingsSection);
+                  setMoreOpen(false);
+                }}
+                className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-foreground outline-none transition-colors hover:bg-accent focus-visible:bg-accent"
+              >
+                <SettingsIcon size={15} strokeWidth={1.5} className="text-muted-foreground" />
+                <span className="flex-1">设置…</span>
+                <Kbd>{modKey(',')}</Kbd>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPaletteOpen(true);
+                  setMoreOpen(false);
+                }}
+                className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-foreground outline-none transition-colors hover:bg-accent focus-visible:bg-accent"
+              >
+                <Search size={15} strokeWidth={1.5} className="text-muted-foreground" />
+                <span className="flex-1">搜索命令</span>
+                <Kbd>{modKey('K')}</Kbd>
+              </button>
+            </div>
+          </PopoverPopup>
+        </Popover>
+
+        <Button
+          variant={confirmKill ? 'destructive' : 'outline'}
+          size="sm"
+          onClick={() => void killSwitch()}
+          disabled={!terminal || busy === 'kill'}
+          title={
+            halted
+              ? `已停机：${riskStatus?.haltReason || '手动停机'}，点击恢复`
+              : '一键平掉全部仓位并禁止再开仓'
+          }
+          className={cn(
+            'shrink-0 px-2.5 text-[13px]',
+            halted && 'border-warning/40 bg-warning/10 text-warning-foreground hover:bg-warning/15',
+            (!terminal || busy === 'kill') &&
+              'cursor-not-allowed border-border bg-muted text-muted-foreground hover:bg-muted hover:text-muted-foreground',
           )}
-        />
-        {terminal ? '已连接' : online ? '等待终端' : '未连接'}
+        >
+          {busy === 'kill' ? '处理中…' : halted ? '恢复交易' : confirmKill ? '确认平仓？' : '急停'}
+        </Button>
+
+        <Button
+          variant={confirmLive ? 'destructive' : 'ghost'}
+          size="sm"
+          onClick={() => void toggleMode()}
+          disabled={!terminal || modeLocked || busy === 'mode'}
+          title={
+            modeLocked
+              ? '实盘账户：请先在「设置 → 交易与风控」打开实盘开关'
+              : realAccount
+                ? '切换只读 / 实盘交易（真实资金）'
+                : '切换只读 / 模拟可交易'
+          }
+          className={cn(
+            'gap-1.5 px-2.5 text-[13px] text-muted-foreground',
+            !confirmLive && 'hover:text-foreground',
+            (!terminal || modeLocked || busy === 'mode') &&
+              'cursor-not-allowed border-border bg-muted text-muted-foreground hover:bg-muted hover:text-muted-foreground',
+          )}
+        >
+          {!confirmLive && (
+            <span
+              aria-hidden="true"
+              className={cn(
+                'size-1.5 shrink-0 rounded-full',
+                mode === 'readonly' && 'bg-muted-foreground/60',
+                mode === 'demo' && 'bg-success',
+                mode === 'live' && 'bg-destructive',
+              )}
+            />
+          )}
+          {busy === 'mode'
+            ? '切换中…'
+            : confirmLive
+              ? '确认实盘？'
+              : mode === 'readonly'
+                ? '只读'
+                : mode === 'demo'
+                  ? '模拟可交易'
+                  : '实盘交易'}
+        </Button>
       </div>
     </header>
   );

@@ -61,7 +61,7 @@
         place-items: center;
         background: var(--boot-bg);
         opacity: 1;
-        transition: opacity 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+        transition: opacity 0.28s cubic-bezier(0.32, 0.72, 0, 1);
       }
       #boot.boot-hide {
         opacity: 0;
@@ -69,13 +69,12 @@
       }
       .boot-card {
         display: flex;
-        width: 296px;
+        width: 300px;
         flex-direction: column;
         align-items: center;
-        padding: 32px 28px 26px;
-        border: 1px solid var(--boot-line);
-        border-radius: 16px;
-        background: var(--boot-card);
+        padding: 0 20px;
+        border: 0;
+        background: transparent;
       }
       .boot-mark {
         display: flex;
@@ -107,60 +106,52 @@
         background: var(--boot-up);
       }
       .boot-title {
-        margin-top: 14px;
-        font: 500 17px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+        margin-top: 18px;
+        font: 500 20px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+        letter-spacing: -0.01em;
         color: var(--boot-text);
       }
       .boot-steps {
         display: flex;
         align-items: center;
-        margin-top: 18px;
+        margin-top: 20px;
         font-size: 11px;
         line-height: 1;
         color: var(--boot-muted);
       }
       .boot-steps span {
         position: relative;
-        padding: 4px 8px;
-        border: 1px solid var(--boot-line);
-        border-radius: 999px;
+        padding: 0;
+        border: 0;
         white-space: nowrap;
-        transition:
-          color 0.2s ease,
-          border-color 0.2s ease,
-          background 0.2s ease;
+        transition: color 0.18s cubic-bezier(0.32, 0.72, 0, 1);
       }
       .boot-steps span + span {
-        margin-left: 14px;
+        margin-left: 18px;
       }
       .boot-steps span + span::before {
         content: "";
         position: absolute;
         top: 50%;
-        left: -15px;
-        width: 14px;
-        height: 1px;
+        left: -11px;
+        width: 4px;
+        height: 4px;
+        transform: translateY(-50%);
+        border-radius: 50%;
         background: var(--boot-line);
       }
       .boot-steps span[data-state="active"] {
         color: var(--boot-text);
-        border-color: var(--boot-accent);
-        background: rgba(31, 95, 214, 0.08);
-      }
-      html[data-theme="dark"] .boot-steps span[data-state="active"] {
-        background: rgba(123, 161, 255, 0.14);
       }
       .boot-steps span[data-state="done"] {
         color: var(--boot-up);
-        border-color: var(--boot-up);
       }
       .boot-steps span[data-state="failed"] {
         color: var(--boot-down);
-        border-color: var(--boot-down);
       }
       .boot-sub {
         min-height: 16px;
-        margin-top: 6px;
+        margin-top: 10px;
         font-size: 13px;
         color: var(--boot-muted);
       }
@@ -178,9 +169,9 @@
         display: none;
       }
       .boot-bar {
-        width: 100%;
+        width: 240px;
         height: 2px;
-        margin-top: 24px;
+        margin-top: 28px;
         overflow: hidden;
         border-radius: 1px;
         background: var(--boot-line);

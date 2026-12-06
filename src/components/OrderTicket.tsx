@@ -476,13 +476,15 @@ export function OrderTicket() {
 
   return (
     <section className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3">
+      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3">
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-semibold text-foreground">
-            {symbol || '下单'}
-          </div>
-          <div className="truncate text-[11px] leading-tight text-muted-foreground">
-            {info?.description ?? (ready ? '选择品种' : '等待 MT5 连接')}
+          <div className="truncate text-card-title font-semibold leading-none">下单</div>
+          <div className="mt-1 truncate text-[11px] leading-none text-muted-foreground">
+            {symbol
+              ? `${symbol}${info?.description ? ` · ${info.description}` : ''}`
+              : ready
+                ? '选择品种'
+                : '等待 MT5 连接'}
           </div>
         </div>
         <Button
@@ -505,28 +507,7 @@ export function OrderTicket() {
         </Button>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-4 pt-2">
-        <div className="flex items-end justify-between gap-2">
-          <div>
-            <div className="text-[11px] text-muted-foreground">卖出 · Bid</div>
-            <div className="num font-mono text-[19px] font-medium leading-none text-destructive-foreground">
-              {fmtPrice(bid, digits)}
-            </div>
-          </div>
-          <div className="pb-0.5 text-center text-[11px] leading-tight text-muted-foreground">
-            <div>点差</div>
-            <div className="num font-mono text-[11px] text-muted-foreground">
-              {preview ? `${preview.spreadPoints.toFixed(0)}` : '—'}
-            </div>
-          </div>
-          <div className="text-right">
-            <div className="text-[11px] text-muted-foreground">买入 · Ask</div>
-            <div className="num font-mono text-[19px] font-medium leading-none text-success-foreground">
-              {fmtPrice(ask, digits)}
-            </div>
-          </div>
-        </div>
-
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-4 pt-3">
         <div ref={modeWrapRef} className="relative">
           <button
             onClick={() => setModeMenu(!modeMenu)}
@@ -576,37 +557,38 @@ export function OrderTicket() {
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          <Button
-            variant="destructive"
+        <SegmentedControl className="w-full">
+          <SegmentedControlItem
             onClick={() => startMarket('sell')}
+            data-checked={draft.side === 'sell' ? '' : undefined}
+            aria-pressed={draft.side === 'sell'}
+            title="以市价卖出"
             className={clsx(
-              'flex h-14 flex-col items-center justify-center gap-1 rounded-lg',
-              draft.side === 'sell' && 'ring-2 ring-destructive/40 ring-offset-1',
+              'h-10 flex-1 flex-col gap-0.5 text-destructive-foreground data-checked:bg-destructive/10 data-checked:text-destructive-foreground',
               mode === 'readonly' && 'opacity-60',
             )}
-            title="以市价卖出"
           >
             <span className="text-[13px] font-medium">卖出</span>
-            <span className="num font-mono text-[13px] leading-none">
+            <span className="num font-mono text-[12px] leading-none opacity-80">
               {fmtPrice(bid, digits)}
             </span>
-          </Button>
-          <Button
+          </SegmentedControlItem>
+          <SegmentedControlItem
             onClick={() => startMarket('buy')}
+            data-checked={draft.side === 'buy' ? '' : undefined}
+            aria-pressed={draft.side === 'buy'}
+            title="以市价买入"
             className={clsx(
-              'flex h-14 flex-col items-center justify-center gap-1 rounded-lg border-success-solid bg-success-solid text-white shadow-success/24 transition-colors hover:bg-success-solid-hover',
-              draft.side === 'buy' && 'ring-2 ring-success/40 ring-offset-1',
+              'h-10 flex-1 flex-col gap-0.5 text-success-foreground data-checked:bg-success/10 data-checked:text-success-foreground',
               mode === 'readonly' && 'opacity-60',
             )}
-            title="以市价买入"
           >
             <span className="text-[13px] font-medium">买入</span>
-            <span className="num font-mono text-[13px] leading-none">
+            <span className="num font-mono text-[12px] leading-none opacity-80">
               {fmtPrice(ask, digits)}
             </span>
-          </Button>
-        </div>
+          </SegmentedControlItem>
+        </SegmentedControl>
 
         <SegmentedControl className="w-full">
           {(
@@ -761,13 +743,15 @@ export function OrderTicket() {
           digits={digits}
           active={draft.active}
         />
+      </div>
 
+      <div className="shrink-0 border-t border-border bg-card px-3 pb-3 pt-2.5">
         <button
           onClick={handlePlace}
           disabled={!ready || !info || pendingBlocked || riskNeedsSl}
           title={riskNeedsSl ? '先填写止损价，手数会按风险金额自动算' : undefined}
           className={clsx(
-            'mt-auto h-10 w-full rounded-lg text-[13px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background',
+            'h-10 w-full rounded-lg text-[13px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background',
             !ready || !info || pendingBlocked || riskNeedsSl
               ? 'cursor-not-allowed border border-border bg-muted text-muted-foreground'
               : draft.side === 'buy'
@@ -778,20 +762,16 @@ export function OrderTicket() {
           {buttonText}
         </button>
 
-        <div className="text-center text-[11px] leading-relaxed text-muted-foreground">
+        <div className="mt-1.5 text-center text-[10px] leading-relaxed text-muted-foreground">
           {mode === 'readonly' ? '只读模式不会发送任何订单' : '订单发送到本机 MT5，确认后成交'}
-          <div className="mt-1.5 flex flex-wrap items-center justify-center gap-1 text-muted-foreground">
-            <Kbd>B</Kbd>
-            <span>/</span>
-            <Kbd>S</Kbd>
-            <span>市价</span>
-            <span className="px-1">·</span>
-            <Kbd>Esc</Kbd>
-            <span>取消草稿</span>
-            <span className="px-1">·</span>
-            <Kbd>Shift</Kbd>
-            <span>在图上拖动时吸附整数位</span>
-          </div>
+          <span className="px-1">·</span>
+          <Kbd>B</Kbd>
+          <span>/</span>
+          <Kbd>S</Kbd>
+          <span> 市价</span>
+          <span className="px-1">·</span>
+          <Kbd>Esc</Kbd>
+          <span> 取消草稿</span>
         </div>
       </div>
 

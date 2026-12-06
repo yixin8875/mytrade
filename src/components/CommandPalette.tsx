@@ -204,7 +204,7 @@ export function CommandPalette() {
       <DialogPopup
         data-modal
         showCloseButton={false}
-        className="mt-[10vh] w-[560px] max-w-full gap-0 self-start overflow-hidden rounded-xl p-0"
+        className="mt-[10vh] w-[560px] max-w-full gap-0 self-start overflow-hidden rounded-xl border border-border/60 bg-[var(--toolbar-material)]! p-0 shadow-[0_24px_64px_rgb(0_0_0/18%)] backdrop-blur-2xl backdrop-saturate-150"
       >
         <DialogTitle className="sr-only">命令面板</DialogTitle>
         <DialogDescription className="sr-only">
@@ -252,13 +252,25 @@ export function CommandPalette() {
               onClick={() => run(action)}
               className={cn(
                 'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors',
-                index === selected ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/60',
+                index === selected ? 'bg-primary text-primary-foreground' : 'hover:bg-accent/60',
               )}
             >
-              <span className="min-w-0 flex-1 truncate text-[13px] text-foreground">
+              <span
+                className={cn(
+                  'min-w-0 flex-1 truncate text-[13px]',
+                  index === selected ? 'text-primary-foreground' : 'text-foreground',
+                )}
+              >
                 {action.label}
               </span>
-              <span className="shrink-0 text-[11px] text-muted-foreground">{action.hint}</span>
+              <span
+                className={cn(
+                  'shrink-0 text-[11px]',
+                  index === selected ? 'text-primary-foreground/75' : 'text-muted-foreground',
+                )}
+              >
+                {action.hint}
+              </span>
             </button>
           ))}
         </div>

@@ -77,6 +77,8 @@ function Mark() {
 export function ConsoleShell({ children }: { children: ReactNode }) {
   const page = useApp((s) => s.page);
   const setPage = useApp((s) => s.setPage);
+  const openSettings = useApp((s) => s.openSettings);
+  const settingsSection = useApp((s) => s.settingsSection);
   const conn = useApp((s) => s.conn);
   const health = useApp((s) => s.health);
   const account = useApp((s) => s.account);
@@ -158,7 +160,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
           <span className="text-[11px] text-muted-foreground">{privacy ? '开' : '关'}</span>
         </MenuItem>
         <MenuSeparator />
-        <MenuItem onClick={() => setPage('settings')}>
+        <MenuItem onClick={() => openSettings(settingsSection)}>
           <SettingsIcon size={15} strokeWidth={1.5} />
           <span className="flex-1">设置…</span>
           <Kbd className="ml-auto">{modKey(',')}</Kbd>
@@ -432,7 +434,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
   // 现在浮层收进固定占位里，children 容器始终是同一个位置的同一个节点。
   return (
     <div className="relative flex h-full min-h-0 bg-background text-foreground">
-      {compactTrade ? rail : sidebar}
+      {page === 'settings' ? null : compactTrade ? rail : sidebar}
       {/* 固定占位：导航浮层开合不改变 children 容器的下标 */}
       <div className="contents">
         {compactTrade && railPinned && (

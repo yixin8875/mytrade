@@ -265,7 +265,7 @@ function validateRisk(form: RiskForm): string | null {
   return null;
 }
 
-/** 设置页：控制台中的一个整页，分区导航在页内左侧 */
+/** 设置页：独立偏好窗口，⌘, 打开，左侧分区、右侧表单 */
 export function SettingsPanel() {
   const setPage = useApp((s) => s.setPage);
   const section = useApp((s) => s.settingsSection);
@@ -277,90 +277,94 @@ export function SettingsPanel() {
   return (
     <div
       data-page="settings"
-      className="console-scope flex h-full min-h-0 bg-sidebar text-foreground"
+      className="console-scope flex h-full min-h-0 bg-background p-4 text-foreground"
     >
-      <aside className="flex w-[208px] shrink-0 flex-col border-r border-border bg-sidebar px-3 py-5">
-        <div className="px-2.5">
-          <div className="text-[13px] font-semibold text-foreground">设置</div>
-          <div className="mt-0.5 text-[11px] text-muted-foreground">Tally · MT5</div>
-        </div>
-
-        <nav className="mt-5 space-y-0.5">
-          {NAV.map((item, index) => {
-            const Icon = item.icon;
-            const showGroup = index === 0 || NAV[index - 1].group !== item.group;
-            return (
-              <div key={item.id}>
-                {showGroup && (
-                  <div className="px-2.5 pb-1.5 pt-3 text-[11px] font-medium text-muted-foreground">
-                    {item.group}
-                  </div>
-                )}
-                <button
-                  onClick={() => setSection(item.id)}
-                  className={clsx(
-                    'flex h-[34px] w-full items-center gap-2.5 rounded-lg px-2.5 text-left transition-colors',
-                    section === item.id
-                      ? 'bg-accent font-medium text-foreground'
-                      : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-                  )}
-                >
-                  <Icon size={16} strokeWidth={1.5} className="shrink-0" />
-                  <span className="flex-1 truncate text-[13px]">{item.label}</span>
-                  {section === item.id && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-brand" />
-                  )}
-                </button>
-              </div>
-            );
-          })}
-        </nav>
-
-        <div className="mt-auto space-y-2 px-1">
-          <div className="rounded-lg border border-border bg-card px-3 py-2.5 text-[11px] leading-relaxed text-muted-foreground">
-            设置保存在本机，不会上传。
+      <div className="mx-auto flex h-full w-full max-w-[1120px] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-[0_18px_50px_rgb(0_0_0/12%)]">
+        <header className="material-toolbar flex h-[52px] shrink-0 items-center gap-3 border-b border-border px-4">
+          <div className="min-w-0 flex-1">
+            <div className="text-card-title font-semibold leading-none">设置</div>
+            <div className="mt-1 text-[11px] leading-none text-muted-foreground">Tally · MT5</div>
           </div>
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
             onClick={() => setPage(settingsReturn ?? 'overview')}
-            className="w-full text-[13px] font-normal"
+            className="gap-1.5 text-[13px]"
           >
             <X size={14} strokeWidth={1.5} />
             返回
           </Button>
-        </div>
-      </aside>
+        </header>
 
-      <main className="min-w-0 flex-1 overflow-auto">
-        <div className="mx-auto max-w-[820px] px-8 py-8">
-          <header className="mb-6">
-            <h1 className="text-[24px] font-medium tracking-[-0.01em] text-foreground">
-              {active.label}
-            </h1>
-            <p className="mt-1.5 text-[13px] text-muted-foreground">{active.hint}</p>
-          </header>
+        <div className="flex min-h-0 flex-1">
+          <aside className="flex w-[220px] shrink-0 flex-col overflow-y-auto border-r border-border bg-background/60 px-3 py-4">
+            <nav className="space-y-0.5">
+              {NAV.map((item, index) => {
+                const Icon = item.icon;
+                const showGroup = index === 0 || NAV[index - 1].group !== item.group;
+                return (
+                  <div key={item.id}>
+                    {showGroup && (
+                      <div className="px-2.5 pb-1.5 pt-3 text-[11px] font-medium text-muted-foreground">
+                        {item.group}
+                      </div>
+                    )}
+                    <button
+                      onClick={() => setSection(item.id)}
+                      className={clsx(
+                        'flex h-[34px] w-full items-center gap-2.5 rounded-lg px-2.5 text-left transition-colors',
+                        section === item.id
+                          ? 'bg-primary font-medium text-primary-foreground hover:bg-primary/90'
+                          : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+                      )}
+                    >
+                      <Icon size={16} strokeWidth={1.5} className="shrink-0" />
+                      <span className="flex-1 truncate text-[13px]">{item.label}</span>
+                      {section === item.id && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-primary-foreground/70" />
+                      )}
+                    </button>
+                  </div>
+                );
+              })}
+            </nav>
 
-          {section === 'appearance' && <AppearanceSection />}
-          {section === 'chart' && <ChartSection />}
-          {section === 'pine' && <PineSection />}
-          {section === 'template' && <TemplateSection />}
-          {section === 'risk' && <RiskSection />}
-          {section === 'discipline' && <DisciplineSection />}
-          {section === 'accounts' && <AccountManager />}
-          {section === 'alerts' && <AlertsSection />}
-          {section === 'data' && <DataSection />}
-          {section === 'diagnostics' && (
-            <>
-              <AboutSection />
-              <UpdatesSection />
-              <StabilityPanel />
-              <AuditPanel />
-            </>
-          )}
-          {section === 'ai' && <AiSection />}
+            <div className="mt-auto px-2.5 pt-6 text-[11px] leading-relaxed text-muted-foreground">
+              设置保存在本机，不会上传。
+            </div>
+          </aside>
+
+          <main className="min-w-0 flex-1 overflow-auto">
+            <div className="mx-auto max-w-[820px] px-8 py-7">
+              <header className="mb-6">
+                <h1 className="text-title font-semibold tracking-[-0.01em] text-foreground">
+                  {active.label}
+                </h1>
+                <p className="mt-1.5 text-[13px] text-muted-foreground">{active.hint}</p>
+              </header>
+
+              {section === 'appearance' && <AppearanceSection />}
+              {section === 'chart' && <ChartSection />}
+              {section === 'pine' && <PineSection />}
+              {section === 'template' && <TemplateSection />}
+              {section === 'risk' && <RiskSection />}
+              {section === 'discipline' && <DisciplineSection />}
+              {section === 'accounts' && <AccountManager />}
+              {section === 'alerts' && <AlertsSection />}
+              {section === 'data' && <DataSection />}
+              {section === 'diagnostics' && (
+                <>
+                  <AboutSection />
+                  <UpdatesSection />
+                  <StabilityPanel />
+                  <AuditPanel />
+                </>
+              )}
+              {section === 'ai' && <AiSection />}
+            </div>
+          </main>
         </div>
-      </main>
+      </div>
     </div>
   );
 }
