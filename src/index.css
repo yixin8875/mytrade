@@ -8,9 +8,8 @@
  * ------------------------------------------------------------------
  * 组件来自 coss ui（Base UI + Tailwind v4），颜色全部走语义 token。
  * 主题仍由 index.html / App.tsx 的 data-theme 切换：
- *   light = 冷灰画布 + 白卡片（默认）
- *   white = 纯白画布 + 白卡片
- *   dark  = 深灰画布 + 近黑卡片
+ *   light = Mac 窗口底 + 白色内容层（默认）
+ *   dark  = 深色窗口底 + 近黑内容层
  * 旧的 tv-* / console-* 类名保留为别名，统一指向语义 token，
  * 这样迁移中的页面不需要逐行改类名就能跟随新视觉。
  */
@@ -60,7 +59,14 @@
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
 
-  /* 品牌强调色：设置页可换色，默认取 coss info 蓝 */
+  /* 底材：窗口底、内容层、文本与发丝线 */
+  --color-window: var(--window);
+  --color-content: var(--content);
+  --color-label: var(--label);
+  --color-label-2: var(--label-2);
+  --color-separator: var(--separator);
+
+  /* 品牌强调色：设置页可换色，默认取可访问蓝 */
   --color-brand: var(--brand);
   --color-brand-soft: var(--brand-soft);
 
@@ -110,11 +116,26 @@
   --color-console-loss-soft: color-mix(in srgb, var(--destructive) 12%, transparent);
   --color-console-warn-soft: color-mix(in srgb, var(--warning) 14%, transparent);
 
-  --font-sans: "Inter Variable", "Segoe UI", -apple-system, BlinkMacSystemFont,
-    "Microsoft YaHei", "PingFang SC", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* macOS 字体栈：系统字体优先，Inter / Geist Mono 作为跨平台回退 */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter Variable",
+    "PingFang SC", "Microsoft YaHei", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-heading: var(--font-sans);
-  --font-mono: "Geist Mono Variable", "Cascadia Mono", ui-monospace, "SF Mono", Consolas,
+  --font-mono: "SF Mono", ui-monospace, "Geist Mono Variable", "Cascadia Mono", Consolas,
     "Liberation Mono", monospace;
+
+  /* macOS 字阶：标题 26/32，卡片标题 15/20，正文 13/16，辅助 11/14，脚注 10/13 */
+  --text-display: 1.625rem;
+  --text-display--line-height: 2rem;
+  --text-title: 1.0625rem;
+  --text-title--line-height: 1.375rem;
+  --text-card-title: 0.9375rem;
+  --text-card-title--line-height: 1.25rem;
+  --text-body: 0.8125rem;
+  --text-body--line-height: 1rem;
+  --text-aux: 0.6875rem;
+  --text-aux--line-height: 0.875rem;
+  --text-footnote: 0.625rem;
+  --text-footnote--line-height: 0.8125rem;
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -173,25 +194,34 @@
   }
 }
 
-/* 浅色（默认）：冷灰画布 + 白卡片 */
+/* 浅色（默认）：Mac 窗口底 + 白色内容层 */
 :root {
   color-scheme: light;
   --radius: 0.625rem;
 
-  --background: var(--color-white);
-  --foreground: var(--color-neutral-800);
-  --card: var(--color-white);
-  --card-foreground: var(--color-neutral-800);
-  --popover: var(--color-white);
-  --popover-foreground: var(--color-neutral-800);
-  --primary: var(--color-neutral-800);
-  --primary-foreground: var(--color-neutral-50);
+  /* 底材与文本；对比度按白底/窗口底分别标注 */
+  --window: #ececec;
+  --content: #ffffff;
+  --label: #1d1d1f;
+  --label-2: #6b6b6b; /* 白底 5.33:1，窗口底 4.7:1 */
+  --separator: rgb(0 0 0 / 10%);
+  --sidebar-material: rgb(246 246 246 / 78%);
+  --toolbar-material: rgb(250 250 250 / 72%);
+
+  --background: var(--window);
+  --foreground: var(--label);
+  --card: var(--content);
+  --card-foreground: var(--label);
+  --popover: var(--content);
+  --popover-foreground: var(--label);
+  --primary: var(--brand);
+  --primary-foreground: #ffffff;
   --secondary: --alpha(var(--color-black) / 4%);
-  --secondary-foreground: var(--color-neutral-800);
+  --secondary-foreground: var(--label);
   --muted: --alpha(var(--color-black) / 4%);
-  --muted-foreground: color-mix(in srgb, var(--color-neutral-500) 90%, var(--color-black));
-  --accent: --alpha(var(--color-black) / 4%);
-  --accent-foreground: var(--color-neutral-800);
+  --muted-foreground: var(--label-2);
+  --accent: --alpha(var(--color-black) / 5%);
+  --accent-foreground: var(--label);
   --destructive: var(--color-red-500);
   --destructive-foreground: var(--color-red-700);
   --info: var(--color-blue-500);
@@ -200,27 +230,27 @@
   --success-foreground: var(--color-emerald-700);
   --warning: var(--color-amber-500);
   --warning-foreground: var(--color-amber-700);
-  --border: --alpha(var(--color-black) / 8%);
-  --input: --alpha(var(--color-black) / 10%);
+  --border: var(--separator);
+  --input: --alpha(var(--color-black) / 14%);
   --ring: var(--brand);
-  --sidebar: var(--color-neutral-50);
-  --sidebar-foreground: color-mix(in srgb, var(--color-neutral-800) 64%, var(--sidebar));
-  --sidebar-primary: var(--color-neutral-800);
-  --sidebar-primary-foreground: var(--color-neutral-50);
-  --sidebar-accent: --alpha(var(--color-black) / 4%);
-  --sidebar-accent-foreground: var(--color-neutral-800);
-  --sidebar-border: --alpha(var(--color-black) / 6%);
+  --sidebar: var(--window);
+  --sidebar-foreground: var(--label-2);
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: --alpha(var(--color-black) / 5%);
+  --sidebar-accent-foreground: var(--label);
+  --sidebar-border: var(--separator);
   --sidebar-ring: var(--brand);
-  --code: var(--color-white);
-  --code-foreground: var(--foreground);
-  --code-highlight: --alpha(var(--color-black) / 4%);
+  --code: var(--content);
+  --code-foreground: var(--label);
+  --code-highlight: --alpha(var(--color-black) / 5%);
   --chart-1: var(--color-orange-600);
   --chart-2: var(--color-teal-600);
   --chart-3: var(--color-cyan-900);
   --chart-4: var(--color-amber-400);
   --chart-5: var(--color-amber-500);
   --brand: #1f5fd6;
-  --brand-soft: color-mix(in srgb, #1f5fd6 11%, #ffffff);
+  --brand-soft: color-mix(in srgb, #1f5fd6 11%, var(--content));
   /* 白字对比度：5.5:1 / 6.5:1（悬停更深） */
   --success-solid: #047857;
   --success-solid-hover: #036345;
@@ -228,25 +258,32 @@
   --destructive-solid-hover: #991b1b;
 }
 
-/* 深色：coss neutral 深色阶梯 */
+/* 深色：Mac 深色窗口底 + 近黑内容层 */
 html[data-theme="dark"] {
   color-scheme: dark;
 
-  --background: color-mix(in srgb, var(--color-neutral-950) 95%, var(--color-white));
-  --foreground: var(--color-neutral-100);
-  --card: color-mix(in srgb, var(--background) 98%, var(--color-white));
-  --card-foreground: var(--color-neutral-100);
-  --popover: color-mix(in srgb, var(--background) 98%, var(--color-white));
-  --popover-foreground: var(--color-neutral-100);
-  --primary: var(--color-neutral-100);
-  --primary-foreground: var(--color-neutral-800);
+  --window: #1c1c1e;
+  --content: #242426;
+  --label: #f5f5f7;
+  --label-2: rgb(255 255 255 / 62%);
+  --separator: rgb(255 255 255 / 10%);
+  --sidebar-material: rgb(30 30 32 / 72%);
+  --toolbar-material: rgb(36 36 38 / 72%);
+
+  --background: var(--window);
+  --foreground: var(--label);
+  --card: var(--content);
+  --card-foreground: var(--label);
+  --popover: var(--content);
+  --popover-foreground: var(--label);
+  --primary: var(--brand);
+  --primary-foreground: #101317;
   --secondary: --alpha(var(--color-white) / 4%);
-  --secondary-foreground: var(--color-neutral-100);
+  --secondary-foreground: var(--label);
   --muted: --alpha(var(--color-white) / 4%);
-  /* 80% 白：在 #1b1b1b 卡片上由 4.42:1 提到 5.4:1，悬停底色上也 ≥4.8 */
-  --muted-foreground: color-mix(in srgb, var(--color-neutral-500) 80%, var(--color-white));
-  --accent: --alpha(var(--color-white) / 4%);
-  --accent-foreground: var(--color-neutral-100);
+  --muted-foreground: var(--label-2);
+  --accent: --alpha(var(--color-white) / 6%);
+  --accent-foreground: var(--label);
   --destructive: color-mix(in srgb, var(--color-red-500) 90%, var(--color-white));
   --destructive-foreground: var(--color-red-400);
   --info: var(--color-blue-500);
@@ -255,19 +292,19 @@ html[data-theme="dark"] {
   --success-foreground: var(--color-emerald-400);
   --warning: var(--color-amber-500);
   --warning-foreground: var(--color-amber-400);
-  --border: --alpha(var(--color-white) / 6%);
-  --input: --alpha(var(--color-white) / 8%);
+  --border: var(--separator);
+  --input: --alpha(var(--color-white) / 14%);
   --ring: var(--brand);
-  --sidebar: color-mix(in srgb, var(--color-neutral-950) 97%, var(--color-white));
-  --sidebar-foreground: color-mix(in srgb, var(--color-neutral-100) 64%, var(--sidebar));
-  --sidebar-primary: var(--color-neutral-100);
-  --sidebar-primary-foreground: var(--color-neutral-800);
-  --sidebar-accent: --alpha(var(--color-white) / 4%);
-  --sidebar-accent-foreground: var(--color-neutral-100);
-  --sidebar-border: --alpha(var(--color-white) / 5%);
+  --sidebar: var(--window);
+  --sidebar-foreground: var(--label-2);
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: #101317;
+  --sidebar-accent: --alpha(var(--color-white) / 6%);
+  --sidebar-accent-foreground: var(--label);
+  --sidebar-border: var(--separator);
   --sidebar-ring: var(--brand);
-  --code: color-mix(in srgb, var(--background) 98%, var(--color-white));
-  --code-foreground: var(--foreground);
+  --code: var(--content);
+  --code-foreground: var(--label);
   --code-highlight: --alpha(var(--color-white) / 6%);
   --chart-1: var(--color-blue-700);
   --chart-2: var(--color-emerald-500);
@@ -281,6 +318,22 @@ html[data-theme="dark"] {
   --success-solid-hover: #036345;
   --destructive-solid: #b91c1c;
   --destructive-solid-hover: #991b1b;
+}
+
+/* 提高对比度：发丝线与辅助文字一起加深/提亮 */
+@media (prefers-contrast: more) {
+  :root {
+    --label-2: #454545;
+    --separator: rgb(0 0 0 / 22%);
+    --input: rgb(0 0 0 / 28%);
+    --muted-foreground: var(--label-2);
+  }
+  html[data-theme="dark"] {
+    --label-2: rgb(255 255 255 / 80%);
+    --separator: rgb(255 255 255 / 22%);
+    --input: rgb(255 255 255 / 28%);
+    --muted-foreground: var(--label-2);
+  }
 }
 
 /* ------------------------------ 基础样式 ------------------------------ */
@@ -300,7 +353,7 @@ html[data-theme="dark"] {
 
   body {
     margin: 0;
-    background: var(--sidebar);
+    background: var(--window);
     color: var(--foreground);
     font-family: var(--font-sans);
     font-size: 13px;
@@ -349,15 +402,49 @@ html[data-theme="dark"] {
   }
 }
 
+/* ------------------------------ 功能层材质 ------------------------------ */
+/* 只给侧栏、工具栏这类功能层用；卡片、表格、图表保持不透明。 */
+@layer components {
+  .material-sidebar,
+  .material-toolbar {
+    -webkit-backdrop-filter: blur(24px) saturate(1.4);
+    backdrop-filter: blur(24px) saturate(1.4);
+  }
+
+  .material-sidebar {
+    background: var(--sidebar-material);
+  }
+
+  .material-toolbar {
+    background: var(--toolbar-material);
+  }
+
+  .figure {
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .material-sidebar,
+  .material-toolbar {
+    background: var(--window);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
 /* ---------------------- 旧样式类（迁移过渡期） ---------------------- */
 
 .readout {
   display: grid;
   gap: 1px;
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: 1px solid var(--separator);
   border-radius: var(--radius-lg);
-  background: var(--border);
+  background: var(--separator);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
 }
 
 .readout-cell {

@@ -18,7 +18,7 @@
         "minWidth": 1100,
         "minHeight": 700,
         "center": true,
-        "backgroundColor": "#eef1f5",
+        "backgroundColor": "#ececec",
         "resizable": true,
         "fullscreen": false
       }

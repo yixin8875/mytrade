@@ -188,7 +188,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
 
   /** 240px 完整导航；交易台钉住时作为浮层复用同一份内容 */
   const sidebar = (
-    <aside className="flex h-full w-[240px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar">
+    <aside className="material-sidebar flex h-full w-[240px] shrink-0 flex-col border-r border-sidebar-border">
       <div className="flex h-16 items-center gap-3 px-4">
         <Mark />
         <div className="min-w-0 flex-1">
@@ -239,10 +239,10 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
               <>
                 <div className="mt-1 truncate text-[13px] leading-tight">{replaySession.name}</div>
                 <div className="mt-1.5 flex items-baseline justify-between gap-2">
-                  <span className="num font-mono text-[19px] font-medium leading-none tracking-tight">
+                  <span className="figure text-[19px] font-medium leading-none">
                     {fmtMoney(replaySession.equity)}
                   </span>
-                  <span className="num font-mono text-[11px] text-muted-foreground">
+                  <span className="num text-[11px] text-muted-foreground">
                     {Math.round(sessionProgress(replaySession) * 100)}%
                   </span>
                 </div>
@@ -270,22 +270,20 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
                 {modeLabel}
               </span>
             </div>
-            <div className="num mt-1 font-mono text-[20px] font-medium leading-none tracking-tight">
+            <div className="figure mt-1 text-[20px] font-medium leading-none">
               {fmtMoney(account?.balance)}
             </div>
             <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
               <span>净值</span>
-              <span className="num font-mono text-foreground/80">{fmtMoney(account?.equity)}</span>
+              <span className="figure text-foreground/80">{fmtMoney(account?.equity)}</span>
             </div>
             <div className="mt-1 flex items-center justify-between text-[11px] text-muted-foreground">
               <span>可用</span>
-              <span className="num font-mono text-foreground/80">
-                {fmtMoney(account?.freeMargin)}
-              </span>
+              <span className="figure text-foreground/80">{fmtMoney(account?.freeMargin)}</span>
             </div>
             <div className="mt-1 flex items-center justify-between text-[11px] text-muted-foreground">
               <span>保证金比例</span>
-              <span className="num font-mono text-foreground/80">{marginLevel}</span>
+              <span className="figure text-foreground/80">{marginLevel}</span>
             </div>
             <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
               <span className={cn('h-1.5 w-1.5 rounded-full', connTone)} />
@@ -319,7 +317,8 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
                     aria-current={active ? 'page' : undefined}
                     className={cn(
                       'h-8.5 w-full justify-start gap-2.5 px-2.5 text-left text-[13px] font-normal',
-                      active && 'bg-accent font-medium text-accent-foreground',
+                      active &&
+                        'bg-primary font-medium text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground data-pressed:bg-primary/90',
                     )}
                   >
                     <Icon
@@ -327,12 +326,19 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
                       strokeWidth={1.5}
                       className={cn(
                         'shrink-0',
-                        active ? 'text-foreground' : 'text-muted-foreground',
+                        active ? 'text-primary-foreground' : 'text-muted-foreground',
                       )}
                     />
                     <span className="flex-1">{item.label}</span>
                     {badge ? (
-                      <span className="num text-[11px] text-muted-foreground">{badge}</span>
+                      <span
+                        className={cn(
+                          'num text-[11px]',
+                          active ? 'text-primary-foreground/75' : 'text-muted-foreground',
+                        )}
+                      >
+                        {badge}
+                      </span>
                     ) : null}
                     {item.page === 'trade' && risk?.halted ? (
                       <span className="h-1.5 w-1.5 rounded-full bg-destructive" title="已停机" />
@@ -362,7 +368,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
 
   /** 交易台的 56px 图标栏：把图表宽度让出来，钉住后浮出完整导航 */
   const rail = (
-    <aside className="relative z-30 flex w-14 shrink-0 flex-col items-center border-r border-sidebar-border bg-sidebar">
+    <aside className="material-sidebar relative z-30 flex w-14 shrink-0 flex-col items-center border-r border-sidebar-border">
       <div className="flex h-11 w-full items-center justify-center">
         <Mark />
       </div>
@@ -378,7 +384,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
               <TooltipTrigger
                 render={
                   <Button
-                    variant={active ? 'secondary' : 'ghost'}
+                    variant={active ? 'default' : 'ghost'}
                     size="icon"
                     onClick={() => go(item.page)}
                     aria-label={item.label}
@@ -391,6 +397,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
                 {badge > 0 && (
                   <Badge
                     size="sm"
+                    variant={active ? 'outline' : 'default'}
                     className="absolute -right-1 -top-1 h-4 min-w-4 rounded-full px-1 font-mono text-[11px] leading-none"
                   >
                     {badge > 99 ? '99' : badge}

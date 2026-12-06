@@ -125,7 +125,7 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
       <div className="mx-auto w-full max-w-[1240px] px-8 py-8">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-[24px] font-medium tracking-[-0.01em]">概览</h1>
+            <h1 className="text-display font-normal tracking-[-0.02em]">概览</h1>
             <p className="mt-1.5 text-[13px] text-muted-foreground">
               {dateText} · {health?.terminal?.name ?? 'MT5 未连接'}
               {account?.currency ? ` · ${account.currency}` : ''}
@@ -169,7 +169,7 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
           <Card className="overflow-hidden">
             <div className="flex items-center justify-between border-b border-border px-5 py-4">
               <div>
-                <div className="text-[13px] font-semibold">最近交易</div>
+                <div className="text-card-title font-semibold">最近交易</div>
                 <div className="mt-1 text-[13px] text-muted-foreground">近 30 天已平仓记录</div>
               </div>
               <Button
@@ -244,7 +244,7 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
                     }`
                   : '加载统计中…'}
               </span>
-              <span className={cn('num font-mono', stats ? signedClass(stats.summary.netPnl) : '')}>
+              <span className={cn('figure', stats ? signedClass(stats.summary.netPnl) : '')}>
                 {stats ? fmtSigned(stats.summary.netPnl) : ''}
               </span>
             </div>
@@ -254,7 +254,7 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
             <Card className="p-5">
               <div className="flex items-center gap-2">
                 <ShieldCheck size={16} strokeWidth={1.5} className="text-muted-foreground" />
-                <span className="text-[13px] font-semibold">今日风控</span>
+                <span className="text-card-title font-semibold">今日风控</span>
                 <span className="flex-1" />
                 <span
                   className={cn(
@@ -283,7 +283,7 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
               <div className="mt-5">
                 <div className="flex items-baseline justify-between text-[13px] text-muted-foreground">
                   <span>当日亏损</span>
-                  <span className="num font-mono text-foreground/80">
+                  <span className="figure text-foreground/80">
                     {fmtMoney(risk?.dailyLoss ?? 0)}
                     {lossLimit > 0 ? ` / ${fmtMoney(lossLimit)}` : ' · 未设上限'}
                   </span>
@@ -298,7 +298,7 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
                   />
                 </div>
                 {lossLimit > 0 && (
-                  <div className="mt-1.5 text-right text-[11px] text-muted-foreground">
+                  <div className="num mt-1.5 text-right text-[11px] text-muted-foreground">
                     剩余 {fmtMoney(risk?.remaining ?? 0)}
                   </div>
                 )}
@@ -337,7 +337,7 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
             <Card className="p-5">
               <div className="flex items-center gap-2">
                 <Layers size={16} strokeWidth={1.5} className="text-muted-foreground" />
-                <span className="text-[13px] font-semibold">当前持仓</span>
+                <span className="text-card-title font-semibold">当前持仓</span>
                 <span className="flex-1" />
                 <span className="num font-mono text-[11px] text-muted-foreground">{positions.length}</span>
               </div>
@@ -367,7 +367,7 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
                         {fmtVolume(position.volume)}
                       </span>
                       <span className="flex-1" />
-                      <span className={cn('num font-mono text-[13px] font-medium', signedClass(position.profit))}>
+                      <span className={cn('figure text-[13px] font-medium', signedClass(position.profit))}>
                         {fmtSigned(position.profit)}
                       </span>
                     </div>
@@ -403,7 +403,7 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
                   <Icon size={16} strokeWidth={1.5} />
                 </span>
                 <span className="min-w-0">
-                  <span className="flex items-center gap-1 text-[13px] font-medium">
+                  <span className="flex items-center gap-1 text-card-title font-medium">
                     {item.title}
                     <ArrowUpRight
                       size={12}
@@ -562,7 +562,7 @@ function TodayBoard({ onNavigate }: { onNavigate: (page: Page) => void }) {
   return (
     <section className="mt-4">
       <div className="flex items-baseline justify-between">
-        <span className="text-[13px] font-semibold">今天</span>
+        <span className="text-card-title font-semibold">今天</span>
         <Button
           onClick={() => onNavigate('diary')}
           variant="link"
@@ -655,7 +655,7 @@ function TodayBoard({ onNavigate }: { onNavigate: (page: Page) => void }) {
               <div className="flex items-baseline justify-between text-[13px]">
                 <span className="text-muted-foreground">今日盈亏（含浮动）</span>
                 <span
-                  className={cn('num font-mono font-medium', signedClass(todayPnl))}
+                  className={cn('figure font-medium', signedClass(todayPnl))}
                 >
                   {fmtSigned(todayPnl)}
                 </span>
@@ -664,7 +664,7 @@ function TodayBoard({ onNavigate }: { onNavigate: (page: Page) => void }) {
                 <span className="text-muted-foreground">待复盘</span>
                 <span
                   className={cn(
-                    'num font-mono',
+                    'num',
                     unreviewed > 0 ? 'text-warning-foreground' : 'text-success-foreground',
                   )}
                 >
@@ -731,9 +731,9 @@ function TodayCard({
     <Card className="flex flex-col p-4">
       <div className="flex items-center gap-2">
         <Icon size={15} strokeWidth={1.5} className="text-muted-foreground" />
-        <span className="text-[13px] font-semibold">{title}</span>
+        <span className="text-card-title font-semibold">{title}</span>
         <span className="flex-1" />
-        <span className={cn('num font-mono text-[11px]', asideTone)}>{aside}</span>
+        <span className={cn('num text-[11px]', asideTone)}>{aside}</span>
       </div>
       <div className="mt-3 flex-1">{children}</div>
     </Card>
@@ -798,13 +798,13 @@ function ScoreCard({ onNavigate }: { onNavigate: (page: Page) => void }) {
     <Card className="p-5">
       <div className="flex items-center gap-2">
         <Gauge size={16} strokeWidth={1.5} className="text-muted-foreground" />
-        <span className="text-[13px] font-semibold">过程评分</span>
+        <span className="text-card-title font-semibold">过程评分</span>
         <span className="flex-1" />
         {score && <span className="num font-mono text-[11px] text-muted-foreground">v{score.version}</span>}
       </div>
 
       <div className="mt-3 flex items-end gap-3">
-        <span className={cn('num font-mono text-[28px] leading-none', scoreTone(value))}>
+        <span className={cn('figure text-[28px] leading-none', scoreTone(value))}>
           {value == null ? '—' : Math.round(value)}
         </span>
         <span className={cn('pb-0.5 text-[13px]', scoreTone(value))}>{scoreWords(value)}</span>
@@ -846,7 +846,7 @@ function Metric({
       <div className="text-[13px] text-muted-foreground">{label}</div>
       <div
         className={cn(
-          'num mt-1.5 font-mono text-[24px] font-medium leading-none tracking-[-0.01em]',
+          'figure mt-1.5 text-[24px] font-medium leading-none tracking-[-0.01em]',
           tone === 'gain' && 'text-success-foreground',
           tone === 'loss' && 'text-destructive-foreground',
         )}
@@ -862,7 +862,7 @@ function MiniStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg bg-accent/70 px-3 py-2.5">
       <div className="text-[11px] text-muted-foreground">{label}</div>
-      <div className="num mt-1 font-mono text-[13px] font-medium">{value}</div>
+      <div className="num mt-1 text-[13px] font-medium">{value}</div>
     </div>
   );
 }

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#eef1f5" />
+    <meta name="theme-color" content="#ececec" />
     <title>Tally</title>
     <script>
       // 在首屏绘制前恢复主题，避免启动页闪一下另一种底色；system 跟系统外观走
@@ -22,26 +22,26 @@
             window.matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute('content', dark ? '#14161b' : '#eef1f5');
+        if (meta) meta.setAttribute('content', dark ? '#1c1c1e' : '#ececec');
       })();
     </script>
     <style>
       :root {
-        --boot-bg: #eef1f5;
+        --boot-bg: #ececec;
         --boot-card: #ffffff;
-        --boot-text: #1a222c;
-        --boot-muted: #64707f;
-        --boot-line: #e3e8ee;
+        --boot-text: #1d1d1f;
+        --boot-muted: #6b6b6b;
+        --boot-line: rgb(0 0 0 / 10%);
         --boot-accent: #1f5fd6;
         --boot-up: #0f7a55;
         --boot-down: #c2413a;
       }
       html[data-theme='dark'] {
-        --boot-bg: #14161b;
-        --boot-card: #1a1d23;
-        --boot-text: #e7eaef;
-        --boot-muted: #98a2b0;
-        --boot-line: #2a2f38;
+        --boot-bg: #1c1c1e;
+        --boot-card: #242426;
+        --boot-text: #f5f5f7;
+        --boot-muted: rgb(255 255 255 / 62%);
+        --boot-line: rgb(255 255 255 / 10%);
         --boot-accent: #7ba1ff;
         --boot-up: #3ecf9a;
         --boot-down: #ff7b73;
@@ -108,7 +108,7 @@
       }
       .boot-title {
         margin-top: 14px;
-        font: 500 17px/1.2 "Segoe UI", -apple-system, BlinkMacSystemFont, "Microsoft YaHei", sans-serif;
+        font: 500 17px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
         color: var(--boot-text);
       }
       .boot-steps {

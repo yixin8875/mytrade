@@ -148,7 +148,7 @@ export function TopBar() {
   const tone = riskStatus ? riskTone(riskStatus) : null;
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-3 border-b border-border bg-card px-3">
+    <header className="material-toolbar flex h-12 shrink-0 items-center gap-3 border-b border-border px-3">
       <LayoutPickerButton />
 
       <Separator orientation="vertical" className="h-5" />
@@ -181,9 +181,9 @@ export function TopBar() {
 
       <AccountSwitcher />
 
-      <div className="flex shrink-0 items-baseline gap-1.5 border-l border-border pl-3 font-mono text-[13px]">
+      <div className="flex shrink-0 items-baseline gap-1.5 border-l border-border pl-3 text-[13px]">
         <span className="font-sans text-[11px] text-muted-foreground">余额</span>
-        <span className="num">{fmtMoney(account?.balance)}</span>
+        <span className="figure">{fmtMoney(account?.balance)}</span>
       </div>
 
       {riskStatus && tone && (
@@ -193,7 +193,7 @@ export function TopBar() {
         >
           <span className={clsx('h-1.5 w-1.5 rounded-full', tone.dot)} />
           <div className="leading-tight">
-            <div className={clsx('num font-mono text-[13px]', tone.text)}>
+            <div className={clsx('figure text-[13px]', tone.text)}>
               今日 {fmtSigned(riskStatus.dayPnl)}
               {riskStatus.dailyLossLimit > 0 && (
                 <span className="ml-1 text-muted-foreground">/ -{fmtMoney(riskStatus.dailyLossLimit)}</span>
