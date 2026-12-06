@@ -213,7 +213,7 @@ export function TopBar() {
       )}
 
       <Button
-        variant={halted ? 'outline' : confirmKill ? 'destructive' : 'destructive-outline'}
+        variant={confirmKill ? 'destructive' : 'outline'}
         size="sm"
         onClick={() => void killSwitch()}
         disabled={!terminal || busy === 'kill'}
@@ -225,14 +225,15 @@ export function TopBar() {
         className={cn(
           'shrink-0 px-2.5 text-[13px]',
           halted && 'border-warning/40 bg-warning/10 text-warning-foreground hover:bg-warning/15',
-          (!terminal || busy === 'kill') && 'cursor-not-allowed opacity-40',
+          (!terminal || busy === 'kill') &&
+            'cursor-not-allowed border-border bg-muted text-muted-foreground hover:bg-muted hover:text-muted-foreground',
         )}
       >
         {busy === 'kill' ? '处理中…' : halted ? '恢复交易' : confirmKill ? '确认平仓？' : '急停'}
       </Button>
 
       <Button
-        variant={confirmLive ? 'destructive' : 'outline'}
+        variant={confirmLive ? 'destructive' : 'ghost'}
         size="sm"
         onClick={() => void toggleMode()}
         disabled={!terminal || modeLocked || busy === 'mode'}
@@ -244,15 +245,23 @@ export function TopBar() {
               : '切换只读 / 模拟可交易'
         }
         className={cn(
-          'px-2.5 text-[13px]',
-          !confirmLive && mode === 'readonly' && 'bg-muted text-muted-foreground',
-          !confirmLive && mode === 'demo' && 'border-success/35 bg-success/10 text-success-foreground',
-          !confirmLive &&
-            mode === 'live' &&
-            'border-destructive/35 bg-destructive/10 text-destructive-foreground',
-          (!terminal || modeLocked || busy === 'mode') && 'cursor-not-allowed opacity-40',
+          'gap-1.5 px-2.5 text-[13px] text-muted-foreground',
+          !confirmLive && 'hover:text-foreground',
+          (!terminal || modeLocked || busy === 'mode') &&
+            'cursor-not-allowed border-border bg-muted text-muted-foreground hover:bg-muted hover:text-muted-foreground',
         )}
       >
+        {!confirmLive && (
+          <span
+            aria-hidden="true"
+            className={cn(
+              'size-1.5 shrink-0 rounded-full',
+              mode === 'readonly' && 'bg-muted-foreground/60',
+              mode === 'demo' && 'bg-success',
+              mode === 'live' && 'bg-destructive',
+            )}
+          />
+        )}
         {busy === 'mode'
           ? '切换中…'
           : confirmLive

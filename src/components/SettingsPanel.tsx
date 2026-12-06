@@ -123,11 +123,9 @@ const NAV = [
   { id: 'accounts', label: 'MT5 账户', hint: '自动登录与切换', icon: Users, group: '账户与通知' },
   { id: 'alerts', label: '告警', hint: '声音与通知', icon: Bell, group: '账户与通知' },
   { id: 'data', label: '数据与备份', hint: '导出、备份与恢复', icon: Database, group: '数据' },
-  { id: 'diagnostics', label: '诊断', hint: '审计日志与对账', icon: FileClock, group: '数据' },
+  { id: 'diagnostics', label: '诊断', hint: '连接、审计、更新与本机数据', icon: FileClock, group: '数据' },
   { id: 'pine', label: 'Pine 脚本', hint: '实验：本地执行', icon: Braces, group: '实验与系统' },
   { id: 'ai', label: 'AI 复盘', hint: '自带 Key，默认关闭', icon: Sparkles, group: '实验与系统' },
-  { id: 'updates', label: '更新', hint: '版本与检查更新', icon: RefreshCw, group: '实验与系统' },
-  { id: 'about', label: '数据与连接', hint: '终端状态与本机路径', icon: Info, group: '实验与系统' },
 ] as const;
 
 /** 设置分区清单：命令面板直接复用，新增分区不必两处各写一遍 */
@@ -353,13 +351,13 @@ export function SettingsPanel() {
           {section === 'data' && <DataSection />}
           {section === 'diagnostics' && (
             <>
+              <AboutSection />
+              <UpdatesSection />
               <StabilityPanel />
               <AuditPanel />
             </>
           )}
           {section === 'ai' && <AiSection />}
-          {section === 'updates' && <UpdatesSection />}
-          {section === 'about' && <AboutSection />}
         </div>
       </main>
     </div>
@@ -820,14 +818,6 @@ const THEME_PREVIEWS: Record<
     line: 'bg-[#c9d3df]',
     faint: 'bg-[#d7dde5]',
   },
-  white: {
-    label: '白色',
-    shell: 'border-[#e5e9ee] bg-white',
-    rail: 'bg-[#f2f4f6]',
-    bar: 'bg-white ring-1 ring-[#e5e9ee]',
-    line: 'bg-[#dfe4ea]',
-    faint: 'bg-[#eef0f3]',
-  },
   dark: {
     label: '深色',
     shell: 'border-[#2a2f38] bg-[#14161b]',
@@ -844,6 +834,8 @@ function AppearanceSection() {
   const setTheme = useApp((s) => s.setTheme);
   const accentColor = useApp((s) => s.accentColor);
   const setAccentColor = useApp((s) => s.setAccentColor);
+  const compactRail = useApp((s) => s.compactRail);
+  const setCompactRail = useApp((s) => s.setCompactRail);
   const [hexDraft, setHexDraft] = useState(accentColor);
 
   useEffect(() => setHexDraft(accentColor), [accentColor]);
@@ -858,9 +850,9 @@ function AppearanceSection() {
     <>
       <Card
         title="主题"
-        description="默认跟随系统外观，也可以固定成浅色冷灰、纯白或深色墨面。字体、间距和语义色一致，只有底材不同；设置保存在本机，重启后保留。"
+        description="默认跟随系统外观，也可以固定成浅色冷灰或深色墨面。字体、间距和语义色一致，只有底材不同；设置保存在本机，重启后保留。"
       >
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 gap-3">
           {THEMES.map((value) => {
             const preview = THEME_PREVIEWS[value];
             const selected = themeMode === value;
@@ -980,6 +972,20 @@ function AppearanceSection() {
             恢复默认
           </Button>
         </div>
+      </Card>
+
+      <Card
+        title="交易台导航"
+        description="默认用 56px 图标栏给图表让出宽度；关掉后交易台也使用带文字的完整侧栏，切换页面时不再变形。"
+      >
+        <Segmented
+          value={compactRail ? 'rail' : 'full'}
+          options={[
+            { value: 'rail', label: '图标栏' },
+            { value: 'full', label: '完整侧栏' },
+          ]}
+          onChange={(value) => setCompactRail(value === 'rail')}
+        />
       </Card>
     </>
   );
@@ -2770,6 +2776,8 @@ function AboutSection() {
           <span className="text-muted-foreground">关闭弹窗 / 清除划线草稿</span>
           <Kbd>Ctrl K</Kbd>
           <span className="text-muted-foreground">打开命令面板</span>
+          <Kbd>Ctrl ,</Kbd>
+          <span className="text-muted-foreground">打开设置</span>
           <Kbd>Ctrl \</Kbd>
           <span className="text-muted-foreground">折叠 / 展开交易台左侧行情列</span>
           <Kbd>Ctrl J</Kbd>

@@ -3,13 +3,11 @@ import type { Theme } from '../store/useApp';
 /** 浅色主题的原强调色；用户没改过时不做任何覆盖，交给 index.css 的默认值 */
 export const DEFAULT_ACCENT = '#1f5fd6';
 
-/** 预设都取中间调，浅色和深色底材上都站得住 */
+/** 预设只取蓝/青/紫/墨，避开与买入绿、警告琥珀的语义撞色 */
 export const ACCENT_PRESETS = [
   { name: '钴蓝', value: '#1f5fd6' },
   { name: '青瓷', value: '#11707a' },
-  { name: '松绿', value: '#2f7050' },
   { name: '黛紫', value: '#6a4bbb' },
-  { name: '赭石', value: '#b4541f' },
   { name: '墨灰', value: '#3f4a5a' },
 ] as const;
 
@@ -87,7 +85,6 @@ export function accentForTheme(hex: string, theme: Theme): string {
 
 const PANELS: Record<Theme, { card: string; soft: number }> = {
   light: { card: '#ffffff', soft: 0.11 },
-  white: { card: '#ffffff', soft: 0.11 },
   dark: { card: '#16171a', soft: 0.16 },
 };
 

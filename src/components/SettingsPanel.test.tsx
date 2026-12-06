@@ -76,8 +76,6 @@ describe('SettingsPanel', () => {
       '诊断',
       'Pine 脚本',
       'AI 复盘',
-      '更新',
-      '数据与连接',
     ]) {
       expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
     }

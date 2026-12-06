@@ -86,6 +86,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
   const setPrivacy = useApp((s) => s.setPrivacy);
   const railPinned = useApp((s) => s.railPinned);
   const setRailPinned = useApp((s) => s.setRailPinned);
+  const compactRail = useApp((s) => s.compactRail);
   const notices = useApp((s) => s.notices);
   const noticesOpen = useApp((s) => s.noticesOpen);
   const setNoticesOpen = useApp((s) => s.setNoticesOpen);
@@ -106,7 +107,10 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
     : risk?.canTrade === false
       ? '暂不可开仓'
       : '交易正常';
-  const tradePage = page === 'trade';
+  // 折叠状态是全局偏好：关掉后交易台也用完整侧栏，不再按页面自动变形
+  const compactTrade = page === 'trade' && compactRail;
+  const connLabel = terminal ? '网关与终端已连接' : online ? '等待 MT5 终端' : '网关未连接';
+  const connTone = terminal ? 'bg-success' : online ? 'bg-warning' : 'bg-destructive';
 
   const go = (target: Page) => {
     // 复盘页有自己的子路由，点导航回列表
@@ -123,7 +127,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
           <div className="text-[15px] font-semibold leading-none">Tally</div>
           <div className="mt-1 text-[11px] leading-none text-muted-foreground">MT5 交易终端</div>
         </div>
-        {tradePage && (
+        {compactTrade && (
           <Button
             variant="ghost"
             size="icon-sm"
@@ -181,6 +185,10 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
             ) : (
               <div className="mt-1 text-[11px] text-muted-foreground">未选择复盘会话</div>
             )}
+            <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <span className="h-1.5 w-1.5 rounded-full bg-warning" />
+              复盘模式 · 不连接实盘
+            </div>
           </>
         ) : (
           <>
@@ -197,6 +205,10 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
             <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
               <span>净值</span>
               <span className="num font-mono text-foreground/80">{fmtMoney(account?.equity)}</span>
+            </div>
+            <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <span className={cn('h-1.5 w-1.5 rounded-full', connTone)} />
+              {connLabel}
             </div>
           </>
         )}
@@ -327,27 +339,6 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
         )}
 
         <div className="mt-3 space-y-1.5 border-t border-sidebar-border px-2.5 pt-3 text-[11px] text-muted-foreground">
-          <div className="flex items-center gap-1.5">
-            <span
-              className={cn(
-                'h-1.5 w-1.5 rounded-full',
-                page === 'replay'
-                  ? 'bg-warning'
-                  : terminal
-                    ? 'bg-success'
-                    : online
-                      ? 'bg-warning'
-                      : 'bg-destructive',
-              )}
-            />
-            {page === 'replay'
-              ? '复盘模式 · 不连接实盘'
-              : terminal
-                ? '网关与终端已连接'
-                : online
-                  ? '等待 MT5 终端'
-                  : '网关未连接'}
-          </div>
           <div className="flex items-center justify-between">
             <span className={risk?.halted && page !== 'replay' ? 'text-destructive' : undefined}>
               {page === 'replay' ? '复盘不写实盘日志' : statusText}
@@ -496,10 +487,10 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
   // 现在浮层收进固定占位里，children 容器始终是同一个位置的同一个节点。
   return (
     <div className="relative flex h-full min-h-0 bg-background text-foreground">
-      {tradePage ? rail : sidebar}
+      {compactTrade ? rail : sidebar}
       {/* 固定占位：导航浮层开合不改变 children 容器的下标 */}
       <div className="contents">
-        {tradePage && railPinned && (
+        {compactTrade && railPinned && (
           <>
             <button
               className="absolute inset-0 z-30 cursor-default bg-black/20"

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Camera, NotebookPen, Play, RefreshCw } from 'lucide-react';
+import { Camera, ChartCandlestick, NotebookPen, Play, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -351,7 +351,7 @@ export function JournalView() {
                   <TableHead className="h-auto w-[112px] px-3 py-2 text-right font-normal">盈亏</TableHead>
                   <TableHead className="h-auto w-[62px] px-2 py-2 text-right font-normal">持仓</TableHead>
                   <TableHead className="h-auto w-[110px] px-2 py-2 font-normal">标签</TableHead>
-                  <TableHead className="h-auto w-[72px] px-2 py-2 text-right font-normal">操作</TableHead>
+                  <TableHead className="h-auto w-[96px] px-2 py-2 text-right font-normal">操作</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -496,6 +496,13 @@ export function JournalView() {
                       </TableCell>
                       <TableCell className="px-2 py-1.5">
                         <div className="flex items-center justify-end gap-0.5">
+                          <RowAction
+                            label={foreign ? '切到该账户后打开图表' : '打开图表'}
+                            onClick={() => setShot({ record, tab: 'chart' })}
+                            disabled={foreign}
+                          >
+                            <ChartCandlestick size={13} strokeWidth={1.6} />
+                          </RowAction>
                           {!!record.has_shot && (
                             <RowAction
                               label="截图"

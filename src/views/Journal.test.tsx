@@ -295,4 +295,12 @@ describe('JournalView 详情弹窗', () => {
     expect(await screen.findByText('CHART-STUB')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '关闭' })).toBeInTheDocument();
   });
+
+  it('操作列提供可聚焦的「打开图表」按钮', async () => {
+    await renderReady();
+
+    await userEvent.click(screen.getAllByRole('button', { name: '打开图表' })[0]);
+
+    expect(await screen.findByText('CHART-STUB')).toBeInTheDocument();
+  });
 });

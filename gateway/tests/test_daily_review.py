@@ -185,6 +185,16 @@ def test_列表天数被限制(store: Store):
     assert daily.list({"days": "bad"}, 1)["days"] == 7
 
 
+def test_服务器时区未知也能预览(store: Store):
+    store.upsert_journal(_journal_record(1, 150.0, 100.0, -30.0))
+    daily = DailyReview(store, None, Routines(store))
+
+    payload = daily.preview({}, 1, None)
+
+    assert payload["metrics"]["trades"] == 1
+    assert payload["metrics"]["netPnl"] == 150.0
+
+
 def test_没有数据也返回空结构(store: Store):
     daily = DailyReview(store, None, Routines(store))
     metrics = daily.preview({}, 1, 0)["metrics"]

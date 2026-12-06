@@ -43,8 +43,8 @@ export interface ChartSync {
   time: boolean;
 }
 
-/** 浅色 = 冷灰仪器台，白色 = 纯白底材，深色 = 墨色阶梯 */
-export type Theme = 'light' | 'white' | 'dark';
+/** 浅色 = 冷灰仪器台，深色 = 墨色阶梯 */
+export type Theme = 'light' | 'dark';
 
 /** 用户选择的外观：跟随系统，或固定为某一种底材 */
 export type ThemeMode = Theme | 'system';
@@ -58,7 +58,7 @@ export interface AlertPrefill {
   nonce: number;
 }
 
-export const THEMES: ThemeMode[] = ['system', 'light', 'white', 'dark'];
+export const THEMES: ThemeMode[] = ['system', 'light', 'dark'];
 
 /** 控制台页面：概览 / 交易台 / 复盘 / 记录 / 分析 / 纪律 / 设置 */
 export type Page =
@@ -130,9 +130,7 @@ export type SettingsSection =
   | 'alerts'
   | 'data'
   | 'diagnostics'
-  | 'ai'
-  | 'updates'
-  | 'about';
+  | 'ai';
 
 /** 用 hash 记住当前页，刷新或从图表 iframe 回来都不会丢 */
 export function routeFromHash(): Page {
@@ -287,6 +285,8 @@ interface AppStore {
   watchColumnOpen: boolean;
   /** 左侧图标栏是否钉住（展开成完整导航） */
   railPinned: boolean;
+  /** 交易台是否用 56px 图标栏；关掉后改用带文字的完整侧栏 */
+  compactRail: boolean;
   /** 下单面板模式：常规模式 / 风险计算表格 */
   orderEntryMode: OrderEntryMode;
   /** 下单面板是否展开（收起后留下窄条） */
@@ -361,6 +361,7 @@ interface AppStore {
   setAlertsAnchor: (anchor: { left: number; top: number; width: number } | null) => void;
   setWatchColumnOpen: (open: boolean) => void;
   setRailPinned: (pinned: boolean) => void;
+  setCompactRail: (compact: boolean) => void;
   setOrderEntryMode: (mode: OrderEntryMode) => void;
   setTicketOpen: (open: boolean) => void;
   /** 图表快捷操作（价格轴 + / 右键菜单 / Alt 快捷键）：只预填草稿或告警，不下单 */
@@ -545,6 +546,7 @@ const DOCK_COLLAPSED_KEY = 'mytrade.dockCollapsed';
 const DOCK_TAB_KEY = 'mytrade.dockTab';
 const WATCH_COLUMN_KEY = 'mytrade.watchColumnOpen';
 const RAIL_PINNED_KEY = 'mytrade.railPinned';
+const COMPACT_RAIL_KEY = 'mytrade.compactRail';
 const ENTRY_MODE_KEY = 'mytrade.orderEntryMode';
 const STATS_SCOPE_KEY = 'mytrade.statsScope';
 
@@ -594,7 +596,12 @@ export function resolveTheme(mode: ThemeMode): Theme {
 
 function loadThemeMode(): ThemeMode {
   const raw = readJson<unknown>(THEME_KEY, 'system');
-  return raw === 'dark' || raw === 'white' || raw === 'light' || raw === 'system' ? raw : 'system';
+  // 旧版「白色」与浅色几乎相同，读到时直接迁回浅色并写回存档
+  if (raw === 'white') {
+    writeJson(THEME_KEY, 'light');
+    return 'light';
+  }
+  return raw === 'dark' || raw === 'light' || raw === 'system' ? raw : 'system';
 }
 
 function loadPrivacy(): boolean {
@@ -703,6 +710,11 @@ function loadRailPinned(): boolean {
   return window.localStorage.getItem(RAIL_PINNED_KEY) === '1';
 }
 
+/** 缺省沿用图标栏；只有用户明确关掉过才用完整侧栏 */
+function loadCompactRail(): boolean {
+  return window.localStorage.getItem(COMPACT_RAIL_KEY) !== '0';
+}
+
 /** 历史版本存过 oneclick，读取时归一到常规模式 */
 function loadOrderEntryMode(): OrderEntryMode {
   const raw = readJson<unknown>(ENTRY_MODE_KEY, 'regular');
@@ -805,6 +817,7 @@ export const useApp = create<AppStore>((set, get) => ({
   dockTab: loadDockTab(),
   watchColumnOpen: loadWatchColumnOpen(),
   railPinned: loadRailPinned(),
+  compactRail: loadCompactRail(),
   orderEntryMode: loadOrderEntryMode(),
   ticketOpen: true,
   toast: null,
@@ -1132,6 +1145,14 @@ export const useApp = create<AppStore>((set, get) => ({
     }
     set({ railPinned });
   },
+  setCompactRail: (compactRail) => {
+    try {
+      window.localStorage.setItem(COMPACT_RAIL_KEY, compactRail ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+    set({ compactRail });
+  },
   setOrderEntryMode: (orderEntryMode) => {
     writeJson(ENTRY_MODE_KEY, orderEntryMode);
     set({ orderEntryMode, ticketOpen: true });
@@ -1283,6 +1304,13 @@ export function handleGlobalShortcut(event: KeyboardEvent): void {
     event.preventDefault();
     const state = useApp.getState();
     state.setPaletteOpen(!state.paletteOpen);
+    return;
+  }
+  // 设置：Ctrl/Cmd + , 桌面端通用快捷键
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key === ',') {
+    event.preventDefault();
+    const state = useApp.getState();
+    state.openSettings(state.settingsSection);
     return;
   }
   // 交易台布局：Ctrl/Cmd + \ 收放自选列，Ctrl/Cmd + J 收放底部托盘

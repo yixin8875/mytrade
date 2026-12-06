@@ -28,10 +28,10 @@ function openPalette() {
 describe('CommandPalette', () => {
   beforeEach(resetApp);
 
-  it('命令包含 13 个「设置：…」项与复盘入口', () => {
+  it('命令包含 11 个「设置：…」项与复盘入口', () => {
     openPalette();
 
-    expect(screen.getAllByText(/^设置：/)).toHaveLength(13);
+    expect(screen.getAllByText(/^设置：/)).toHaveLength(11);
     expect(screen.getByText('新建复盘')).toBeInTheDocument();
     expect(screen.getByText('继续上次复盘')).toBeInTheDocument();
   });
@@ -41,7 +41,7 @@ describe('CommandPalette', () => {
 
     fireEvent.change(input, { target: { value: '设置' } });
 
-    expect(screen.getAllByText(/^设置：/)).toHaveLength(13);
+    expect(screen.getAllByText(/^设置：/)).toHaveLength(11);
     expect(screen.getByText('前往设置')).toBeInTheDocument();
     expect(screen.queryByText('新建复盘')).not.toBeInTheDocument();
     expect(screen.queryAllByText(/^导出交易日志/)).toHaveLength(0);

@@ -1,6 +1,6 @@
 """复盘层：日历日归属、日笔记、策略规则与遵守度。"""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -10,6 +10,12 @@ from store import Store
 
 def epoch(year: int, month: int, day: int, hour: int = 0, minute: int = 0) -> int:
     return int(datetime(year, month, day, hour, minute, tzinfo=timezone.utc).timestamp())
+
+
+def days_ago(days: int, hour: int = 10) -> int:
+    """相对今天的收盘时间，避免「最近 N 天」类测试随日历腐烂。"""
+    day = datetime.now(timezone.utc) - timedelta(days=days)
+    return int(day.replace(hour=hour, minute=0, second=0, microsecond=0).timestamp())
 
 
 def add_trade(
@@ -65,7 +71,7 @@ class _RiskJournal:
 
 
 def test_trades_backfills_missing_risk_from_journal(store: Store):
-    add_trade(store, 1, epoch(2026, 11, 3, 10), 100.0, risk=None)
+    add_trade(store, 1, days_ago(2), 100.0, risk=None)
 
     payload = Review(store, _RiskJournal()).trades({"days": 30}, 1, 0)
 
@@ -74,7 +80,7 @@ def test_trades_backfills_missing_risk_from_journal(store: Store):
 
 
 def test_trades_without_journal_keeps_r_empty(store: Store):
-    add_trade(store, 1, epoch(2026, 11, 3, 10), 100.0, risk=None)
+    add_trade(store, 1, days_ago(2), 100.0, risk=None)
 
     payload = Review(store).trades({"days": 30}, 1, 0)
 

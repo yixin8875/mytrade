@@ -228,15 +228,6 @@
   --destructive-solid-hover: #991b1b;
 }
 
-/* 纯白：画布与卡片同为白色，只靠发丝线分面 */
-html[data-theme="white"] {
-  --background: var(--color-white);
-  --card: var(--color-white);
-  --popover: var(--color-white);
-  --sidebar: var(--color-white);
-  --sidebar-border: --alpha(var(--color-black) / 8%);
-}
-
 /* 深色：coss neutral 深色阶梯 */
 html[data-theme="dark"] {
   color-scheme: dark;

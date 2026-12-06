@@ -168,7 +168,8 @@ describe('useApp 启动读取 localStorage', () => {
 
     const state = await boot();
 
-    expect(state.theme).toBe('white');
+    expect(state.themeMode).toBe('light');
+    expect(state.theme).toBe('light');
     expect(state.accentColor).toBe('#aabbcc');
     expect(state.layout).toBe('4');
     expect(state.resolution).toBe('15');

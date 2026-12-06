@@ -142,6 +142,19 @@ def test_进度与风险预算(store: Store):
     assert progress["riskBudgetTrades"] == 5
 
 
+def test_服务器时区未知也能读取进度(store: Store):
+    challenge = Challenge(store, None)
+    start = _today() - timedelta(days=2)
+    challenge.save({"config": _config(startDay=start.strftime("%Y-%m-%d"))}, 1, None)
+    _journal(store, 1, 1, 200)
+    _journal(store, 2, 0, 120)
+
+    payload = challenge.get({}, 1, _account(), _risk(), None)
+
+    assert payload["progress"]["tradingDays"] == 2
+    assert payload["progress"]["status"] == "active"
+
+
 def test_达标状态(store: Store):
     challenge = Challenge(store, None)
     start = _today() - timedelta(days=1)

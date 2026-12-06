@@ -133,15 +133,38 @@ class Challenge:
             "riskPerTradePct": round(risk, 2),
         }
 
+    def _resolved_offset(self, login: int, server_offset: int | None) -> int:
+        """实时偏移未知时用账户最近已知值；仍未知按 0 兜底，避免整页读取失败。"""
+        if server_offset is not None:
+            return int(server_offset)
+        meta = self.store.account_meta_get(login) or {}
+        value = meta.get("last_server_offset")
+        return int(value) if value is not None else 0
+
     def _trading_days(
-        self, login: int, start: date, today: date, server_offset: int
+        self, login: int, start: date, today: date, server_offset: int | None
     ) -> int:
-        start_ts = self._day_start(start) + int(server_offset)
-        end_ts = self._day_start(today + timedelta(days=1)) + int(server_offset)
-        rows = self.store.journal_between(start_ts, end_ts, login)
-        return len(
-            {self._local_day_key(int(row["close_time"]), server_offset) for row in rows}
+        offset = self._resolved_offset(login, server_offset)
+        # 两端各放宽一天，再按每行记录自带的偏移归日过滤；
+        # 老记录没有 server_offset 时才用账户偏移，边界附近的成交不会被漏掉。
+        pad = 86400
+        rows = self.store.journal_between(
+            self._day_start(start) + offset - pad,
+            self._day_start(today + timedelta(days=1)) + offset + pad,
+            login,
         )
+        start_key = start.strftime(DAY_FMT)
+        end_key = today.strftime(DAY_FMT)
+        days = set()
+        for row in rows:
+            row_offset = row.get("server_offset")
+            key = self._local_day_key(
+                int(row["close_time"]),
+                int(row_offset) if row_offset is not None else offset,
+            )
+            if start_key <= key <= end_key:
+                days.add(key)
+        return len(days)
 
     # ---------- 进度 ----------
 
@@ -163,7 +186,7 @@ class Challenge:
         login: int,
         account: dict[str, Any] | None,
         risk: dict[str, Any] | None,
-        server_offset: int,
+        server_offset: int | None,
     ) -> dict[str, Any]:
         today = self._today()
         start = self._parse_day(config["startDay"])
@@ -300,7 +323,7 @@ class Challenge:
         login: int,
         account: dict[str, Any] | None,
         risk: dict[str, Any] | None,
-        server_offset: int,
+        server_offset: int | None,
     ) -> dict[str, Any]:
         config = self.store.challenge_get(login)
         return {

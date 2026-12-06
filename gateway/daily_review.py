@@ -116,13 +116,20 @@ class DailyReview:
             "netPnl": round(sum(profits), 2),
         }
 
+    def _resolved_offset(self, login: int, server_offset: int | None) -> int:
+        """实时偏移未知时用账户最近已知值；仍未知按 0 兜底，避免整页读取失败。"""
+        if server_offset is not None:
+            return int(server_offset)
+        meta = self.store.account_meta_get(login) or {}
+        value = meta.get("last_server_offset")
+        return int(value) if value is not None else 0
+
     def _trade_metrics(
-        self, login: int, start: int, end: int, server_offset: int
+        self, login: int, start: int, end: int, server_offset: int | None
     ) -> dict[str, Any]:
         # journal 存券商服务器时间，窗口两端都要加回服务器偏移
-        rows = self.store.journal_between(
-            start + int(server_offset), end + int(server_offset), login
-        )
+        offset = self._resolved_offset(login, server_offset)
+        rows = self.store.journal_between(start + offset, end + offset, login)
         if not rows:
             return {
                 "trades": 0,
@@ -265,7 +272,7 @@ class DailyReview:
         }
 
     def metrics_for(
-        self, anchor: date, login: int, server_offset: int
+        self, anchor: date, login: int, server_offset: int | None
     ) -> dict[str, Any]:
         start = self._day_start(anchor)
         end = start + 86400
@@ -279,7 +286,7 @@ class DailyReview:
     # ---------- 接口 ----------
 
     def preview(
-        self, params: dict[str, Any], login: int, server_offset: int
+        self, params: dict[str, Any], login: int, server_offset: int | None
     ) -> dict[str, Any]:
         anchor = (
             self._parse_day(params.get("date")) if params.get("date") else self._today()

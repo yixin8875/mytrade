@@ -156,7 +156,7 @@ function chartTheme(theme: Theme): 'light' | 'dark' {
 function chartOverrides(theme: Theme): Partial<ChartPropertiesOverrides> {
   const dark = theme === 'dark';
   return {
-    'paneProperties.background': dark ? '#211c16' : theme === 'white' ? '#ffffff' : '#fffdf8',
+    'paneProperties.background': dark ? '#211c16' : '#fffdf8',
     'paneProperties.backgroundType': 'solid',
     'paneProperties.vertGridProperties.color': dark ? '#2a241c' : '#efe9dd',
     'paneProperties.horzGridProperties.color': dark ? '#2a241c' : '#efe9dd',

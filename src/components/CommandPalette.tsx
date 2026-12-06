@@ -68,7 +68,7 @@ export function CommandPalette() {
     items.push(
       {
         id: 'theme',
-        label: '切换主题（跟随系统 / 浅色 / 白色 / 深色）',
+        label: '切换主题（跟随系统 / 浅色 / 深色）',
         hint: '外观',
         run: () => {
           const current = useApp.getState().themeMode;
@@ -76,10 +76,8 @@ export function CommandPalette() {
             current === 'system'
               ? 'light'
               : current === 'light'
-                ? 'white'
-                : current === 'white'
-                  ? 'dark'
-                  : 'system';
+                ? 'dark'
+                : 'system';
           setTheme(next);
         },
       },

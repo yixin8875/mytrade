@@ -12,7 +12,9 @@
         try {
           mode = JSON.parse(localStorage.getItem('mytrade.theme') || '"system"');
         } catch (_) {}
-        if (mode !== 'light' && mode !== 'white' && mode !== 'dark') mode = 'system';
+        // 旧版本存档过「白色」，现已并入浅色
+        if (mode === 'white') mode = 'light';
+        if (mode !== 'light' && mode !== 'dark') mode = 'system';
         var dark =
           mode === 'dark' ||
           (mode === 'system' &&

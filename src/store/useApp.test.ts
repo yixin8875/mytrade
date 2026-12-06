@@ -528,6 +528,15 @@ describe('handleGlobalShortcut', () => {
     expect(useApp.getState().paletteOpen).toBe(false);
   });
 
+  it('Ctrl/Cmd+, 打开设置并记住来源页', () => {
+    useApp.setState({ page: 'trade' });
+
+    handleGlobalShortcut(new KeyboardEvent('keydown', { key: ',', ctrlKey: true }));
+
+    expect(useApp.getState().page).toBe('settings');
+    expect(useApp.getState().settingsReturn).toBe('trade');
+  });
+
   it('带修饰键的其他按键不处理', () => {
     tradeReady();
     handleGlobalShortcut(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true }));
