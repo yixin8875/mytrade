@@ -305,7 +305,7 @@ export function ReplayList({ onCreate }: { onCreate: () => void }) {
                 <TableHead className="h-auto px-4 py-2.5 text-[11px] font-normal text-muted-foreground">
                   品种 / 周期
                 </TableHead>
-                <TableHead className="h-auto px-4 py-2.5 text-[11px] font-normal text-muted-foreground">
+                <TableHead className="hidden h-auto px-4 py-2.5 text-[11px] font-normal text-muted-foreground min-[1400px]:table-cell">
                   区间
                 </TableHead>
                 <TableHead className="h-auto px-4 py-2.5 text-[11px] font-normal text-muted-foreground">
@@ -317,16 +317,18 @@ export function ReplayList({ onCreate }: { onCreate: () => void }) {
                 <TableHead className="h-auto px-4 py-2.5 text-right text-[11px] font-normal text-muted-foreground">
                   模拟盈亏
                 </TableHead>
-                <TableHead className="h-auto px-4 py-2.5 text-right text-[11px] font-normal text-muted-foreground">
+                <TableHead className="hidden h-auto px-4 py-2.5 text-right text-[11px] font-normal text-muted-foreground xl:table-cell">
                   交易
                 </TableHead>
-                <TableHead className="h-auto px-4 py-2.5 text-right text-[11px] font-normal text-muted-foreground">
+                <TableHead className="hidden h-auto px-4 py-2.5 text-right text-[11px] font-normal text-muted-foreground xl:table-cell">
                   最大回撤
                 </TableHead>
-                <TableHead className="h-auto px-4 py-2.5 text-[11px] font-normal text-muted-foreground">
+                <TableHead className="hidden h-auto px-4 py-2.5 text-[11px] font-normal text-muted-foreground xl:table-cell">
                   更新时间
                 </TableHead>
-                <TableHead className="h-auto px-4 py-2.5" />
+                <TableHead className="h-auto px-4 py-2.5 text-right text-[11px] font-normal text-muted-foreground">
+                  操作
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -375,7 +377,7 @@ export function ReplayList({ onCreate }: { onCreate: () => void }) {
                     <TableCell className="px-4 py-3 font-mono text-[11px] text-foreground/80">
                       {session.symbol} · {session.settings.timeframe}m
                     </TableCell>
-                    <TableCell className="px-4 py-3 font-mono text-[11px] text-foreground/80">
+                    <TableCell className="hidden px-4 py-3 font-mono text-[11px] text-foreground/80 min-[1400px]:table-cell">
                       {fmtDate(session.startTs)} ~ {fmtDate(session.endTs)}
                     </TableCell>
                     <TableCell className="px-4 py-3">
@@ -403,13 +405,13 @@ export function ReplayList({ onCreate }: { onCreate: () => void }) {
                       {pnl >= 0 ? '+' : ''}
                       {fmtMoney(pnl)}
                     </TableCell>
-                    <TableCell className="num px-4 py-3 text-right font-mono text-[11px] text-foreground/80">
+                    <TableCell className="num hidden px-4 py-3 text-right font-mono text-[11px] text-foreground/80 xl:table-cell">
                       {session.trades.length}
                     </TableCell>
-                    <TableCell className="num px-4 py-3 text-right font-mono text-[11px] text-destructive-foreground">
+                    <TableCell className="num hidden px-4 py-3 text-right font-mono text-[11px] text-destructive-foreground xl:table-cell">
                       -{session.maxDrawdownPct.toFixed(1)}%
                     </TableCell>
-                    <TableCell className="px-4 py-3 font-mono text-[11px] text-muted-foreground">
+                    <TableCell className="hidden px-4 py-3 font-mono text-[11px] text-muted-foreground xl:table-cell">
                       {relativeTime(session.updatedAt)}
                     </TableCell>
                     <TableCell className="relative px-4 py-3">

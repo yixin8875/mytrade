@@ -256,14 +256,16 @@ export function ExecutionsSection({ days }: { days: number }) {
               {stats ? `${stats.rows.length} 条` : '—'}
             </span>
           </div>
-          <Table className="w-full min-w-[900px] border-collapse text-[13px]">
+          <Table className="w-full min-w-[760px] border-collapse text-[13px]">
             <TableHeader>
               <TableRow className="border-0 text-left text-[11px] text-muted-foreground hover:bg-transparent">
                 <TableHead className="h-auto px-5 py-2 font-normal">时间</TableHead>
                 <TableHead className="h-auto px-2 py-2 font-normal">品种</TableHead>
                 <TableHead className="h-auto px-2 py-2 font-normal">方向</TableHead>
-                <TableHead className="h-auto px-2 py-2 font-normal">类型</TableHead>
-                <TableHead className="h-auto px-2 py-2 text-right font-normal">手数</TableHead>
+                <TableHead className="hidden h-auto px-2 py-2 font-normal xl:table-cell">类型</TableHead>
+                <TableHead className="hidden h-auto px-2 py-2 text-right font-normal xl:table-cell">
+                  手数
+                </TableHead>
                 <TableHead className="h-auto px-2 py-2 text-right font-normal">请求 → 成交</TableHead>
                 <TableHead className="h-auto px-2 py-2 text-right font-normal">点差</TableHead>
                 <TableHead className="h-auto px-2 py-2 text-right font-normal">滑点</TableHead>
@@ -294,10 +296,10 @@ export function ExecutionsSection({ days }: { days: number }) {
                       {row.side === 'buy' ? '买' : '卖'}
                     </span>
                   </TableCell>
-                  <TableCell className="px-2 py-2.5 text-muted-foreground">
+                  <TableCell className="hidden px-2 py-2.5 text-muted-foreground xl:table-cell">
                     {row.type === 'market' ? '市价' : row.type === 'limit' ? '限价' : '停损'}
                   </TableCell>
-                  <TableCell className="num px-2 py-2.5 text-right font-mono text-muted-foreground">
+                  <TableCell className="num hidden px-2 py-2.5 text-right font-mono text-muted-foreground xl:table-cell">
                     {fmtVolume(row.volume, 0.01)}
                   </TableCell>
                   <TableCell className="num px-2 py-2.5 text-right font-mono text-foreground/80">
