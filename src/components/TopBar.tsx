@@ -3,11 +3,11 @@ import { clsx } from 'clsx';
 import {
   CalendarDays,
   Check,
-  MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
   Settings as SettingsIcon,
+  SlidersHorizontal,
   Sparkles,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -257,10 +257,10 @@ export function TopBar() {
         <Popover open={moreOpen} onOpenChange={setMoreOpen}>
           <PopoverTrigger
             render={<Button variant="ghost" size="icon-sm" />}
-            title="更多"
-            aria-label="更多"
+            title="交易台工具"
+            aria-label="交易台工具"
           >
-            <MoreHorizontal size={16} strokeWidth={1.5} />
+            <SlidersHorizontal size={16} strokeWidth={1.5} />
           </PopoverTrigger>
           <PopoverPopup
             align="end"
@@ -324,18 +324,6 @@ export function TopBar() {
                 <SettingsIcon size={15} strokeWidth={1.5} className="text-muted-foreground" />
                 <span className="flex-1">设置…</span>
                 <Kbd>{modKey(',')}</Kbd>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPaletteOpen(true);
-                  setMoreOpen(false);
-                }}
-                className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-foreground outline-none transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-              >
-                <Search size={15} strokeWidth={1.5} className="text-muted-foreground" />
-                <span className="flex-1">搜索命令</span>
-                <Kbd>{modKey('K')}</Kbd>
               </button>
             </div>
           </PopoverPopup>

@@ -6,10 +6,10 @@ import { ReviewView } from './ReviewView';
 
 const TABS = [
   { key: 'reports', label: '报表', hint: '统计报表与执行质量' },
-  { key: 'review', label: '复盘', hint: '绩效趋势与深度分析' },
+  { key: 'review', label: '绩效', hint: '绩效趋势与深度分析' },
 ] as const;
 
-/** 分析：报表（钱 / 成本）与复盘（过程）两个页签 */
+/** 分析：报表（钱 / 成本）与绩效（过程）两个页签 */
 export function InsightsView() {
   const tab = useApp((s) => s.insightsTab);
   const setTab = useApp((s) => s.setInsightsTab);

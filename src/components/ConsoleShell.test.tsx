@@ -49,7 +49,7 @@ describe('ConsoleShell', () => {
       expect(matches.some((el) => el.closest('button') === null)).toBe(true);
     }
 
-    for (const label of ['概览', '交易台', '历史复盘', '交易记录', '分析', '纪律']) {
+    for (const label of ['概览', '交易台', '历史复盘', '交易日志', '分析', '纪律']) {
       expect(screen.getByRole('button', { name: new RegExp(label) })).toBeInTheDocument();
     }
   });
@@ -62,7 +62,7 @@ describe('ConsoleShell', () => {
       ['概览', 'overview'],
       ['交易台', 'trade'],
       ['历史复盘', 'replay'],
-      ['交易记录', 'records'],
+      ['交易日志', 'records'],
       ['分析', 'insights'],
       ['纪律', 'discipline'],
     ];

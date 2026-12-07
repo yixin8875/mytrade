@@ -132,7 +132,7 @@ export function ReplayList({ onCreate }: { onCreate: () => void }) {
       <div className="mx-auto w-full max-w-[1320px] px-8 py-8">
         <header className="flex items-end justify-between gap-6">
           <div>
-            <h1 className="text-[24px] font-medium leading-none tracking-[-0.01em]">复盘</h1>
+            <h1 className="text-[24px] font-medium leading-none tracking-[-0.01em]">历史复盘</h1>
             <p className="mt-2 text-[13px] text-muted-foreground">
               用历史行情练习决策，所有成交均为模拟
             </p>

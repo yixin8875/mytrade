@@ -5,7 +5,7 @@ import { DiaryView } from './Diary';
 import { JournalView } from './Journal';
 
 const TABS = [
-  { key: 'list', label: '交易列表', hint: '已平仓记录、筛选与复盘入口' },
+  { key: 'list', label: '交易日志', hint: '已平仓记录、筛选与复盘入口' },
   { key: 'calendar', label: '盈亏日历', hint: '按天看盈亏、写笔记与导出卡片' },
 ] as const;
 

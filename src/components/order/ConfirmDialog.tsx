@@ -96,6 +96,10 @@ export function ConfirmDialog({
   onCancel: () => void;
   onSend: () => void;
 }) {
+  const hasSl = draft.sl != null && draft.sl > 0;
+  const hasTp = draft.tp != null && draft.tp > 0;
+  const actionLabel = draft.side === 'buy' ? '买入' : '卖出';
+
   return (
     <AlertDialog
       open
@@ -124,22 +128,27 @@ export function ConfirmDialog({
               label="价格"
               value={draft.type === 'market' ? '市价成交' : fmtPrice(draft.price, digits)}
             />
-            <ConfirmRow label="止损" value={fmtPrice(draft.sl, digits)} />
-            <ConfirmRow label="止盈" value={fmtPrice(draft.tp, digits)} />
-            <ConfirmRow label="预估风险" value={fmtMoney(preview?.riskAmount)} />
-            <ConfirmRow label="策略标签" value={orderTag.trim() || '—'} />
-            <ConfirmRow label="模板" value={templateArmed ? template.name : '—'} />
-            <ConfirmRow
-              label="模板参数"
-              value={
-                templateArmed
-                  ? `${templateRiskLabel(template, currency)} 风险 · ${
-                      template.rewardR > 0 ? `止盈 ${fmtNum(template.rewardR)}R` : '不自动设止盈'
-                    }`
-                  : '—'
-              }
-            />
-            <ConfirmRow label="模板阶段" value={templateArmed ? steps : '—'} />
+            {hasSl && <ConfirmRow label="止损" value={fmtPrice(draft.sl, digits)} />}
+            {hasTp && <ConfirmRow label="止盈" value={fmtPrice(draft.tp, digits)} />}
+            {!hasSl && !hasTp && (
+              <ConfirmRow label="保护" value="未设置止损 / 止盈" accent="text-warning-foreground" />
+            )}
+            {preview?.riskAmount != null && (
+              <ConfirmRow label="预估风险" value={fmtMoney(preview.riskAmount)} />
+            )}
+            {orderTag.trim() && <ConfirmRow label="策略标签" value={orderTag.trim()} />}
+            {templateArmed && (
+              <>
+                <ConfirmRow label="模板" value={template.name} />
+                <ConfirmRow
+                  label="模板参数"
+                  value={`${templateRiskLabel(template, currency)} 风险 · ${
+                    template.rewardR > 0 ? `止盈 ${fmtNum(template.rewardR)}R` : '不自动设止盈'
+                  }`}
+                />
+                {steps.trim() && <ConfirmRow label="模板阶段" value={steps} />}
+              </>
+            )}
             {templateArmed && (riskDeviated || tpManual) && (
               <ConfirmRow
                 label="模板偏离"
@@ -283,7 +292,7 @@ export function ConfirmDialog({
                   : 'bg-destructive-solid text-white hover:bg-destructive-solid-hover',
             )}
           >
-            {busy ? '发送中…' : gateProblem ? '清单未完成' : '确认发送'}
+            {busy ? '发送中…' : gateProblem ? '清单未完成' : `确认${actionLabel} ${fmtVolume(draft.volume, step)} 手 ${symbol}`}
           </Button>
         </AlertDialogFooter>
       </AlertDialogPopup>

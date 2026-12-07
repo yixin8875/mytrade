@@ -46,7 +46,7 @@ const NAV: { label: string; items: NavItem[] }[] = [
   },
   {
     label: '记录',
-    items: [{ page: 'records', label: '交易记录', icon: BookOpen }],
+    items: [{ page: 'records', label: '交易日志', icon: BookOpen }],
   },
   {
     label: '分析',

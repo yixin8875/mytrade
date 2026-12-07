@@ -111,13 +111,13 @@ function mockGateway(
 describe('RecordsView', () => {
   beforeEach(resetApp);
 
-  it('默认挂载交易列表，切到盈亏日历后两个面板都保留', async () => {
+  it('默认挂载交易日志，切到盈亏日历后两个面板都保留', async () => {
     mockGateway();
     const user = userEvent.setup();
     render(<RecordsView />);
 
     expect(useApp.getState().recordsTab).toBe('list');
-    expect(screen.getByRole('tab', { name: '交易列表' })).toHaveAttribute(
+    expect(screen.getByRole('tab', { name: '交易日志' })).toHaveAttribute(
       'aria-selected',
       'true',
     );
@@ -252,7 +252,7 @@ describe('RecordsView', () => {
 describe('InsightsView', () => {
   beforeEach(resetApp);
 
-  it('默认挂载报表，切到复盘后两个页签都保留且只取一次 review.trades', async () => {
+  it('默认挂载报表，切到绩效后两个页签都保留且只取一次 review.trades', async () => {
     const call = mockGateway();
     const user = userEvent.setup();
     render(<InsightsView />);
@@ -261,7 +261,7 @@ describe('InsightsView', () => {
     expect(screen.getByRole('tab', { name: '报表' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('heading', { name: '统计报表' })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('tab', { name: '复盘' }));
+    await user.click(screen.getByRole('tab', { name: '绩效' }));
 
     expect(useApp.getState().insightsTab).toBe('review');
     expect(screen.getByRole('heading', { name: '绩效趋势' })).toBeInTheDocument();

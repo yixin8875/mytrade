@@ -41,7 +41,7 @@ describe('ReplayView 载入状态', () => {
     });
     render(<ReplayView />);
 
-    expect(screen.getByRole('heading', { name: '复盘' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '历史复盘' })).toBeInTheDocument();
     expect(screen.getAllByText('行情复盘甲').length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText('正在从网关读取复盘会话…')).not.toBeInTheDocument();
   });

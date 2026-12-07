@@ -25,7 +25,7 @@ export function ReviewView() {
       <div className="mx-auto w-full max-w-[1240px] px-8 py-8">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-[24px] font-medium tracking-[-0.01em]">复盘</h1>
+            <h1 className="text-[24px] font-medium tracking-[-0.01em]">绩效</h1>
             <p className="mt-1.5 text-[13px] text-muted-foreground">
               绩效趋势与深度分析共用同一区间、同一次取数
               {statsScope.mode === 'current'

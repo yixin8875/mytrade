@@ -12,26 +12,32 @@ import { SETTINGS_NAV } from './SettingsPanel';
 import { Dialog, DialogDescription, DialogPopup, DialogTitle } from './ui/dialog';
 import { Kbd } from './ui/kbd';
 
-const PAGE_LABELS: Record<Page, string> = {
-  overview: '概览',
-  trade: '交易台',
-  replay: '历史复盘',
-  records: '记录',
-  insights: '分析',
-  discipline: '纪律',
-  journal: '交易日志',
-  diary: '盈亏日历',
-  strategy: '策略手册',
-  routines: '例行清单',
-  missed: '错过机会',
-  trends: '绩效趋势',
-  analysis: '深度分析',
-  score: '过程评分',
-  reports: '统计报表',
-  executions: '执行质量',
-  audit: '审计日志',
-  settings: '设置',
-};
+/** 页面入口只列能落到具体页签的目的地，避免「记录 / 交易日志」这类重复项 */
+const PALETTE_PAGES: { page: Page; label: string; section: string; keywords?: string }[] = [
+  { page: 'overview', label: '概览', section: '工作台', keywords: 'overview 总览 首页' },
+  { page: 'trade', label: '交易台', section: '工作台', keywords: 'trade 图表 下单' },
+  { page: 'replay', label: '历史复盘', section: '复盘', keywords: 'replay 回放' },
+  {
+    page: 'journal',
+    label: '交易日志',
+    section: '记录',
+    keywords: 'records journal 记录 交易列表',
+  },
+  { page: 'diary', label: '盈亏日历', section: '记录', keywords: 'calendar 日历' },
+  { page: 'reports', label: '报表', section: '分析', keywords: 'insights reports 统计报表' },
+  {
+    page: 'trends',
+    label: '绩效',
+    section: '分析',
+    keywords: 'review trends analysis 复盘 绩效趋势 深度分析',
+  },
+  { page: 'score', label: '过程评分', section: '分析', keywords: 'score 评分' },
+  { page: 'strategy', label: '策略手册', section: '纪律', keywords: 'strategy 策略' },
+  { page: 'routines', label: '例行清单', section: '纪律', keywords: 'routines 例行' },
+  { page: 'missed', label: '错过机会', section: '纪律', keywords: 'missed 错过' },
+  { page: 'audit', label: '审计日志', section: '系统', keywords: 'audit 审计' },
+  { page: 'settings', label: '设置', section: '系统', keywords: 'settings 设置' },
+];
 
 interface Action {
   id: string;
@@ -59,12 +65,12 @@ export function CommandPalette() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const actions = useMemo<Action[]>(() => {
-    const items: Action[] = Object.entries(PAGE_LABELS).map(([page, label]) => ({
+    const items: Action[] = PALETTE_PAGES.map(({ page, label, section, keywords }) => ({
       id: `page-${page}`,
       label: `前往${label}`,
-      hint: '页面',
-      keywords: page,
-      run: () => setPage(page as Page),
+      hint: section,
+      keywords,
+      run: () => setPage(page),
     }));
     items.push(
       {
