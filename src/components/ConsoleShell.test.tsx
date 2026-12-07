@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Position } from '../gateway/types';
+import type { Order, Position } from '../gateway/types';
 import { useApp } from '../store/useApp';
 import { ConsoleShell } from './ConsoleShell';
 
@@ -121,13 +121,15 @@ describe('ConsoleShell', () => {
     expect(useApp.getState().privacy).toBe(true);
   });
 
-  it('交易台徽标显示持仓数', () => {
+  it('徽标数量进入读屏名称', () => {
     useApp.setState({
-      positions: [{ ticket: 1 }, { ticket: 2 }, { ticket: 3 }] as unknown as Position[],
+      positions: [{ ticket: 1 }] as unknown as Position[],
+      orders: [{ ticket: 2 }] as unknown as Order[],
     });
     renderShell();
 
-    const trade = screen.getByRole('button', { name: /交易台/ });
-    expect(within(trade).getByText('3')).toBeInTheDocument();
+    const trade = screen.getByRole('button', { name: '交易台，1 个持仓' });
+    expect(within(trade).getByText('1')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '概览，1 个挂单' })).toBeInTheDocument();
   });
 });

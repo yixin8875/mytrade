@@ -85,6 +85,14 @@ export function mean(values: number[]): number {
   return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
+/** 最近邻分位：散点横轴默认用 95% 分位截掉长尾 */
+export function percentile(values: number[], p: number): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const index = Math.floor((sorted.length - 1) * Math.min(1, Math.max(0, p)));
+  return sorted[index];
+}
+
 /** 样本不足时的说明；够了返回 null */
 export function sampleNotice(
   count: number,

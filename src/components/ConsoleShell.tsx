@@ -60,15 +60,15 @@ const NAV: { label: string; items: NavItem[] }[] = [
 
 const RAIL_ITEMS: NavItem[] = NAV.flatMap((group) => group.items);
 
-/** 与启动页同一支标记：五根蜡烛，不做渐变和阴影 */
+/** 与启动页同一支标记：五根高低不同的蜡烛，不做渐变和阴影 */
 function Mark() {
   return (
-    <span className="relative flex h-[18px] items-center gap-[3px]" aria-hidden="true">
-      <span className="h-[15px] w-[3px] rounded-[1px] bg-foreground/70" />
-      <span className="h-[15px] w-[3px] rounded-[1px] bg-foreground/70" />
-      <span className="h-[15px] w-[3px] rounded-[1px] bg-foreground/70" />
-      <span className="h-[15px] w-[3px] rounded-[1px] bg-foreground/70" />
-      <span className="absolute left-[-4px] top-1/2 h-[2.5px] w-[26px] -translate-y-1/2 -rotate-[30deg] rounded-[1px] bg-brand" />
+    <span className="flex h-[18px] items-end gap-[3px]" aria-hidden="true">
+      <span className="h-[7px] w-[3px] rounded-[1px] bg-muted-foreground" />
+      <span className="h-[12px] w-[3px] rounded-[1px] bg-success-foreground" />
+      <span className="h-[9px] w-[3px] rounded-[1px] bg-muted-foreground" />
+      <span className="h-[15px] w-[3px] rounded-[1px] bg-destructive-foreground" />
+      <span className="h-[12px] w-[3px] rounded-[1px] bg-success-foreground" />
     </span>
   );
 }
@@ -317,6 +317,11 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
                     key={item.page}
                     variant="ghost"
                     onClick={() => go(item.page)}
+                    aria-label={
+                      badge
+                        ? `${item.label}，${badge} 个${item.page === 'trade' ? '持仓' : '挂单'}`
+                        : undefined
+                    }
                     aria-current={active ? 'page' : undefined}
                     className={cn(
                       'h-8.5 w-full justify-start gap-2.5 px-2.5 text-left text-[13px] font-normal',

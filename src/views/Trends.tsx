@@ -17,6 +17,7 @@ import {
   ROLLING_WINDOW,
   durationScale,
   durationTicks,
+  percentile,
   rollingAverage,
   sampleNotice,
   scatterPoints,
@@ -239,6 +240,7 @@ function ScatterCard({
   const notify = useApp((s) => s.notify);
   const replay = useTradeReplay();
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [xMode, setXMode] = useState<'p95' | 'all'>('p95');
   const selected = trades.find((trade) => trade.positionId === selectedId) ?? null;
 
   const openReplay = async () => {
@@ -255,16 +257,23 @@ function ScatterCard({
 
   const geometry = useMemo(() => {
     if (points.length === 0) return null;
-    const maxMinutes = Math.max(...points.map((point) => point.minutes));
+    const maxMinutes =
+      xMode === 'p95'
+        ? percentile(
+            points.map((point) => point.minutes),
+            0.95,
+          )
+        : Math.max(...points.map((point) => point.minutes));
     const rValues = points.map((point) => point.r);
     const minR = Math.min(0, ...rValues);
     const maxR = Math.max(0, ...rValues);
     const spanR = maxR - minR || 1;
     const maxX = durationScale(maxMinutes) || 1;
-    const x = (minutes: number) => PAD_X + (durationScale(minutes) / maxX) * (W - PAD_X * 2);
+    const x = (minutes: number) =>
+      PAD_X + Math.min(1, durationScale(minutes) / maxX) * (W - PAD_X * 2);
     const y = (r: number) => PAD_Y + (1 - (r - minR) / spanR) * (H - PAD_Y * 2);
     return { x, y, minR, maxR, maxMinutes };
-  }, [points]);
+  }, [points, xMode]);
 
   const recent = trades.filter((trade) => trade.r != null).slice(-12).reverse();
 
@@ -274,10 +283,32 @@ function ScatterCard({
         <div>
           <h2 className="text-[13px] font-medium">交易散点</h2>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
-            横轴持仓时长（平方根刻度），纵轴实现 R；绿点盈利，红点亏损
+            横轴持仓时长（平方根刻度，默认截到 95% 分位），纵轴实现 R；绿点盈利，红点亏损
           </p>
         </div>
-        <span className="num font-mono text-[11px] text-muted-foreground">{points.length} 个点</span>
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-0.5 rounded-md border border-border p-0.5">
+            <Button
+              onClick={() => setXMode('p95')}
+              size="xs"
+              variant={xMode === 'p95' ? 'secondary' : 'ghost'}
+              title="截掉最长 5% 的持仓时长"
+            >
+              95%
+            </Button>
+            <Button
+              onClick={() => setXMode('all')}
+              size="xs"
+              variant={xMode === 'all' ? 'secondary' : 'ghost'}
+              title="显示全部持仓时长"
+            >
+              全部
+            </Button>
+          </div>
+          <span className="num font-mono text-[11px] text-muted-foreground">
+            {points.length} 个点
+          </span>
+        </div>
       </div>
 
       {notice ? (

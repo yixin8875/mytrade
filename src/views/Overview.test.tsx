@@ -321,6 +321,24 @@ describe('Overview · TodayBoard', () => {
     expect(useApp.getState().settingsSection).toBe('discipline');
   });
 
+  it('门禁关闭且没有默认清单时，正文不重复“未开启”', async () => {
+    mockGateway();
+    useApp.setState({
+      health: {
+        ...HEALTH,
+        config: {
+          ...CONFIG,
+          discipline_mode: 'off',
+          discipline_playbook: '',
+        },
+      },
+    });
+    render(<Overview onNavigate={navigate} />);
+
+    expect(await screen.findByText('还没有默认清单')).toBeInTheDocument();
+    expect(screen.getAllByText('未开启')).toHaveLength(1);
+  });
+
   it('今日交易卡点去复盘，写入待复盘筛选并跳到日志列表', async () => {
     mockGateway();
     render(<Overview onNavigate={navigate} />);

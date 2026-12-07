@@ -6,6 +6,7 @@ import {
   durationScale,
   durationTicks,
   mean,
+  percentile,
   rollingAverage,
   sampleNotice,
   scatterPoints,
@@ -84,5 +85,12 @@ describe('trends helpers', () => {
   it('均值', () => {
     expect(mean([])).toBe(0);
     expect(mean([1, 2, 3])).toBe(2);
+  });
+
+  it('95% 分位截掉最长尾，越界分位被夹住', () => {
+    expect(percentile([], 0.95)).toBe(0);
+    expect(percentile([1, 2, 3, 4], 0)).toBe(1);
+    expect(percentile([1, 2, 3, 4], 1)).toBe(4);
+    expect(percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 100], 0.95)).toBe(9);
   });
 });

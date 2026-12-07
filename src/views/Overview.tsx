@@ -631,12 +631,21 @@ function TodayBoard({ onNavigate }: { onNavigate: (page: Page) => void }) {
           asideTone={mode === 'off' ? 'text-warning-foreground' : 'text-success-foreground'}
         >
           <p className="text-[13px] leading-relaxed text-muted-foreground">
-            {MODE_TEXT[mode]}
+            {mode === 'off'
+              ? playbookId
+                ? '门禁已关闭，下单不会检查清单'
+                : '还没有默认清单'
+              : MODE_TEXT[mode]}
             {override.mode ? '（账户覆盖）' : ''}
           </p>
-          <p className="mt-1 truncate text-[11px] text-muted-foreground" title={playbookId || undefined}>
-            {playbookName ?? (playbookId || '还没有默认清单')}
-          </p>
+          {(mode !== 'off' || playbookId) && (
+            <p
+              className="mt-1 truncate text-[11px] text-muted-foreground"
+              title={playbookId || undefined}
+            >
+              {playbookName ?? (playbookId || '还没有默认清单')}
+            </p>
+          )}
           <TodayAction onClick={() => openSettings('discipline')}>
             {mode === 'off' ? '去开启门禁' : '调整门禁设置'}
           </TodayAction>

@@ -321,7 +321,7 @@ export function ChallengeCard() {
               tone={progress.status === 'total_loss' ? 'bad' : undefined}
             />
             <Meter
-              label="交易日 / 期限"
+              label="交易日 / 要求"
               value={`${progress.tradingDays} / ${config.minTradingDays} 天`}
               hint={`第 ${progress.daysElapsed}/${progress.durationDays} 天 · 剩 ${progress.daysLeft} 天`}
               ratio={

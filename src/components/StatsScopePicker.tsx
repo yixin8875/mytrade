@@ -105,7 +105,9 @@ export function StatsScopePicker({ className }: { className?: string }) {
         }
       >
         <Layers size={14} strokeWidth={1.5} className="text-muted-foreground" />
-        <span className="max-w-[180px] truncate">{scopeText(scope, currentServer)}</span>
+        <span className="max-w-[180px] truncate">
+          {scopeText(scope, currentLogin ? String(currentLogin) : currentServer)}
+        </span>
         <ChevronDown
           size={14}
           strokeWidth={1.5}
