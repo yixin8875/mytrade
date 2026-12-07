@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { clsx } from 'clsx';
-import { ChevronDown, ChevronUp, RefreshCw, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronUp, RefreshCw, X } from 'lucide-react';
 import { gateway } from '../gateway/client';
 import { useApp, type DockTab } from '../store/useApp';
 import {
@@ -60,11 +60,11 @@ const TABS: { key: DockTab; label: string }[] = [
 
 // 操作列要同时放下「保本 / 平掉一半 / 平仓」三个按钮。
 // 按钮的 text-[11px] 会被基类的 sm:text-sm 顶成 14px，所以还要加 sm:text-[11px]
-// 压回 10px；否则三个按钮约 144px，90px 的操作列装不下，会向左盖住盈亏数字。
-// 其余列按比例分配宽度并带最小宽度：窗口变窄时一起收缩、变宽时一起铺开，
-// 不会像固定 112px + 单列 1fr 那样把空档全堆在「品种/方向」和「手数」之间。
+// 压回 11px；否则操作列装不下，会向左盖住盈亏数字。
+// 数字列带上限：窗口变宽时余量只给「品种/方向」，四个价格和盈亏保持成组，
+// 不再被 1fr 均匀拉开成一条散开的数轴；窗口变窄时各列仍能收缩。
 const GRID_POSITION =
-  'grid-cols-[minmax(96px,1.2fr)_minmax(52px,0.8fr)_minmax(64px,1fr)_minmax(76px,1fr)_minmax(76px,1fr)_minmax(76px,1fr)_minmax(82px,1fr)_minmax(112px,1fr)]';
+  'grid-cols-[minmax(96px,1fr)_minmax(44px,56px)_minmax(76px,104px)_minmax(76px,104px)_minmax(76px,104px)_minmax(76px,104px)_minmax(80px,104px)_minmax(132px,150px)]';
 // 三张记录表沿用持仓表的思路：每列带最小宽度按比例铺开。
 // 原来的固定宽度 + 单列 1fr 在宽托盘上会把空档全堆进「类型 / 品种」列，
 // 窄托盘上又把那一列压到放不下文字，表头和数据一起挤位。
@@ -108,15 +108,14 @@ export function TradeDock() {
   const [confirmHalf, setConfirmHalf] = useState<number | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
   const [confirmFlatten, setConfirmFlatten] = useState(false);
+  const [confirmClearStops, setConfirmClearStops] = useState<number | null>(null);
+  const [confirmClearPlan, setConfirmClearPlan] = useState<number | null>(null);
+  const [stopsEdited, setStopsEdited] = useState(false);
   const [detailFor, setDetailFor] = useState<number | null>(null);
   // 图上/托盘共用一份草稿：确认前不写网关，也不重排已有档位
   const planDraft = useApp((s) => s.planDraft);
   const setPlanDraft = useApp((s) => s.setPlanDraft);
   const draftTicket = planDraft?.ticket ?? null;
-  // 从图上拖出新档时自动展开对应持仓，比例输入就在眼前
-  useEffect(() => {
-    if (draftTicket != null) setDetailFor(draftTicket);
-  }, [draftTicket]);
   const [slInput, setSlInput] = useState('');
   const [tpInput, setTpInput] = useState('');
   const [trailDist, setTrailDist] = useState('20');
@@ -128,6 +127,53 @@ export function TradeDock() {
 
   const infoOf = (name: string) => symbols.find((item) => item.name === name);
   const digitsOf = (name: string) => infoOf(name)?.digits ?? 5;
+
+  // 展开详情必须按当前持仓刷新输入：图上拖档、二次展开都走这里。
+  // 否则空值会被“保存”当成 0（清除），或把上一个持仓的价格写进本仓。
+  const syncDetailInputs = (position: Position) => {
+    setSlInput(position.sl != null ? position.sl.toFixed(digitsOf(position.symbol)) : '');
+    setTpInput(position.tp != null ? position.tp.toFixed(digitsOf(position.symbol)) : '');
+    setTrailDist(position.trailing ? String(position.trailing.distancePoints) : '20');
+    setStopsEdited(false);
+    setConfirmClearStops(null);
+  };
+
+  // 从图上拖出新档时自动展开对应持仓，并把输入同步到当前持仓
+  useEffect(() => {
+    if (draftTicket == null) return;
+    const position = useApp.getState().positions.find((item) => item.ticket === draftTicket);
+    if (!position) return;
+    setDetailFor(position.ticket);
+    syncDetailInputs(position);
+    // 只在草稿出现/切换时同步一次，避免轮询刷新覆盖正在编辑的输入
+  }, [draftTicket]);
+
+  // 移动止损或外部改单推动 SL/TP 时，同步未在编辑的输入；
+  // 否则输入停在旧值，“未保存”会把用户引去把止损改回旧价。
+  const expandedPosition =
+    detailFor != null ? positions.find((item) => item.ticket === detailFor) ?? null : null;
+  useEffect(() => {
+    if (!expandedPosition || stopsEdited) return;
+    setSlInput(
+      expandedPosition.sl != null
+        ? expandedPosition.sl.toFixed(digitsOf(expandedPosition.symbol))
+        : '',
+    );
+    setTpInput(
+      expandedPosition.tp != null
+        ? expandedPosition.tp.toFixed(digitsOf(expandedPosition.symbol))
+        : '',
+    );
+    setTrailDist(
+      expandedPosition.trailing ? String(expandedPosition.trailing.distancePoints) : '20',
+    );
+  }, [
+    expandedPosition?.ticket,
+    expandedPosition?.sl,
+    expandedPosition?.tp,
+    expandedPosition?.trailing?.distancePoints,
+    stopsEdited,
+  ]);
 
   const priceOf = (position: Position): number | null => {
     if (quote?.symbol !== position.symbol) return null;
@@ -288,9 +334,16 @@ export function TradeDock() {
       return;
     }
     setDetailFor(position.ticket);
-    setSlInput(position.sl != null ? position.sl.toFixed(digitsOf(position.symbol)) : '');
-    setTpInput(position.tp != null ? position.tp.toFixed(digitsOf(position.symbol)) : '');
-    setTrailDist(position.trailing ? String(position.trailing.distancePoints) : '20');
+    syncDetailInputs(position);
+  };
+
+  /** 保存只在输入与当前持仓不一致时可用，避免空值误清止损/止盈 */
+  const stopsDirty = (position: Position) => {
+    const parse = (value: string) => (value.trim() === '' ? 0 : Number(value));
+    const sl = parse(slInput);
+    const tp = parse(tpInput);
+    if (!Number.isFinite(sl) || !Number.isFinite(tp)) return true;
+    return sl !== (position.sl ?? 0) || tp !== (position.tp ?? 0);
   };
 
   const saveStops = async (position: Position) => {
@@ -302,6 +355,21 @@ export function TradeDock() {
       notify('error', '止损/止盈价格格式不对');
       return;
     }
+    // 两个都清空且原本有值：先要一次确认，避免空输入把止损止盈直接清掉
+    if (
+      sl === 0 &&
+      tp === 0 &&
+      (position.sl != null || position.tp != null) &&
+      confirmClearStops !== position.ticket
+    ) {
+      setConfirmClearStops(position.ticket);
+      window.setTimeout(
+        () => setConfirmClearStops((current) => (current === position.ticket ? null : current)),
+        4000,
+      );
+      return;
+    }
+    setConfirmClearStops(null);
     const ref =
       quote?.symbol === position.symbol
         ? position.side === 'buy'
@@ -319,6 +387,7 @@ export function TradeDock() {
     setBusy(position.ticket);
     try {
       await gateway.call('position.modify', { ticket: position.ticket, sl, tp });
+      setStopsEdited(false);
       notify('success', sl || tp ? '止损/止盈已更新' : '已清除止损和止盈');
     } catch (error) {
       notify('error', (error as Error).message);
@@ -453,6 +522,15 @@ export function TradeDock() {
   };
 
   const clearPlan = async (position: Position) => {
+    if (confirmClearPlan !== position.ticket) {
+      setConfirmClearPlan(position.ticket);
+      window.setTimeout(
+        () => setConfirmClearPlan((current) => (current === position.ticket ? null : current)),
+        4000,
+      );
+      return;
+    }
+    setConfirmClearPlan(null);
     setBusy(position.ticket);
     try {
       await gateway.call('position.plan.clear', { ticket: position.ticket });
@@ -659,7 +737,7 @@ export function TradeDock() {
             <>
               <div
                 className={clsx(
-                  'sticky top-0 z-[1] grid items-center gap-2 border-b border-border bg-card px-2 py-1 text-[11px] text-muted-foreground',
+                  'sticky top-0 z-[1] grid items-center gap-1.5 border-b border-border bg-card px-2 py-1 text-[11px] text-muted-foreground',
                   GRID_POSITION,
                 )}
               >
@@ -696,14 +774,20 @@ export function TradeDock() {
                   <div key={position.ticket} className="border-b border-border/60">
                     <div
                       className={clsx(
-                        'grid h-9 items-center gap-2 px-2 text-[11px] hover:bg-accent/40',
+                        'grid h-9 items-center gap-1.5 px-2 text-[11px] transition-colors hover:bg-accent/40',
                         GRID_POSITION,
+                        expanded && 'bg-accent/25',
                       )}
                     >
                       <button
                         onClick={() => openDetail(position)}
                         className="flex min-w-0 items-center gap-1.5 text-left"
-                        title="点击展开止损/止盈、移动止损与分批计划"
+                        title={
+                          expanded
+                            ? '收起止损/止盈、移动止损与分批计划'
+                            : '展开止损/止盈、移动止损与分批计划'
+                        }
+                        aria-expanded={expanded}
                       >
                         <span
                           className={clsx(
@@ -716,6 +800,14 @@ export function TradeDock() {
                           {position.side === 'buy' ? '多' : '空'}
                         </span>
                         <span className="truncate font-medium text-foreground">{position.symbol}</span>
+                        <ChevronRight
+                          size={12}
+                          strokeWidth={1.5}
+                          className={clsx(
+                            'shrink-0 text-muted-foreground transition-transform',
+                            expanded && 'rotate-90',
+                          )}
+                        />
                       </button>
                       <span className="num text-right font-mono text-foreground">
                         {fmtVolume(position.volume, info?.volumeStep ?? 0.01)}
@@ -733,7 +825,10 @@ export function TradeDock() {
                         {position.tp != null ? fmtPrice(position.tp, digits) : '—'}
                       </span>
                       <span
-                        className={clsx('num text-right font-mono', signedClass(position.profit))}
+                        className={clsx(
+                          'num text-right font-mono text-[13px] font-medium',
+                          signedClass(position.profit),
+                        )}
                       >
                         {fmtSigned(position.profit)}
                       </span>
@@ -743,6 +838,7 @@ export function TradeDock() {
                           size="xs"
                           onClick={() => void breakeven(position)}
                           disabled={busy === position.ticket}
+                          title="把止损移到开仓价（含设置里的保本偏移）"
                           className="shrink-0 px-1 text-[11px] sm:text-[11px] text-muted-foreground"
                         >
                           保本
@@ -752,6 +848,7 @@ export function TradeDock() {
                           size="xs"
                           onClick={() => void closeHalf(position)}
                           disabled={busy === position.ticket}
+                          title="平掉一半，并尝试把剩余仓位移到保本"
                           className={clsx(
                             'shrink-0 px-1 text-[11px] sm:text-[11px]',
                             confirmHalf !== position.ticket && 'text-muted-foreground',
@@ -760,14 +857,14 @@ export function TradeDock() {
                           {confirmHalf === position.ticket ? '确认？' : '平掉一半'}
                         </Button>
                         <Button
-                          variant={confirmClose === position.ticket ? 'destructive' : 'ghost'}
+                          variant={confirmClose === position.ticket ? 'destructive' : 'outline'}
                           size="xs"
                           onClick={() => void close(position.ticket)}
                           disabled={busy === position.ticket}
                           className={clsx(
                             'shrink-0 px-1 text-[11px] sm:text-[11px]',
                             confirmClose !== position.ticket &&
-                              'text-destructive-foreground hover:bg-destructive/10',
+                              'border-destructive/30 text-destructive-foreground hover:bg-destructive/10',
                           )}
                         >
                           {confirmClose === position.ticket ? '确认？' : '平仓'}
@@ -776,134 +873,218 @@ export function TradeDock() {
                     </div>
 
                     {expanded && (
-                      <div className="grid grid-cols-[1fr_1fr_1fr] gap-3 border-t border-border/60 bg-muted/40 px-3 py-2">
-                        <div>
-                          <div className="mb-1 text-[11px] text-muted-foreground">止损 / 止盈</div>
-                          <div className="flex items-center gap-1">
-                            <input
-                              value={slInput}
-                              onChange={(event) => setSlInput(event.target.value)}
-                              placeholder="止损"
-                              aria-label={`${position.symbol} 止损价`}
-                              className="h-6 w-[78px] rounded border border-border bg-card px-1.5 font-mono text-[11px] text-warning-foreground outline-none focus:border-brand"
-                            />
-                            <input
-                              value={tpInput}
-                              onChange={(event) => setTpInput(event.target.value)}
-                              placeholder="止盈"
-                              aria-label={`${position.symbol} 止盈价`}
-                              className="h-6 w-[78px] rounded border border-border bg-card px-1.5 font-mono text-[11px] text-brand outline-none focus:border-brand"
-                            />
-                            <Button
-                              size="xs"
-                              onClick={() => void saveStops(position)}
-                              disabled={busy === position.ticket}
-                              className="px-2 text-[11px]"
-                            >
-                              保存
-                            </Button>
-                          </div>
-                        </div>
+                      <div className="relative border-t border-border/60 bg-muted/30 px-2 py-2">
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-y-0 left-0 w-[2px] bg-brand/80"
+                        />
+                        <div className="grid grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-2">
+                          <section className="min-w-0 rounded-md border border-border/60 bg-card/80 px-2.5 py-2">
+                            <div className="mb-1.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                              <span>止损 / 止盈</span>
+                              {stopsDirty(position) && (
+                                <span className="text-warning-foreground">未保存</span>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <label className="relative block">
+                                <span className="pointer-events-none absolute inset-y-0 left-1.5 flex items-center">
+                                  <span className="size-1.5 rounded-full bg-warning-foreground" />
+                                </span>
+                                <input
+                                  value={slInput}
+                                  onChange={(event) => {
+                                    setSlInput(event.target.value);
+                                    setStopsEdited(true);
+                                    setConfirmClearStops(null);
+                                  }}
+                                  onKeyDown={(event) => {
+                                    if (event.key === 'Enter') void saveStops(position);
+                                  }}
+                                  placeholder="设止损"
+                                  aria-label={`${position.symbol} 止损价`}
+                                  className="h-7 w-[104px] rounded-md border border-input bg-card pl-4 pr-1.5 font-mono text-[12px] text-warning-foreground outline-none transition-shadow placeholder:text-muted-foreground focus:border-ring focus:ring-[3px] focus:ring-ring/24"
+                                />
+                              </label>
+                              <label className="relative block">
+                                <span className="pointer-events-none absolute inset-y-0 left-1.5 flex items-center">
+                                  <span className="size-1.5 rounded-full bg-brand" />
+                                </span>
+                                <input
+                                  value={tpInput}
+                                  onChange={(event) => {
+                                    setTpInput(event.target.value);
+                                    setStopsEdited(true);
+                                    setConfirmClearStops(null);
+                                  }}
+                                  onKeyDown={(event) => {
+                                    if (event.key === 'Enter') void saveStops(position);
+                                  }}
+                                  placeholder="设止盈"
+                                  aria-label={`${position.symbol} 止盈价`}
+                                  className="h-7 w-[104px] rounded-md border border-input bg-card pl-4 pr-1.5 font-mono text-[12px] text-brand outline-none transition-shadow placeholder:text-muted-foreground focus:border-ring focus:ring-[3px] focus:ring-ring/24"
+                                />
+                              </label>
+                              <Button
+                                variant={
+                                  confirmClearStops === position.ticket
+                                    ? 'destructive'
+                                    : 'default'
+                                }
+                                size="xs"
+                                onClick={() => void saveStops(position)}
+                                disabled={busy === position.ticket || !stopsDirty(position)}
+                                className="h-7 px-2 text-[12px]"
+                              >
+                                {confirmClearStops === position.ticket ? '确认清除？' : '保存'}
+                              </Button>
+                            </div>
+                          </section>
 
-                        <div>
-                          <div className="mb-1 text-[11px] text-muted-foreground">
-                            移动止损
-                            {position.trailing ? `（${position.trailing.distancePoints} 点）` : ''}
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <input
-                              value={trailDist}
-                              onChange={(event) => setTrailDist(event.target.value)}
-                              inputMode="decimal"
-                              aria-label={`${position.symbol} 移动止损距离`}
-                              className="h-6 w-[64px] rounded border border-border bg-card px-1.5 font-mono text-[11px] text-foreground outline-none focus:border-brand"
-                            />
-                            <span className="text-[11px] text-muted-foreground">点</span>
-                            <Button
-                              variant="secondary"
-                              size="xs"
-                              onClick={() => void applyTrailing(position)}
-                              disabled={busy === position.ticket}
-                              className="px-2 text-[11px]"
+                          <section className="min-w-0 rounded-md border border-border/60 bg-card/80 px-2.5 py-2">
+                            <div className="mb-1.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                              <span>移动止损</span>
+                              {position.trailing && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-1.5 py-0.5 text-success-foreground">
+                                  <span className="size-1.5 rounded-full bg-success" />
+                                  跟随 {position.trailing.distancePoints} 点
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <input
+                                value={trailDist}
+                                onChange={(event) => setTrailDist(event.target.value)}
+                                onKeyDown={(event) => {
+                                  if (event.key === 'Enter') void applyTrailing(position);
+                                }}
+                                inputMode="decimal"
+                                aria-label={`${position.symbol} 移动止损距离`}
+                                className="h-7 w-[64px] rounded-md border border-input bg-card px-1.5 text-right font-mono text-[12px] text-foreground outline-none transition-shadow placeholder:text-muted-foreground focus:border-ring focus:ring-[3px] focus:ring-ring/24"
+                              />
+                              <span className="text-[11px] text-muted-foreground">点</span>
+                              <Button
+                                variant="secondary"
+                                size="xs"
+                                onClick={() => void applyTrailing(position)}
+                                disabled={busy === position.ticket}
+                                className="h-7 px-2 text-[12px]"
+                              >
+                                {position.trailing ? '更新' : '启动'}
+                              </Button>
+                              {position.trailing && (
+                                <Button
+                                  variant="ghost"
+                                  size="xs"
+                                  onClick={() => void clearTrailing(position)}
+                                  disabled={busy === position.ticket}
+                                  className="h-7 px-1.5 text-[12px] text-muted-foreground hover:text-destructive-foreground"
+                                >
+                                  取消
+                                </Button>
+                              )}
+                            </div>
+                          </section>
+
+                          <section className="min-w-0 rounded-md border border-border/60 bg-card/80 px-2.5 py-2">
+                            <div
+                              className="mb-1.5 flex items-center gap-1.5 text-[11px] text-muted-foreground"
+                              title="比例按开仓手数计；有最终止盈时它也算一份"
                             >
-                              {position.trailing ? '更新' : '启动'}
-                            </Button>
-                            {position.trailing && (
+                              <span>分批止盈</span>
+                              {position.plan && position.plan.steps.length > 0 && (
+                                <span>
+                                  {
+                                    position.plan.steps.filter((s) => !s.done && !s.skipped)
+                                      .length
+                                  }{' '}
+                                  档
+                                </span>
+                              )}
+                            </div>
+                            {position.plan && position.plan.steps.length > 0 && (
+                              <div className="mb-1.5 flex flex-wrap items-center gap-1">
+                                {position.plan.steps.map((step) => (
+                                  <span
+                                    key={step.id}
+                                    className={clsx(
+                                      'inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]',
+                                      step.done || step.skipped
+                                        ? 'text-muted-foreground line-through'
+                                        : 'text-foreground',
+                                    )}
+                                    title={
+                                      step.done ? '已执行' : step.skipped ? '已跳过' : '等待触发'
+                                    }
+                                  >
+                                    {fmtPrice(step.price, digits)} ·{' '}
+                                    {Number((step.closePercent ?? 50).toFixed(2))}%
+                                    {!step.done && !step.skipped && (
+                                      <button
+                                        onClick={() => void removePlanStep(position, step)}
+                                        aria-label={`删除 ${step.price} 分批`}
+                                        className="text-muted-foreground hover:text-destructive-foreground"
+                                      >
+                                        <X size={10} strokeWidth={2} />
+                                      </button>
+                                    )}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Button
+                                variant="secondary"
+                                size="xs"
+                                onClick={() => startPlanDraft(position)}
+                                disabled={
+                                  busy === position.ticket ||
+                                  planDraft?.ticket === position.ticket ||
+                                  !canAddPlan
+                                }
+                                title={
+                                  canAddPlan
+                                    ? '先预览再确认；加档会自动均分未完成档位和最终止盈'
+                                    : '剩余比例不足，无法再加一档'
+                                }
+                                className="h-7 px-2 text-[12px]"
+                              >
+                                ＋ 加一档
+                              </Button>
                               <Button
                                 variant="ghost"
                                 size="xs"
-                                onClick={() => void clearTrailing(position)}
-                                disabled={busy === position.ticket}
-                                className="px-1.5 text-[11px] text-muted-foreground hover:text-destructive-foreground"
+                                onClick={() => void equalizePlan(position)}
+                                disabled={
+                                  busy === position.ticket ||
+                                  activeCloseSteps(position.plan).length === 0
+                                }
+                                title="按剩余预算均分未完成档；有最终止盈时它也占一份"
+                                className="h-7 px-1.5 text-[12px] text-muted-foreground"
                               >
-                                取消
+                                重新均分
                               </Button>
-                            )}
-                          </div>
-                        </div>
-
-                        <div>
-                          <div
-                            className="mb-1 flex items-center gap-1.5 text-[11px] text-muted-foreground"
-                            title="比例按开仓手数计；有最终止盈时它也算一份"
-                          >
-                            分批止盈
-                            {position.plan && position.plan.steps.length > 0 && (
-                              <span className="text-muted-foreground">
-                                {
-                                  position.plan.steps.filter((s) => !s.done && !s.skipped)
-                                    .length
-                                }{' '}
-                                档
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1">
-                            <Button
-                              variant="secondary"
-                              size="xs"
-                              onClick={() => startPlanDraft(position)}
-                              disabled={
-                                busy === position.ticket ||
-                                planDraft?.ticket === position.ticket ||
-                                !canAddPlan
-                              }
-                              title={
-                                canAddPlan
-                                  ? '先预览再确认；加档会自动均分未完成档位和最终止盈'
-                                  : '剩余比例不足，无法再加一档'
-                              }
-                              className="px-2 text-[11px]"
-                            >
-                              ＋ 加一档
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="xs"
-                              onClick={() => void equalizePlan(position)}
-                              disabled={
-                                busy === position.ticket ||
-                                activeCloseSteps(position.plan).length === 0
-                              }
-                              title="按剩余预算均分未完成档；有最终止盈时它也占一份"
-                              className="px-1.5 text-[11px] text-muted-foreground"
-                            >
-                              均分
-                            </Button>
-                            {position.plan && position.plan.steps.length > 0 && (
-                              <Button
-                                variant="ghost"
-                                size="xs"
-                                onClick={() => void clearPlan(position)}
-                                disabled={busy === position.ticket}
-                                className="px-1.5 text-[11px] text-muted-foreground hover:text-destructive-foreground"
-                              >
-                                清空
-                              </Button>
-                            )}
+                              {position.plan && position.plan.steps.length > 0 && (
+                                <Button
+                                  variant={
+                                    confirmClearPlan === position.ticket ? 'destructive' : 'ghost'
+                                  }
+                                  size="xs"
+                                  onClick={() => void clearPlan(position)}
+                                  disabled={busy === position.ticket}
+                                  className={clsx(
+                                    'h-7 px-1.5 text-[12px]',
+                                    confirmClearPlan !== position.ticket &&
+                                      'text-muted-foreground hover:text-destructive-foreground',
+                                  )}
+                                >
+                                  {confirmClearPlan === position.ticket ? '确认清空？' : '清空计划'}
+                                </Button>
+                              )}
+                            </div>
                             {planDraft?.ticket === position.ticket && (
                               <div
-                                className="flex flex-wrap items-center gap-1 rounded border border-brand/40 bg-card px-1.5 py-0.5 font-mono text-[11px]"
+                                className="mt-1.5 flex flex-wrap items-center gap-1 rounded-md border border-brand/40 bg-card px-1.5 py-1 font-mono text-[11px]"
                                 aria-label="新增分批预览"
                               >
                                 <span className="text-muted-foreground">新档</span>
@@ -924,7 +1105,7 @@ export function TradeDock() {
                                   inputMode="decimal"
                                   aria-label="新档平仓比例"
                                   className={clsx(
-                                    'h-5 w-11 rounded border border-border bg-background px-1 text-right outline-none focus:border-brand',
+                                    'h-6 w-11 rounded border border-border bg-background px-1 text-right outline-none focus:border-brand',
                                     planTarget ? 'text-muted-foreground' : 'text-foreground',
                                   )}
                                 />
@@ -958,7 +1139,7 @@ export function TradeDock() {
                                   size="xs"
                                   onClick={() => void confirmPlanDraft(position)}
                                   disabled={busy === position.ticket}
-                                  className="px-1.5 text-[11px]"
+                                  className="h-6 px-1.5 text-[11px]"
                                 >
                                   确认
                                 </Button>
@@ -966,42 +1147,16 @@ export function TradeDock() {
                                   variant="ghost"
                                   size="xs"
                                   onClick={() => setPlanDraft(null)}
-                                  className="px-1.5 text-[11px] text-muted-foreground"
+                                  className="h-6 px-1.5 text-[11px] text-muted-foreground"
                                 >
                                   取消
                                 </Button>
                               </div>
                             )}
-                            {position.plan?.steps.map((step) => (
-                              <span
-                                key={step.id}
-                                className={clsx(
-                                  'flex items-center gap-1 rounded bg-card px-1.5 py-0.5 font-mono text-[11px]',
-                                  step.done || step.skipped
-                                    ? 'text-muted-foreground line-through'
-                                    : 'text-foreground',
-                                )}
-                                title={
-                                  step.done ? '已执行' : step.skipped ? '已跳过' : '等待触发'
-                                }
-                              >
-                                {fmtPrice(step.price, digits)} ·{' '}
-                                {Number((step.closePercent ?? 50).toFixed(2))}%
-                                {!step.done && !step.skipped && (
-                                  <button
-                                    onClick={() => void removePlanStep(position, step)}
-                                    aria-label={`删除 ${step.price} 分批`}
-                                    className="text-muted-foreground hover:text-destructive-foreground"
-                                  >
-                                    <X size={10} strokeWidth={2} />
-                                  </button>
-                                )}
-                              </span>
-                            ))}
-                          </div>
+                          </section>
                         </div>
 
-                        <div className="col-span-3">
+                        <div>
                           <AiCoachInline
                             method="ai.position"
                             title="持仓体检"

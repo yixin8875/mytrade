@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { gateway } from '../gateway/client';
@@ -260,6 +260,9 @@ describe('TradeDock', () => {
     // 不需要手动点开持仓：草稿一到就展开并显示预览
     expect(screen.getByLabelText('新增分批预览')).toBeInTheDocument();
     expect(screen.getByLabelText('新档平仓比例')).toHaveValue('25');
+    // 自动展开也要同步止损/止盈，否则点保存会拿空值把止损止盈清掉
+    expect(screen.getByLabelText('XAUUSD 止损价')).toHaveValue('1990.00000');
+    expect(screen.getByLabelText('XAUUSD 止盈价')).toHaveValue('2040.00000');
 
     await user.click(screen.getByRole('button', { name: '确认' }));
 
@@ -273,6 +276,86 @@ describe('TradeDock', () => {
       rebalance: true,
     });
     expect(useApp.getState().planDraft).toBeNull();
+  });
+
+  it('持仓止损被外部更新时同步输入，但不覆盖正在编辑的值', async () => {
+    useApp.setState({ positions: [POSITION] });
+    const user = userEvent.setup();
+    render(<TradeDock />);
+
+    await user.click(screen.getByText('XAUUSD'));
+    act(() => useApp.getState().setPositions([{ ...POSITION, sl: 1995 }]));
+    expect(screen.getByLabelText('XAUUSD 止损价')).toHaveValue('1995.00000');
+
+    const sl = screen.getByLabelText('XAUUSD 止损价');
+    await user.clear(sl);
+    await user.type(sl, '1985');
+    act(() => useApp.getState().setPositions([{ ...POSITION, sl: 1997 }]));
+    expect(sl).toHaveValue('1985');
+  });
+
+  it('保存只在输入变化后可用，清空止损止盈要二次确认', async () => {
+    useApp.setState({ positions: [POSITION] });
+    const call = vi.spyOn(gateway, 'call').mockResolvedValue({});
+    const user = userEvent.setup();
+    render(<TradeDock />);
+
+    await user.click(screen.getByText('XAUUSD'));
+
+    const save = screen.getByRole('button', { name: '保存' });
+    expect(save).toBeDisabled();
+
+    await user.clear(screen.getByLabelText('XAUUSD 止损价'));
+    await user.clear(screen.getByLabelText('XAUUSD 止盈价'));
+    expect(save).toBeEnabled();
+
+    await user.click(save);
+    expect(screen.getByRole('button', { name: '确认清除？' })).toBeInTheDocument();
+    expect(call.mock.calls.some(([method]) => method === 'position.modify')).toBe(false);
+
+    await user.click(screen.getByRole('button', { name: '确认清除？' }));
+
+    const modifies = call.mock.calls.filter(([method]) => method === 'position.modify');
+    expect(modifies).toHaveLength(1);
+    expect(modifies[0][1]).toEqual({ ticket: 1, sl: 0, tp: 0 });
+  });
+
+  it('清空分批计划要二次确认', async () => {
+    const plan: PositionPlan = {
+      entry: 2000,
+      risk: 10,
+      side: 'buy',
+      initialVolume: 0.1,
+      volumeBase: 'initial',
+      steps: [
+        {
+          id: 'live-1r',
+          price: 2010,
+          closePercent: 50,
+          moveBreakeven: false,
+          done: false,
+          skipped: false,
+          atR: 1,
+        },
+      ],
+      source: 'manual',
+    };
+    useApp.setState({ positions: [{ ...POSITION, plan }] });
+    const call = vi.spyOn(gateway, 'call').mockResolvedValue({});
+    const user = userEvent.setup();
+    render(<TradeDock />);
+
+    await user.click(screen.getByText('XAUUSD'));
+    await user.click(screen.getByRole('button', { name: '清空计划' }));
+
+    expect(screen.getByRole('button', { name: '确认清空？' })).toBeInTheDocument();
+    expect(call.mock.calls.some(([method]) => method === 'position.plan.clear')).toBe(false);
+
+    await user.click(screen.getByRole('button', { name: '确认清空？' }));
+
+    const clears = call.mock.calls.filter(([method]) => method === 'position.plan.clear');
+    expect(clears).toHaveLength(1);
+    expect(clears[0][1]).toEqual({ ticket: 1 });
   });
 
   it('清仓按钮写清作用域，二次点击才确认', async () => {
