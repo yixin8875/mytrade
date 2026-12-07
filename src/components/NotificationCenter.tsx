@@ -205,8 +205,9 @@ export function NotificationCenter() {
   return (
     <aside
       data-panel="notifications"
+      data-side="left"
       aria-label="通知中心"
-      className="fixed right-3 top-3 z-40 flex max-h-[min(620px,calc(100vh-24px))] w-[360px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-lg"
+      className="fixed left-3 top-3 z-40 flex max-h-[min(620px,calc(100vh-24px))] w-[360px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-lg"
     >
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
         <Bell size={14} strokeWidth={1.5} className="text-muted-foreground" />

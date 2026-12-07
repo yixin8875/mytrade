@@ -186,6 +186,17 @@ describe('ReportsView', () => {
     expect(call).toHaveBeenCalledWith('journal.stats', { days: 30 });
   });
 
+  it('净盈亏是主指标，其余指标按钱、过程、风险分组', async () => {
+    mockStats(makeStats());
+    render(<ReportsTab />);
+
+    const primary = await screen.findByText('净盈亏');
+    expect(primary.closest('[data-primary="true"]')).not.toBeNull();
+    expect(screen.getByText('钱')).toBeInTheDocument();
+    expect(screen.getByText('过程')).toBeInTheDocument();
+    expect(screen.getByText('风险')).toBeInTheDocument();
+  });
+
   it('点击「按策略标签」某一行，把标签写进 journalFilter.tag', async () => {
     mockStats(makeStats());
     render(<ReportsTab />);

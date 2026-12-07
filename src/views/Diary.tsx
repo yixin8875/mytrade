@@ -10,6 +10,7 @@ import {
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { PrimaryStat, StatGroups } from '../components/StatBoard';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -385,56 +386,72 @@ export function DiaryView() {
           </div>
         )}
 
-        <div className="readout mt-6 grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
-          <Stat
+        <div className="mt-6 grid gap-3 lg:grid-cols-[minmax(220px,0.75fr)_minmax(0,2fr)]">
+          <PrimaryStat
             label="本月净盈亏"
             value={viewSummary ? fmtSigned(viewSummary.net) : '—'}
             tone={viewSummary ? signedClass(viewSummary.net) : undefined}
+            hint={viewSummary ? `${viewSummary.trades} 笔交易` : undefined}
           />
-          <Stat
-            label="交易笔数"
-            value={viewSummary ? String(viewSummary.trades) : '—'}
-            hint={viewSummary ? `${viewSummary.wins} 胜 / ${viewSummary.losses} 负` : undefined}
-          />
-          <Stat
-            label="本月胜率"
-            value={viewSummary ? fmtPct(viewSummary.winRate) : '—'}
-            hint={viewSummary ? `日胜率 ${fmtPct(viewSummary.dayWinRate)}` : undefined}
-          />
-          <Stat
-            label="累计 R"
-            value={
-              viewSummary && viewSummary.rTrades > 0
-                ? `${viewSummary.totalR >= 0 ? '+' : ''}${viewSummary.totalR.toFixed(2)}R`
-                : '—'
-            }
-            tone={
-              viewSummary && viewSummary.totalR > 0
-                ? 'text-success-foreground'
-                : undefined
-            }
-            hint={viewSummary ? `${viewSummary.rTrades} 笔带风险` : undefined}
-          />
-          <Stat
-            label="交易日"
-            value={viewSummary ? `${viewSummary.tradingDays} 天` : '—'}
-            hint={
-              viewSummary
-                ? `盈利 ${viewSummary.winDays} · 亏损 ${viewSummary.lossDays}`
-                : undefined
-            }
-          />
-          <Stat
-            label="最好 / 最差"
-            value={viewSummary?.bestDay ? fmtSigned(viewSummary.bestDay.net) : '—'}
-            tone={
-              viewSummary?.bestDay ? signedClass(viewSummary.bestDay.net) : undefined
-            }
-            hint={
-              viewSummary?.worstDay
-                ? `最差 ${fmtSigned(viewSummary.worstDay.net)}`
-                : undefined
-            }
+          <StatGroups
+            groups={[
+              {
+                title: '钱',
+                rows: [
+                  {
+                    label: '最好 / 最差',
+                    value: viewSummary?.bestDay ? fmtSigned(viewSummary.bestDay.net) : '—',
+                    tone: viewSummary?.bestDay
+                      ? signedClass(viewSummary.bestDay.net)
+                      : undefined,
+                    hint: viewSummary?.worstDay
+                      ? `最差 ${fmtSigned(viewSummary.worstDay.net)}`
+                      : undefined,
+                  },
+                ],
+              },
+              {
+                title: '过程',
+                rows: [
+                  {
+                    label: '交易笔数',
+                    value: viewSummary ? String(viewSummary.trades) : '—',
+                    hint: viewSummary
+                      ? `${viewSummary.wins} 胜 / ${viewSummary.losses} 负`
+                      : undefined,
+                  },
+                  {
+                    label: '本月胜率',
+                    value: viewSummary ? fmtPct(viewSummary.winRate) : '—',
+                    hint: viewSummary ? `日胜率 ${fmtPct(viewSummary.dayWinRate)}` : undefined,
+                  },
+                  {
+                    label: '交易日',
+                    value: viewSummary ? `${viewSummary.tradingDays} 天` : '—',
+                    hint: viewSummary
+                      ? `盈利 ${viewSummary.winDays} · 亏损 ${viewSummary.lossDays}`
+                      : undefined,
+                  },
+                ],
+              },
+              {
+                title: '风险',
+                rows: [
+                  {
+                    label: '累计 R',
+                    value:
+                      viewSummary && viewSummary.rTrades > 0
+                        ? `${viewSummary.totalR >= 0 ? '+' : ''}${viewSummary.totalR.toFixed(2)}R`
+                        : '—',
+                    tone:
+                      viewSummary && viewSummary.totalR > 0
+                        ? 'text-success-foreground'
+                        : undefined,
+                    hint: viewSummary ? `${viewSummary.rTrades} 笔带风险` : undefined,
+                  },
+                ],
+              },
+            ]}
           />
         </div>
 
@@ -788,33 +805,6 @@ function DayCell({
         </>
       )}
     </Card>
-  );
-}
-
-function Stat({
-  label,
-  value,
-  hint,
-  tone,
-}: {
-  label: string;
-  value: string;
-  hint?: string;
-  tone?: string;
-}) {
-  return (
-    <div className="readout-cell">
-      <div className="text-[13px] text-muted-foreground">{label}</div>
-      <div
-        className={cn(
-          'num mt-1.5 font-mono text-[20px] font-medium leading-none tracking-[-0.01em]',
-          tone,
-        )}
-      >
-        {value}
-      </div>
-      <div className="mt-2 truncate text-[11px] text-muted-foreground">{hint ?? ' '}</div>
-    </div>
   );
 }
 

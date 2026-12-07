@@ -3,6 +3,7 @@ import { FilterX, SlidersHorizontal } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { PrimaryStat, StatGroups } from '../components/StatBoard';
 import {
   Select,
   SelectItem,
@@ -224,17 +225,42 @@ export function AnalysisSection({
           </FilterRow>
         </Card>
 
-        <Card className="mt-4 grid grid-cols-2 gap-4 px-4 py-3 md:grid-cols-5">
-          <Metric label="笔数" value={String(stats.count)} />
-          <Metric label="净盈亏" value={fmtSigned(stats.net)} tone={stats.net} />
-          <Metric label="胜率" value={fmtPct(stats.winRate)} />
-          <Metric label="平均 R" value={fmtR(stats.avgR)} tone={stats.avgR ?? 0} />
-          <Metric
-            label="期望"
-            value={fmtSigned(stats.expectancy ?? 0)}
-            tone={stats.expectancy ?? 0}
+        <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(220px,0.75fr)_minmax(0,2fr)]">
+          <PrimaryStat
+            label="净盈亏"
+            value={fmtSigned(stats.net)}
+            tone={signedClass(stats.net)}
+            hint={`${stats.count} 笔交易`}
           />
-        </Card>
+          <StatGroups
+            groups={[
+              {
+                title: '钱',
+                rows: [
+                  {
+                    label: '期望',
+                    value: fmtSigned(stats.expectancy ?? 0),
+                    tone: signedClass(stats.expectancy ?? 0),
+                  },
+                ],
+              },
+              {
+                title: '过程',
+                rows: [{ label: '胜率', value: fmtPct(stats.winRate) }],
+              },
+              {
+                title: '风险',
+                rows: [
+                  {
+                    label: '平均 R',
+                    value: fmtR(stats.avgR),
+                    tone: signedClass(stats.avgR ?? 0),
+                  },
+                ],
+              },
+            ]}
+          />
+        </div>
         {hint && <p className="mt-2 px-1 text-[11px] text-muted-foreground">{hint}</p>}
 
         <section className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
@@ -345,22 +371,6 @@ function Chip({
     <Button onClick={onClick} size="xs" variant={on ? 'default' : 'outline'}>
       {children}
     </Button>
-  );
-}
-
-function Metric({ label, value, tone }: { label: string; value: string; tone?: number }) {
-  return (
-    <div>
-      <div className="text-[11px] text-muted-foreground">{label}</div>
-      <div
-        className={cn(
-          'num mt-0.5 font-mono text-[15px]',
-          tone == null ? 'text-foreground' : signedClass(tone),
-        )}
-      >
-        {value}
-      </div>
-    </div>
   );
 }
 

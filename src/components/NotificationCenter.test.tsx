@@ -79,6 +79,13 @@ describe('NotificationCenter', () => {
     expect(useApp.getState().toast?.text).toBe('风控已停机：当日亏损上限');
   });
 
+  it('通知面板靠左展开，不压住右侧下单区', () => {
+    useApp.setState({ noticesOpen: true });
+    render(<NotificationCenter />);
+
+    expect(screen.getByLabelText('通知中心')).toHaveAttribute('data-side', 'left');
+  });
+
   it('快捷入口跳到盘后总结并关闭面板', async () => {
     const user = userEvent.setup();
     useApp.setState({ noticesOpen: true });

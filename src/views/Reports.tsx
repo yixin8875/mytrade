@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { gateway } from '../gateway/client';
 import { RangeChips } from '../components/RangeChips';
+import { PrimaryStat, StatGroups } from '../components/StatBoard';
 import { StatsScopePicker } from '../components/StatsScopePicker';
 import { statsScopeArg, statsScopeKey, useApp } from '../store/useApp';
 import { fmtMoney, fmtSigned, signedClass } from '../lib/format';
@@ -204,80 +205,91 @@ export function ReportsSection({ days }: { days: number }) {
         </div>
       )}
 
-      <div className="readout mt-6 grid-cols-2 lg:grid-cols-4">
-          <Metric
-            label={mixed ? `净盈亏 · ${activeGroup?.currency ?? '未知币种'}` : '净盈亏'}
-            value={viewSummary ? fmtSigned(viewSummary.netPnl) : '—'}
-            tone={viewSummary ? signedClass(viewSummary.netPnl) : undefined}
-            hint={summary ? `${summary.trades} 笔交易` : undefined}
-          />
-          <Metric
-            label="胜率"
-            value={summary?.winRate != null ? `${summary.winRate.toFixed(1)}%` : '—'}
-            hint={summary ? `${summary.wins} 胜 / ${summary.losses} 负` : undefined}
-          />
-          <Metric
-            label="盈亏比"
-            value={
-              viewSummary?.profitFactor != null
-                ? viewSummary.profitFactor.toFixed(2)
-                : '—'
-            }
-            hint={
-              viewSummary
-                ? `平均盈利 ${fmtMoney(viewSummary.avgWin ?? 0)} / 亏损 ${fmtMoney(viewSummary.avgLoss ?? 0)}`
-                : undefined
-            }
-          />
-          <Metric
-            label="期望 / 笔"
-            value={
-              viewSummary?.expectancy != null
-                ? fmtSigned(viewSummary.expectancy)
-                : '—'
-            }
-            tone={
-              viewSummary?.expectancy != null
-                ? signedClass(viewSummary.expectancy)
-                : undefined
-            }
-            hint={
-              viewSummary
-                ? `最好 ${fmtSigned(viewSummary.bestTrade ?? 0)} / 最差 ${fmtSigned(viewSummary.worstTrade ?? 0)}`
-                : undefined
-            }
-          />
-        </div>
-
-        <div className="readout mt-3 grid-cols-2 lg:grid-cols-4">
-          <Metric
-            label="平均 R"
-            value={fmtR(r?.avgR)}
-            tone={r?.avgR != null ? signedClass(r.avgR) : undefined}
-            hint={
-              r && r.trades > 0
-                ? `${r.trades} 笔可折算 · 覆盖 ${fmtPct(r.coverage)}`
-                : '下单带止损后自动统计'
-            }
-          />
-          <Metric
-            label="累计 R"
-            value={fmtR(r?.totalR)}
-            tone={r && r.trades > 0 ? signedClass(r.totalR) : undefined}
-            hint={r && r.trades > 0 ? `最好 ${fmtR(r.bestR)} / 最差 ${fmtR(r.worstR)}` : undefined}
-          />
-          <Metric
-            label="R 回撤"
-            value={r ? `${r.maxDrawdownR.toFixed(2)}R` : '—'}
-            tone={r && r.maxDrawdownR > 0 ? 'text-destructive-foreground' : undefined}
-            hint="按累计 R 的峰值回落"
-          />
-          <Metric
-            label="1R 到达率"
-            value={fmtPct(r?.hit1R)}
-            hint="最高浮盈 ≥ 初始风险的占比"
-          />
-        </div>
+      <div className="mt-6 grid gap-3 lg:grid-cols-[minmax(220px,0.75fr)_minmax(0,2fr)]">
+        <PrimaryStat
+          label={mixed ? `净盈亏 · ${activeGroup?.currency ?? '未知币种'}` : '净盈亏'}
+          value={viewSummary ? fmtSigned(viewSummary.netPnl) : '—'}
+          tone={viewSummary ? signedClass(viewSummary.netPnl) : undefined}
+          hint={summary ? `${summary.trades} 笔交易` : undefined}
+        />
+        <StatGroups
+          groups={[
+            {
+              title: '钱',
+              rows: [
+                {
+                  label: '盈亏比',
+                  value:
+                    viewSummary?.profitFactor != null
+                      ? viewSummary.profitFactor.toFixed(2)
+                      : '—',
+                  hint: viewSummary
+                    ? `平均盈利 ${fmtMoney(viewSummary.avgWin ?? 0)} / 亏损 ${fmtMoney(viewSummary.avgLoss ?? 0)}`
+                    : undefined,
+                },
+                {
+                  label: '期望 / 笔',
+                  value:
+                    viewSummary?.expectancy != null
+                      ? fmtSigned(viewSummary.expectancy)
+                      : '—',
+                  tone:
+                    viewSummary?.expectancy != null
+                      ? signedClass(viewSummary.expectancy)
+                      : undefined,
+                  hint: viewSummary
+                    ? `最好 ${fmtSigned(viewSummary.bestTrade ?? 0)} / 最差 ${fmtSigned(viewSummary.worstTrade ?? 0)}`
+                    : undefined,
+                },
+              ],
+            },
+            {
+              title: '过程',
+              rows: [
+                {
+                  label: '胜率',
+                  value: summary?.winRate != null ? `${summary.winRate.toFixed(1)}%` : '—',
+                  hint: summary ? `${summary.wins} 胜 / ${summary.losses} 负` : undefined,
+                },
+                {
+                  label: '1R 到达率',
+                  value: fmtPct(r?.hit1R),
+                  hint: '最高浮盈 ≥ 初始风险的占比',
+                },
+              ],
+            },
+            {
+              title: '风险',
+              rows: [
+                {
+                  label: '平均 R',
+                  value: fmtR(r?.avgR),
+                  tone: r?.avgR != null ? signedClass(r.avgR) : undefined,
+                  hint:
+                    r && r.trades > 0
+                      ? `${r.trades} 笔可折算 · 覆盖 ${fmtPct(r.coverage)}`
+                      : '下单带止损后自动统计',
+                },
+                {
+                  label: '累计 R',
+                  value: fmtR(r?.totalR),
+                  tone: r && r.trades > 0 ? signedClass(r.totalR) : undefined,
+                  hint:
+                    r && r.trades > 0
+                      ? `最好 ${fmtR(r.bestR)} / 最差 ${fmtR(r.worstR)}`
+                      : undefined,
+                },
+                {
+                  label: 'R 回撤',
+                  value: r ? `${r.maxDrawdownR.toFixed(2)}R` : '—',
+                  tone: r && r.maxDrawdownR > 0 ? 'text-destructive-foreground' : undefined,
+                  hint: '按累计 R 的峰值回落',
+                },
+              ],
+            },
+          ]}
+        />
+      </div>
 
         <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
           <Card className="overflow-hidden">
@@ -752,33 +764,6 @@ function BreakdownCard({
         ))}
       </div>
     </Card>
-  );
-}
-
-function Metric({
-  label,
-  value,
-  hint,
-  tone,
-}: {
-  label: string;
-  value: string;
-  hint?: string;
-  tone?: string;
-}) {
-  return (
-    <div className="readout-cell">
-      <div className="text-[13px] text-muted-foreground">{label}</div>
-      <div
-        className={cn(
-          'num mt-1.5 font-mono text-[24px] font-medium leading-none tracking-[-0.01em]',
-          tone,
-        )}
-      >
-        {value}
-      </div>
-      <div className="mt-2 truncate text-[11px] text-muted-foreground">{hint ?? ' '}</div>
-    </div>
   );
 }
 
