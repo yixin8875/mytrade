@@ -433,7 +433,7 @@ def test_未连接时健康状态没有终端信息(worker):
     assert data["config"] == worker.cfg.public()
     assert data["lastError"] is None
     assert data["serverOffset"] == 0
-    assert data["version"] == "0.9.27"
+    assert data["version"] == "0.9.28"
     assert isinstance(data["serverTime"], int)
 
 
