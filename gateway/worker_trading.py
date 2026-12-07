@@ -1572,16 +1572,7 @@ class WorkerTrading:
             return
         if not (remaining > 0):
             return
-        used = 0.0
-        for step in self._plan_steps(plan):
-            if not step.get("done") or step.get("skipped"):
-                continue
-            if step.get("closePercent") is None:
-                continue
-            try:
-                used += float(step["closePercent"])
-            except (TypeError, ValueError):
-                continue
+        used = self._plan_used_percent(plan)
         budget = 100.0 - used
         if budget <= 1e-9:
             return
@@ -1602,6 +1593,80 @@ class WorkerTrading:
                 "reason": "manual-close",
             },
         )
+
+    def _reconcile_plan_bases(self) -> None:
+        """仓位被手动/外部减过时，把 initial 口径计划的基准跟着缩。
+
+        计划档位向下取整只会让实际仓位不少于预期，所以实际明显更少时
+        一定是计划外的减仓。只改本地 state，不发交易请求；暂停/只读时也跑。
+        """
+        for ticket, plan in list(self._auto_be.items()):
+            if not isinstance(plan, dict):
+                continue
+            if str(plan.get("volumeBase") or "remaining") != "initial":
+                continue
+            try:
+                initial = float(plan.get("initialVolume") or 0)
+            except (TypeError, ValueError):
+                continue
+            if not (initial > 0):
+                continue
+            used = self._plan_used_percent(plan)
+            budget = 100.0 - used
+            if budget <= 1e-9:
+                continue
+            position = next(
+                (item for item in self._positions if int(item.get("ticket") or 0) == ticket),
+                None,
+            )
+            if position is None:
+                continue
+            remaining = float(position.get("volume") or 0)
+            if not (remaining > 0):
+                continue
+            info = mt5.symbol_info(position.get("symbol"))
+            try:
+                step = float(getattr(info, "volume_step", 0) or 0.01) if info else 0.01
+            except (TypeError, ValueError):
+                step = 0.01
+            expected = initial * budget / 100.0
+            # 计划档位向下取整只会让实际仓位不少于预期；少出半个步长才算外部减仓
+            if remaining >= expected - step / 2:
+                continue
+            pending = next(
+                (
+                    item
+                    for item in self._sort_plan_steps(self._plan_steps(plan), plan)
+                    if not item.get("done") and not item.get("skipped")
+                ),
+                None,
+            )
+            if pending is not None:
+                pending_id = str(pending.get("id") or "step")
+                comment = f"plan-{pending_id}"[:31]
+                if self._step_filled(ticket, comment):
+                    # 这一档其实已经成交，只是没来得及标记：先补标记，下一轮再对账
+                    pending["done"] = True
+                    self._save_auto_be()
+                    self.store.audit(
+                        "position.plan.step.recovered",
+                        {"ticket": ticket, "stepId": pending_id, "comment": comment},
+                    )
+                    continue
+            previous = plan.get("initialVolume")
+            plan["initialVolume"] = remaining * 100.0 / budget
+            self._save_auto_be()
+            self.store.audit(
+                "position.plan.rebase",
+                {
+                    "ticket": ticket,
+                    "previousInitialVolume": float(previous or 0) or None,
+                    "initialVolume": plan["initialVolume"],
+                    "remaining": remaining,
+                    "usedPercent": used,
+                    "reason": "volume-drift",
+                },
+            )
 
     def _fill_deal_price(self, payload: dict, position_ticket: int) -> None:
         if payload.get("price"):
@@ -1884,7 +1949,9 @@ class WorkerTrading:
         """已完成档位实际消耗的比例；skipped 没有平仓，不占预算。"""
         total = 0.0
         for step in WorkerTrading._plan_steps(plan):
-            if not step.get("done") or step.get("closePercent") is None:
+            if not step.get("done") or step.get("skipped"):
+                continue
+            if step.get("closePercent") is None:
                 continue
             try:
                 total += float(step["closePercent"])

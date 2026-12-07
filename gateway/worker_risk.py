@@ -682,6 +682,8 @@ class WorkerRisk:
         self._adopt_pending_template_plans()
         if not self._auto_be:
             return
+        # 只读/暂停时也把被手动减过的计划基准纠正回来；只改本地 state
+        self._reconcile_plan_bases()
         changed = False
         # 暂停期间也要清掉已不存在的持仓，避免状态越积越多
         for ticket in list(self._auto_be):

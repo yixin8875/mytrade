@@ -988,6 +988,156 @@ def test_旧口径计划在部分平仓后保持原样(make):
     assert "position.plan.rebase" not in worker.store.kinds()
 
 
+def test_对账把旧计划基准缩到当前仓位(make):
+    worker, _, _ = make()
+    worker._positions = [{"ticket": 1, "symbol": "EURUSD", "volume": 0.23}]
+    worker._auto_be[1] = {
+        "entry": 2000.0,
+        "risk": 10.0,
+        "side": "buy",
+        "initialVolume": 0.45,
+        "volumeBase": "initial",
+        "steps": [],
+        "next": 0.0,
+        "source": "manual",
+    }
+
+    worker._reconcile_plan_bases()
+
+    assert worker._auto_be[1]["initialVolume"] == pytest.approx(0.23)
+    rebase = next(
+        payload for kind, payload in worker.store.audits if kind == "position.plan.rebase"
+    )
+    assert rebase["previousInitialVolume"] == pytest.approx(0.45)
+    assert rebase["initialVolume"] == pytest.approx(0.23)
+    assert rebase["remaining"] == pytest.approx(0.23)
+    assert rebase["usedPercent"] == pytest.approx(0)
+    assert rebase["reason"] == "volume-drift"
+
+
+def test_对账在仓位符合预期时不动计划(make):
+    worker, _, _ = make()
+    worker._positions = [{"ticket": 1, "symbol": "EURUSD", "volume": 0.5}]
+    worker._auto_be[1] = {
+        "entry": 2000.0,
+        "risk": 10.0,
+        "side": "buy",
+        "initialVolume": 1.0,
+        "volumeBase": "initial",
+        "steps": [
+            {
+                "id": "done",
+                "price": 1999.0,
+                "closePercent": 50.0,
+                "done": True,
+                "skipped": False,
+            }
+        ],
+        "next": 0.0,
+        "source": "manual",
+    }
+
+    worker._reconcile_plan_bases()
+
+    assert worker._auto_be[1]["initialVolume"] == pytest.approx(1.0)
+    assert "position.plan.rebase" not in worker.store.kinds()
+
+
+def test_对账不把跳过档算进已用比例(make):
+    worker, _, _ = make()
+    worker._positions = [{"ticket": 1, "symbol": "EURUSD", "volume": 0.4}]
+    worker._auto_be[1] = {
+        "entry": 2000.0,
+        "risk": 10.0,
+        "side": "buy",
+        "initialVolume": 1.0,
+        "volumeBase": "initial",
+        "steps": [
+            {
+                "id": "done",
+                "price": 1999.0,
+                "closePercent": 20.0,
+                "done": True,
+                "skipped": False,
+            },
+            {
+                "id": "skip",
+                "price": 1999.5,
+                "closePercent": 30.0,
+                "done": True,
+                "skipped": True,
+            },
+            {
+                "id": "live",
+                "price": 2001.0,
+                "closePercent": 50.0,
+                "done": False,
+                "skipped": False,
+            },
+        ],
+        "next": 0.0,
+        "source": "manual",
+    }
+
+    worker._reconcile_plan_bases()
+
+    # 已完成 20% 占预算，skipped 的 30% 不占：0.4 × 100 / 80 = 0.5
+    assert worker._auto_be[1]["initialVolume"] == pytest.approx(0.5)
+
+
+def test_对账发现档位已成交时先补标记(make):
+    worker, _, _ = make(deals=[types.SimpleNamespace(comment="plan-a")])
+    worker._positions = [{"ticket": 1, "symbol": "EURUSD", "volume": 0.5}]
+    worker._auto_be[1] = {
+        "entry": 2000.0,
+        "risk": 10.0,
+        "side": "buy",
+        "initialVolume": 1.0,
+        "volumeBase": "initial",
+        "steps": [
+            {
+                "id": "a",
+                "price": 2001.0,
+                "closePercent": 50.0,
+                "done": False,
+                "skipped": False,
+            }
+        ],
+        "next": 0.0,
+        "source": "manual",
+    }
+
+    worker._reconcile_plan_bases()
+
+    plan = worker._auto_be[1]
+    assert plan["initialVolume"] == pytest.approx(1.0)
+    assert plan["steps"][0]["done"] is True
+    assert "position.plan.step.recovered" in worker.store.kinds()
+    assert "position.plan.rebase" not in worker.store.kinds()
+
+
+def test_只读模式也会对账计划基准(make):
+    worker, _, _ = make()
+    worker._trade_mode = "readonly"
+    worker._halted = None
+    worker._auto_be_pause_reason = ""
+    worker._positions = [{"ticket": 1, "symbol": "EURUSD", "volume": 0.23}]
+    worker._auto_be[1] = {
+        "entry": 2000.0,
+        "risk": 10.0,
+        "side": "buy",
+        "initialVolume": 0.45,
+        "volumeBase": "initial",
+        "steps": [],
+        "next": 0.0,
+        "source": "manual",
+    }
+
+    worker._auto_breakeven()
+
+    assert worker._auto_be[1]["initialVolume"] == pytest.approx(0.23)
+
+
 def test_平仓结果价格为0时从历史补全(make):
     worker, _, state = make(positions=[position()])
     state["deal_price"] = 0.0
