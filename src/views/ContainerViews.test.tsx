@@ -148,8 +148,8 @@ describe('RecordsView', () => {
       });
     });
     expect(
-      screen.getByRole('button', { name: /统计范围：全部账户/ }),
-    ).toBeInTheDocument();
+      screen.getAllByRole('button', { name: /统计范围：全部账户/ }).length,
+    ).toBeGreaterThan(0);
   });
 
   it('盈亏日历的格子保留两位小数，不做四舍五入', async () => {
@@ -307,8 +307,8 @@ describe('DisciplineView', () => {
       });
     });
     expect(
-      screen.getByRole('button', { name: /统计范围：全部账户/ }),
-    ).toBeInTheDocument();
+      screen.getAllByRole('button', { name: /统计范围：全部账户/ }).length,
+    ).toBeGreaterThan(0);
   });
 
   it('全部账户时显示按账户遵守度只读卡片', async () => {

@@ -227,6 +227,12 @@ describe('JournalView 筛选语义', () => {
     });
   });
 
+  it('当前账户时不重复显示账户列', async () => {
+    await renderReady();
+
+    expect(screen.queryByRole('columnheader', { name: '账户' })).not.toBeInTheDocument();
+  });
+
   it('全部账户时请求携带 scope，并显示账户列与账户名', async () => {
     useApp.setState({ statsScope: { mode: 'all', logins: [] } });
     const call = mockGateway();

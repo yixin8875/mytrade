@@ -3,7 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { StatsScopeBadge } from '../components/StatsScopePicker';
-import { usePrivacyMask } from '../lib/privacy';
+import { maskAccountText, usePrivacyMask } from '../lib/privacy';
 import { useApp } from '../store/useApp';
 import { AnalysisSection } from './Analysis';
 import { TrendsSection } from './Trends';
@@ -30,7 +30,7 @@ export function ReviewView() {
               绩效趋势与深度分析共用同一区间、同一次取数
               {statsScope.mode === 'current'
                 ? activeLogin
-                  ? ` · 账户 ${activeLogin}`
+                  ? ` · 账户 ${maskAccountText(activeLogin)}`
                   : ''
                 : statsScope.mode === 'all'
                   ? ' · 全部账户'

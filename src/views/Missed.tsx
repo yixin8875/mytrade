@@ -27,6 +27,7 @@ import {
   toServerEpoch,
   toUtcEpoch,
 } from '../lib/missed';
+import { maskAccountText, usePrivacyMask } from '../lib/privacy';
 import { statsScopeArg, statsScopeKey, useApp } from '../store/useApp';
 import { useTradeReplay } from '../replay/useTradeReplay';
 import type { MissedList, MissedTrade, Playbook, Side } from '../gateway/types';
@@ -59,6 +60,7 @@ function draftForm(symbol: string): Form {
 export function MissedView() {
   const notify = useApp((s) => s.notify);
   const activeLogin = useApp((s) => s.account?.login ?? 0);
+  usePrivacyMask();
   const statsScope = useApp((s) => s.statsScope);
   const scopeKey = statsScopeKey(statsScope);
   const currentSymbol = useApp((s) => s.symbol);
@@ -171,7 +173,7 @@ export function MissedView() {
               记下看到却没做的 setup
               {statsScope.mode === 'current'
                 ? activeLogin
-                  ? ` · 账户 ${activeLogin}`
+                  ? ` · 账户 ${maskAccountText(activeLogin)}`
                   : ''
                 : statsScope.mode === 'all'
                   ? ' · 全部账户（其他账户只读）'

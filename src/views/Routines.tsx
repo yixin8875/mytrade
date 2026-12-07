@@ -38,6 +38,7 @@ import {
   streakText,
   weekdayMaskText,
 } from '../lib/routines';
+import { maskAccountText, usePrivacyMask } from '../lib/privacy';
 import { useApp } from '../store/useApp';
 import { DailyReviewCard } from './DailyReview';
 import type { Routine, RoutineDay, RoutineHeatmap, RoutinePhase } from '../gateway/types';
@@ -55,6 +56,7 @@ interface Draft {
 export function RoutinesView() {
   const notify = useApp((s) => s.notify);
   const activeLogin = useApp((s) => s.account?.login ?? 0);
+  usePrivacyMask();
 
   const [day, setDay] = useState<RoutineDay | null>(null);
   const [heat, setHeat] = useState<RoutineHeatmap | null>(null);
@@ -140,7 +142,7 @@ export function RoutinesView() {
             <h1 className="text-[24px] font-medium tracking-[-0.01em]">例行清单</h1>
             <p className="mt-1.5 text-[13px] text-muted-foreground">
               盘前、盘中、盘后各一组固定动作
-              {activeLogin ? ` · 账户 ${activeLogin}` : ''} · 与盈亏统计完全独立
+              {activeLogin ? ` · 账户 ${maskAccountText(activeLogin)}` : ''} · 与盈亏统计完全独立
             </p>
           </div>
           <div className="flex items-center gap-2">

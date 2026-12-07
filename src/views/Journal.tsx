@@ -21,7 +21,7 @@ import { TradeReviewDrawer } from '../components/TradeReviewDrawer';
 import { useTradeReplay } from '../replay/useTradeReplay';
 import { statsScopeArg, statsScopeKey, useApp } from '../store/useApp';
 import { fmtPrice, fmtSigned, fmtVolume, signedClass } from '../lib/format';
-import { usePrivacyMask } from '../lib/privacy';
+import { maskAccountText, usePrivacyMask } from '../lib/privacy';
 import { fmtLocalTime, rowOffset } from '../lib/time';
 import { priceDigits } from '../lib/tradeChart';
 import type { JournalFilter, JournalRecord, JournalStats } from '../gateway/types';
@@ -59,6 +59,8 @@ export function JournalView() {
   const statsScope = useApp((s) => s.statsScope);
   const scopeKey = statsScopeKey(statsScope);
   usePrivacyMask();
+  // 只看当前账户时，每行账户相同，整列收起给其余列腾宽度
+  const showAccountColumn = statsScope.mode !== 'current';
 
   const [days, setDays] = useState(30);
   const [filter, setFilter] = useState<JournalFilter>({});
@@ -135,6 +137,10 @@ export function JournalView() {
   }, [days, activeLogin]);
 
   const shown = records.slice(0, visible);
+  // 后端偶尔把空标签和“未标记”当成两行返回，选项按 key 去重避免重复项
+  const tagOptions = (stats?.byTag ?? []).filter(
+    (row, index, rows) => rows.findIndex((item) => item.key === row.key) === index,
+  );
   const price = (value: number) => fmtPrice(value, priceDigits(value));
 
   const summary = stats?.summary;
@@ -168,7 +174,7 @@ export function JournalView() {
 
   return (
     <div className="console-scope h-full min-h-0 overflow-auto bg-sidebar">
-      <div className="mx-auto w-full max-w-[1240px] px-8 py-8">
+      <div className="mx-auto w-full max-w-[1240px] px-6 py-8">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-[24px] font-medium tracking-[-0.01em]">交易日志</h1>
@@ -179,7 +185,7 @@ export function JournalView() {
                 : statsScope.mode === 'logins'
                   ? ` · ${statsScope.logins.length} 个账户`
                   : activeLogin
-                    ? ` · 账户 ${activeLogin}`
+                    ? ` · 账户 ${maskAccountText(activeLogin)}`
                     : ''}{' '}
               · 点击标签可修改策略
             </p>
@@ -243,13 +249,13 @@ export function JournalView() {
             <option value="">全部账户</option>
             {(stats?.accounts ?? []).map((item) => (
               <option key={item.login} value={item.login}>
-                {item.label} · {item.login}
+                {maskAccountText(item.label)} · {maskAccountText(item.login)}
                 {item.removed ? ' · 已移除' : ''}
               </option>
             ))}
             {filter.account != null &&
               !(stats?.accounts ?? []).some((item) => item.login === filter.account) && (
-                <option value={filter.account}>{filter.account}</option>
+                <option value={filter.account}>{maskAccountText(filter.account)}</option>
               )}
           </select>
           <select
@@ -280,13 +286,13 @@ export function JournalView() {
             aria-label="按标签筛选"
           >
             <option value="">全部标签</option>
-            {(stats?.byTag ?? []).map((row) => (
+            {tagOptions.map((row) => (
               <option key={row.key} value={row.key}>
                 {row.key}
               </option>
             ))}
             {filter.tag &&
-              !(stats?.byTag ?? []).some((row) => row.key === filter.tag) && (
+              !tagOptions.some((row) => row.key === filter.tag) && (
                 <option value={filter.tag}>{filter.tag}</option>
               )}
           </select>
@@ -340,16 +346,20 @@ export function JournalView() {
 
         <Card className="mt-2 min-w-0 overflow-hidden">
           <div className="max-h-[calc(100vh-320px)] min-h-[240px] overflow-auto">
-            <Table className="w-full min-w-[880px] border-collapse text-[13px]">
+            <Table className="w-full min-w-[760px] border-collapse text-[13px]">
               <TableHeader className="sticky top-0 z-10 bg-card">
                 <TableRow className="border-0 text-left text-[11px] text-muted-foreground shadow-[inset_0_-1px_0_var(--border)] hover:bg-transparent">
-                  <TableHead className="h-auto w-[116px] px-4 py-2 font-normal">平仓时间</TableHead>
-                  <TableHead className="h-auto w-[118px] px-2 py-2 font-normal">账户</TableHead>
+                  <TableHead className="h-auto w-[116px] px-2 py-2 font-normal">平仓时间</TableHead>
+                  {showAccountColumn && (
+                    <TableHead className="h-auto w-[88px] px-2 py-2 font-normal">账户</TableHead>
+                  )}
                   <TableHead className="h-auto w-[96px] px-2 py-2 font-normal">品种 / 方向</TableHead>
                   <TableHead className="h-auto w-[48px] px-2 py-2 text-right font-normal">手数</TableHead>
-                  <TableHead className="h-auto w-[150px] px-3 py-2 text-right font-normal">开 → 平</TableHead>
-                  <TableHead className="h-auto w-[112px] px-3 py-2 text-right font-normal">盈亏</TableHead>
-                  <TableHead className="h-auto w-[62px] px-2 py-2 text-right font-normal">持仓</TableHead>
+                  <TableHead className="h-auto w-[150px] px-2 py-2 text-right font-normal">开 → 平</TableHead>
+                  <TableHead className="h-auto w-[112px] px-2 py-2 text-right font-normal">盈亏</TableHead>
+                  <TableHead className="hidden h-auto w-[62px] px-2 py-2 text-right font-normal min-[1240px]:table-cell">
+                    持仓
+                  </TableHead>
                   <TableHead className="h-auto w-[110px] px-2 py-2 font-normal">标签</TableHead>
                   <TableHead className="h-auto w-[96px] px-2 py-2 text-right font-normal">操作</TableHead>
                 </TableRow>
@@ -357,7 +367,10 @@ export function JournalView() {
               <TableBody>
                 {records.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={9} className="px-4 py-14 text-center text-[13px] text-muted-foreground">
+                    <TableCell
+                      colSpan={showAccountColumn ? 9 : 8}
+                      className="px-4 py-14 text-center text-[13px] text-muted-foreground"
+                    >
                       {loading
                         ? '读取中…'
                         : filterActive
@@ -369,6 +382,10 @@ export function JournalView() {
                 {shown.map((record) => {
                   const rMultiple = record.risk && record.risk > 0 ? record.profit / record.risk : null;
                   const closedBy = CLOSED_BY[String(record.closed_by)] ?? null;
+                  // 后端会给未知账户填 “登录号 N”，列头已经说明，省掉前缀腾宽度
+                  const strippedLabel = (record.account_label ?? '').replace(/^登录号\s*/, '');
+                  const accountLabel = strippedLabel || String(record.login);
+                  const showAccountLogin = !!strippedLabel && strippedLabel !== String(record.login);
                   // 图表、复盘与标签都依赖当前连接账户；别的账户先切过去再操作
                   const foreign = !!activeLogin && record.login !== activeLogin;
                   return (
@@ -392,7 +409,7 @@ export function JournalView() {
                       title={foreign ? '切换到该账户后可查看图表与复盘' : undefined}
                     >
                       <TableCell
-                        className="num whitespace-nowrap px-4 py-1.5 font-mono text-[11px] text-muted-foreground"
+                        className="num whitespace-nowrap px-2 py-1.5 font-mono text-[11px] text-muted-foreground"
                         title="本机时区"
                       >
                         {fmtLocalTime(record.close_time, rowOffset(record, serverOffset))}
@@ -400,26 +417,35 @@ export function JournalView() {
                           <span className="ml-1.5 text-[11px] text-muted-foreground">· {closedBy}</span>
                         )}
                         {!record.reviewed_at && (
-                          <span className="ml-1.5 text-[11px] text-muted-foreground" title="还没有复盘">
-                            · 待复盘
-                          </span>
+                          <>
+                            <span
+                              className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full border border-muted-foreground/70 align-middle"
+                              title="还没有复盘"
+                              aria-hidden="true"
+                            />
+                            <span className="sr-only">待复盘</span>
+                          </>
                         )}
                       </TableCell>
-                      <TableCell className="px-2 py-1.5">
-                        <span
-                          className="block max-w-[110px] truncate text-[11px] text-foreground/80"
-                          title={`${record.account_label || `登录号 ${record.login}`} · ${record.login}${
-                            record.account_currency ? ` · ${record.account_currency}` : ''
-                          }${record.account_removed ? ' · 已移除' : ''}`}
-                        >
-                          {record.account_label || `登录号 ${record.login}`}
-                          {record.account_removed && (
-                            <span className="ml-1 text-[11px] text-muted-foreground">
-                              已移除
-                            </span>
-                          )}
-                        </span>
-                      </TableCell>
+                      {showAccountColumn && (
+                        <TableCell className="px-2 py-1.5">
+                          <span
+                            className="block max-w-[110px] truncate text-[11px] text-foreground/80"
+                            title={`${maskAccountText(accountLabel)}${
+                              showAccountLogin ? ` · ${maskAccountText(record.login)}` : ''
+                            }${record.account_currency ? ` · ${record.account_currency}` : ''}${
+                              record.account_removed ? ' · 已移除' : ''
+                            }`}
+                          >
+                            {maskAccountText(accountLabel)}
+                            {record.account_removed && (
+                              <span className="ml-1 text-[11px] text-muted-foreground">
+                                已移除
+                              </span>
+                            )}
+                          </span>
+                        </TableCell>
+                      )}
                       <TableCell className="whitespace-nowrap px-2 py-1.5">
                         <span className="font-medium text-foreground">{record.symbol}</span>
                         <span
@@ -440,12 +466,12 @@ export function JournalView() {
                       <TableCell className="num px-2 py-1.5 text-right font-mono text-[11px] text-foreground/80">
                         {fmtVolume(record.volume)}
                       </TableCell>
-                      <TableCell className="num whitespace-nowrap px-3 py-1.5 text-right font-mono text-[11px] text-muted-foreground">
+                      <TableCell className="num whitespace-nowrap px-2 py-1.5 text-right font-mono text-[11px] text-muted-foreground">
                         {price(record.entry_price)} → {price(record.exit_price)}
                       </TableCell>
                       <TableCell
                         className={cn(
-                          'num whitespace-nowrap px-3 py-1.5 text-right font-mono font-medium',
+                          'num whitespace-nowrap px-2 py-1.5 text-right font-mono font-medium',
                           signedClass(record.profit),
                         )}
                       >
@@ -457,7 +483,7 @@ export function JournalView() {
                           </span>
                         )}
                       </TableCell>
-                      <TableCell className="num whitespace-nowrap px-2 py-1.5 text-right font-mono text-[11px] text-muted-foreground">
+                      <TableCell className="num hidden whitespace-nowrap px-2 py-1.5 text-right font-mono text-[11px] text-muted-foreground min-[1240px]:table-cell">
                         {fmtDuration(record.duration_sec)}
                       </TableCell>
                       <TableCell className="px-2 py-1.5" onClick={(event) => event.stopPropagation()}>
@@ -494,8 +520,8 @@ export function JournalView() {
                           </Button>
                         )}
                       </TableCell>
-                      <TableCell className="px-2 py-1.5">
-                        <div className="flex items-center justify-end gap-0.5">
+                      <TableCell className="px-1.5 py-1.5">
+                        <div className="flex items-center justify-end">
                           <RowAction
                             label={foreign ? '切到该账户后打开图表' : '打开图表'}
                             onClick={() => setShot({ record, tab: 'chart' })}
@@ -592,7 +618,7 @@ function RowAction({
             disabled={disabled}
             title={label}
             aria-label={label}
-            size="icon-sm"
+            size="icon-xs"
             variant="ghost"
             className="text-muted-foreground hover:text-foreground"
           />

@@ -10,6 +10,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { gateway } from '../gateway/client';
+import { maskAccountText, usePrivacyMask } from '../lib/privacy';
 import { statsScopeArg, statsScopeKey, useApp } from '../store/useApp';
 import { fmtPrice, fmtVolume } from '../lib/format';
 import type { ExecutionRow, ExecutionStats } from '../gateway/types';
@@ -41,6 +42,7 @@ export function ExecutionsSection({ days }: { days: number }) {
   const conn = useApp((s) => s.conn);
   const symbolList = useApp((s) => s.symbols);
   const activeLogin = useApp((s) => s.account?.login ?? 0);
+  usePrivacyMask();
   const setPage = useApp((s) => s.setPage);
   const setJournalFilter = useApp((s) => s.setJournalFilter);
   const setJournalDays = useApp((s) => s.setJournalDays);
@@ -94,7 +96,7 @@ export function ExecutionsSection({ days }: { days: number }) {
               : statsScope.mode === 'logins'
                 ? ` · ${statsScope.logins.length} 个账户`
                 : activeLogin
-                  ? ` · 当前账户 ${activeLogin}`
+                  ? ` · 当前账户 ${maskAccountText(activeLogin)}`
                   : ''}
           </p>
         </div>

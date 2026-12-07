@@ -26,7 +26,7 @@ import { gateway } from '../gateway/client';
 import { AiRulesButton } from '../components/AiRulesButton';
 import { StatsScopeBadge } from '../components/StatsScopePicker';
 import { fmtPct, fmtR, sampleHint } from '../lib/review';
-import { usePrivacyMask } from '../lib/privacy';
+import { maskAccountText, usePrivacyMask } from '../lib/privacy';
 import { fmtSigned, signedClass } from '../lib/format';
 import { statsScopeArg, statsScopeKey, useApp } from '../store/useApp';
 import type { AdherenceBook, AdherenceResult, Playbook } from '../gateway/types';
@@ -155,7 +155,7 @@ export function StrategyView() {
               把进出场条件写成固定规则
               {statsScope.mode === 'current'
                 ? activeLogin
-                  ? ` · 账户 ${activeLogin}`
+                  ? ` · 账户 ${maskAccountText(activeLogin)}`
                   : ''
                 : statsScope.mode === 'all'
                   ? ' · 全部账户（只读汇总）'

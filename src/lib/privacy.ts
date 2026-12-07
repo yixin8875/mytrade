@@ -25,7 +25,21 @@ export function maskMoneyText(text: string): string {
   return privacyMasked() ? MONEY_MASK : text;
 }
 
+/** 隐私模式下账户标识也遮掉，避免截图带出登录号或服务器名 */
+export const ACCOUNT_MASK = '••••';
+
+export function maskAccountText(text: string | number | null | undefined): string {
+  if (text == null || text === '') return '';
+  return privacyMasked() ? ACCOUNT_MASK : String(text);
+}
+
 /** 订阅开关本身：隐私模式或当前页面变化时让调用方重新渲染 */
 export function usePrivacyMask(): boolean {
   return useApp((state) => shouldMask(state.privacy, state.page));
+}
+
+/** 订阅隐私状态并返回可直接渲染的账户登录号；0 返回空串 */
+export function useMaskedAccount(login: number): string {
+  usePrivacyMask();
+  return login ? maskAccountText(login) : '';
 }

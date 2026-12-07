@@ -6,7 +6,7 @@ import { gateway } from '../gateway/client';
 import type { RuleCheck, TradeNoteDetail } from '../gateway/types';
 import { isShotMeta, shotY, type ShotMeta } from '../chart/tv/shotMeta';
 import { fmtMoney, fmtPrice, fmtSigned, fmtVolume, signedClass } from '../lib/format';
-import { usePrivacyMask } from '../lib/privacy';
+import { maskAccountText, usePrivacyMask } from '../lib/privacy';
 import { shotUrl } from '../lib/shots';
 import { useApp } from '../store/useApp';
 import { referenceVisible } from './reference';
@@ -213,7 +213,7 @@ export function ReferencePanel({
         </div>
         {accountMismatch && (
           <div className="mt-1 text-[11px] text-muted-foreground">
-            账户 {reference.login} · 当前终端为 {currentLogin}
+            账户 {maskAccountText(reference.login)} · 当前终端为 {maskAccountText(currentLogin)}
           </div>
         )}
 

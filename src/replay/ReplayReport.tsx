@@ -20,7 +20,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip';
 import { AiReviewPanel } from '@/components/AiReviewPanel';
 import { cn } from '@/lib/utils';
 import { fmtMoney, fmtPrice, fmtSigned, fmtVolume } from '../lib/format';
-import { usePrivacyMask } from '../lib/privacy';
+import { maskAccountText, usePrivacyMask } from '../lib/privacy';
 import { useApp, type Page } from '../store/useApp';
 import { calculateStats } from './engine';
 import { goReplayList, goReplaySession } from './route';
@@ -290,7 +290,7 @@ function ReferenceCompare({ session }: { session: ReplaySession }) {
         <span className="font-mono text-[11px] text-muted-foreground">
           实盘 #{reference.positionId}
           {currentLogin != null && currentLogin !== reference.login
-            ? ` · 账户 ${reference.login} · 当前终端为 ${currentLogin}`
+            ? ` · 账户 ${maskAccountText(reference.login)} · 当前终端为 ${maskAccountText(currentLogin)}`
             : ''}
         </span>
       </div>

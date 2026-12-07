@@ -12,6 +12,7 @@ import {
   scoreTone,
   scoreWords,
 } from '../lib/score';
+import { maskAccountText, usePrivacyMask } from '../lib/privacy';
 import { statsScopeArg, statsScopeKey, useApp } from '../store/useApp';
 import type { ProcessScore } from '../gateway/types';
 
@@ -20,6 +21,7 @@ const RANGES = [30, 90, 365];
 /** 过程评分：7 个分量的透明加权分，没有样本就不给分 */
 export function ScoreView() {
   const activeLogin = useApp((s) => s.account?.login ?? 0);
+  usePrivacyMask();
   const statsScope = useApp((s) => s.statsScope);
   const scopeKey = statsScopeKey(statsScope);
 
@@ -60,7 +62,7 @@ export function ScoreView() {
               只评价做得好不好，不预测收益
               {statsScope.mode === 'current'
                 ? activeLogin
-                  ? ` · 账户 ${activeLogin}`
+                  ? ` · 账户 ${maskAccountText(activeLogin)}`
                   : ''
                 : statsScope.mode === 'all'
                   ? ' · 全部账户'

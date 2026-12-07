@@ -1,7 +1,15 @@
 import { renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { useApp } from '../store/useApp';
-import { MONEY_MASK, maskMoneyText, privacyMasked, usePrivacyMask } from './privacy';
+import {
+  ACCOUNT_MASK,
+  MONEY_MASK,
+  maskAccountText,
+  maskMoneyText,
+  privacyMasked,
+  useMaskedAccount,
+  usePrivacyMask,
+} from './privacy';
 
 afterEach(() => {
   useApp.setState({ privacy: false, page: 'overview' });
@@ -44,5 +52,18 @@ describe('隐私模式遮罩', () => {
 
     useApp.setState({ page: 'trade' });
     expect(privacyMasked()).toBe(false);
+  });
+
+  it('账户标识在复盘页遮掉，交易台保持明文', () => {
+    useApp.setState({ privacy: true, page: 'records' });
+
+    const { result } = renderHook(() => useMaskedAccount(1000123));
+
+    expect(result.current).toBe(ACCOUNT_MASK);
+    expect(maskAccountText('1000123')).toBe(ACCOUNT_MASK);
+    expect(maskAccountText('')).toBe('');
+
+    useApp.setState({ page: 'trade' });
+    expect(maskAccountText(1000123)).toBe('1000123');
   });
 });

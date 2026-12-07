@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Popover, PopoverPopup, PopoverTrigger } from '@/components/ui/popover';
 import { gateway } from '../gateway/client';
+import { maskAccountText, usePrivacyMask } from '../lib/privacy';
 import { statsScopeKey, useApp } from '../store/useApp';
 import type {
   KnownAccount,
@@ -19,7 +20,7 @@ function scopeText(scope: StatsScope, currentLabel: string): string {
 }
 
 function accountText(account: KnownAccount): string {
-  const bits = [account.login ? String(account.login) : '未连接'];
+  const bits = [account.login ? maskAccountText(account.login) : '未连接'];
   if (account.currency) bits.push(account.currency);
   if (account.removed_at) bits.push('已移除');
   return bits.join(' · ');
@@ -31,11 +32,14 @@ export function StatsScopePicker({ className }: { className?: string }) {
   const setStatsScope = useApp((s) => s.setStatsScope);
   const currentLogin = useApp((s) => s.account?.login ?? 0);
   const currentServer = useApp((s) => s.account?.server ?? '');
+  usePrivacyMask();
   const [open, setOpen] = useState(false);
   const [known, setKnown] = useState<KnownAccount[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [draft, setDraft] = useState<number[]>([]);
   const scopeId = statsScopeKey(scope);
+  const currentLabel = currentLogin ? String(currentLogin) : currentServer;
+  const scopeLabel = scopeText(scope, maskAccountText(currentLabel));
 
   useEffect(() => {
     if (!open) return;
@@ -99,15 +103,13 @@ export function StatsScopePicker({ className }: { className?: string }) {
             variant="outline"
             size="sm"
             className={cn('h-8 gap-2 text-[13px] font-normal', className)}
-            aria-label="统计范围"
-            title="统计范围"
+            aria-label={`统计范围：${scopeLabel}`}
+            title={`统计范围：${scopeLabel}`}
           />
         }
       >
         <Layers size={14} strokeWidth={1.5} className="text-muted-foreground" />
-        <span className="max-w-[180px] truncate">
-          {scopeText(scope, currentLogin ? String(currentLogin) : currentServer)}
-        </span>
+        <span className="max-w-[180px] truncate">{scopeLabel}</span>
         <ChevronDown
           size={14}
           strokeWidth={1.5}
@@ -165,10 +167,12 @@ export function StatsScopePicker({ className }: { className?: string }) {
                   <Checkbox
                     checked={checked}
                     onCheckedChange={() => toggle(item.login)}
-                    aria-label={`选择账户 ${item.label}`}
+                    aria-label={`选择账户 ${maskAccountText(item.label)}`}
                   />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-foreground">{item.label}</span>
+                    <span className="block truncate text-foreground">
+                      {maskAccountText(item.label)}
+                    </span>
                     <span className="block truncate font-mono text-[11px] text-muted-foreground">
                       {accountText(item)}
                     </span>

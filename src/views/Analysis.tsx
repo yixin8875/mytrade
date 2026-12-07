@@ -40,6 +40,7 @@ import {
   type Filters,
   type GroupRow,
 } from '../lib/analysis';
+import { maskAccountText, usePrivacyMask } from '../lib/privacy';
 import { useApp } from '../store/useApp';
 import type { Side, TrendSeries } from '../gateway/types';
 
@@ -63,6 +64,7 @@ export function AnalysisSection({
   days: number;
 }) {
   const activeLogin = useApp((s) => s.account?.login ?? 0);
+  usePrivacyMask();
   const serverOffset = useApp((s) => s.health?.serverOffset ?? 0);
 
   const [filters, setFilters] = useState<Filters>({ ...EMPTY_FILTERS });
@@ -119,7 +121,7 @@ export function AnalysisSection({
           <h2 className="text-[16px] font-medium tracking-[-0.01em]">深度分析</h2>
           <p className="mt-1.5 text-[13px] text-muted-foreground">
             最近 {days} 天 · 先筛出想看的交易，再按品种、时段、星期等维度拆开对比
-            {activeLogin ? ` · 账户 ${activeLogin}` : ''}
+            {activeLogin ? ` · 账户 ${maskAccountText(activeLogin)}` : ''}
           </p>
         </div>
       </header>

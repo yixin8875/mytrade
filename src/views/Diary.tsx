@@ -36,7 +36,7 @@ import { TradeReviewDrawer } from '../components/TradeReviewDrawer';
 import { useTradeReplay } from '../replay/useTradeReplay';
 import { fmtSigned, signedClass } from '../lib/format';
 import { rowOffset } from '../lib/time';
-import { usePrivacyMask } from '../lib/privacy';
+import { maskAccountText, usePrivacyMask } from '../lib/privacy';
 import { downloadReviewCard, downloadReviewCardPdf } from '../lib/reviewCard';
 import type { ReviewCardData } from '../lib/reviewCard';
 import {
@@ -296,7 +296,7 @@ export function DiaryView() {
               按交易日归集净盈亏
               {statsScope.mode === 'current'
                 ? activeLogin
-                  ? ` · 账户 ${activeLogin}`
+                  ? ` · 账户 ${maskAccountText(activeLogin)}`
                   : ''
                 : statsScope.mode === 'all'
                   ? ' · 全部账户'

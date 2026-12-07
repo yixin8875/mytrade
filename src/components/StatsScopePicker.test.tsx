@@ -25,6 +25,8 @@ describe('StatsScopePicker', () => {
   beforeEach(() => {
     window.localStorage.clear();
     useApp.setState({
+      privacy: false,
+      page: 'reports',
       account: ACCOUNT,
       statsScope: { mode: 'current', logins: [] },
     });
@@ -33,8 +35,17 @@ describe('StatsScopePicker', () => {
   it('当前账户优先显示登录号而不是服务器名', () => {
     render(<StatsScopePicker />);
 
-    const trigger = screen.getByRole('button', { name: '统计范围' });
+    const trigger = screen.getByRole('button', { name: /^统计范围/ });
     expect(trigger).toHaveTextContent('当前账户 · 1000123');
     expect(trigger).not.toHaveTextContent('Synthetic-Server');
+  });
+
+  it('隐私模式遮住范围标签里的登录号', () => {
+    useApp.setState({ privacy: true });
+    render(<StatsScopePicker />);
+
+    const trigger = screen.getByRole('button', { name: /^统计范围/ });
+    expect(trigger).toHaveTextContent('当前账户 · ••••');
+    expect(trigger).not.toHaveTextContent('1000123');
   });
 });

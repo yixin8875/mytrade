@@ -23,6 +23,7 @@ import {
   scatterPoints,
   winFlags,
 } from '../lib/trends';
+import { maskAccountText, usePrivacyMask } from '../lib/privacy';
 import { useApp } from '../store/useApp';
 import { useTradeReplay } from '../replay/useTradeReplay';
 import type { JournalRecord, TrendSeries, TrendTrade } from '../gateway/types';
@@ -38,6 +39,7 @@ export function TrendsSection({
   days: number;
 }) {
   const activeLogin = useApp((s) => s.account?.login ?? 0);
+  usePrivacyMask();
 
   const trades = useMemo(() => series?.trades ?? [], [series]);
   const rTrades = useMemo(() => trades.filter((trade) => trade.r != null), [trades]);
@@ -67,7 +69,7 @@ export function TrendsSection({
           <h2 className="text-[16px] font-medium tracking-[-0.01em]">绩效趋势</h2>
           <p className="mt-1.5 text-[13px] text-muted-foreground">
             最近 {days} 天 · {trades.length} 笔 · 其中 {rTrades.length} 笔有止损可折算 R
-            {activeLogin ? ` · 账户 ${activeLogin}` : ''}
+            {activeLogin ? ` · 账户 ${maskAccountText(activeLogin)}` : ''}
           </p>
         </div>
       </header>
