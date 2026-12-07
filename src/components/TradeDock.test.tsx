@@ -2,7 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { gateway } from '../gateway/client';
-import type { Position, PositionPlan } from '../gateway/types';
+import type { Position, PositionPlan, SymbolInfo } from '../gateway/types';
 import { useApp } from '../store/useApp';
 import { TradeDock } from './TradeDock';
 
@@ -21,6 +21,43 @@ const POSITION = {
   magic: 0,
   comment: '',
   openTime: 1_763_200_000,
+} as Position;
+
+const USTEC_INFO = {
+  name: 'USTEC',
+  description: 'US 100 Index Cash',
+  digits: 2,
+  point: 0.01,
+  tickSize: 0.01,
+  tickValue: 0.01,
+  contractSize: 1,
+  minVolume: 0.01,
+  maxVolume: 100,
+  volumeStep: 0.01,
+  stopsLevelPoints: 5,
+  freezeLevelPoints: 0,
+  spreadPoints: 173,
+  tradeMode: 4,
+  fillingMode: 2,
+  visible: true,
+  currency: 'USD',
+  marginMode: 'hedging',
+} as SymbolInfo;
+
+const USTEC_POSITION = {
+  ...POSITION,
+  ticket: 2,
+  identifier: 2,
+  symbol: 'USTEC',
+  side: 'sell',
+  volume: 0.5,
+  openPrice: 26713,
+  sl: 26938.19,
+  tp: 26202.91,
+  profit: -10.2,
+  swap: 0,
+  commission: 0,
+  magic: 260511,
 } as Position;
 
 function reset() {
@@ -371,6 +408,98 @@ describe('TradeDock', () => {
 
     await user.click(closeAll);
     expect(screen.getByRole('button', { name: '确认平掉所有品种？' })).toBeInTheDocument();
+  });
+
+  it('USTEC 移动止损按指数点输入，并换算成网关点数', async () => {
+    useApp.setState({
+      symbols: [USTEC_INFO],
+      positions: [USTEC_POSITION],
+      quote: {
+        symbol: 'USTEC',
+        bid: 26730.03,
+        ask: 26731.78,
+        time: 1,
+        timeMs: 1,
+      },
+    });
+    const call = vi.spyOn(gateway, 'call').mockResolvedValue({ distancePoints: 10_000 });
+    const user = userEvent.setup();
+    render(<TradeDock />);
+
+    await user.click(screen.getByText('USTEC'));
+
+    const input = screen.getByLabelText('USTEC 移动止损距离（指数点）');
+    expect(input).toHaveValue('100');
+    expect(screen.getByText(/10,000 点/)).toBeInTheDocument();
+    expect(screen.getByText(/上方止损 26831.78/)).toBeInTheDocument();
+    expect(screen.getByText(/若触发约 -59.39/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '启动' }));
+
+    const sets = call.mock.calls.filter(([method]) => method === 'position.trailing.set');
+    expect(sets).toHaveLength(1);
+    expect(sets[0][1]).toEqual({ ticket: 2, distancePoints: 10_000, stepPoints: 1 });
+    expect(useApp.getState().toast?.text).toBe('移动止损已启动：跟随 100 指数点');
+  });
+
+  it('移动止损单位可在指数点和点之间切换', async () => {
+    useApp.setState({ symbols: [USTEC_INFO], positions: [USTEC_POSITION] });
+    const user = userEvent.setup();
+    render(<TradeDock />);
+
+    await user.click(screen.getByText('USTEC'));
+    expect(screen.getByLabelText('USTEC 移动止损距离（指数点）')).toHaveValue('100');
+
+    await user.click(screen.getByRole('button', { name: '指数点' }));
+    expect(screen.getByLabelText('USTEC 移动止损距离（点）')).toHaveValue('10000');
+
+    await user.click(screen.getByRole('button', { name: '点' }));
+    expect(screen.getByLabelText('USTEC 移动止损距离（指数点）')).toHaveValue('100');
+  });
+
+  it('已有移损计划用自然单位显示', async () => {
+    useApp.setState({
+      symbols: [USTEC_INFO],
+      positions: [
+        {
+          ...USTEC_POSITION,
+          trailing: { distancePoints: 10_000, stepPoints: 1, activatedAt: 1 },
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<TradeDock />);
+
+    await user.click(screen.getByText('USTEC'));
+
+    expect(screen.getByText(/跟随 100 指数点/)).toBeInTheDocument();
+    expect(screen.getByLabelText('USTEC 移动止损距离（指数点）')).toHaveValue('100');
+    expect(screen.getByRole('button', { name: '更新' })).toBeInTheDocument();
+  });
+
+  it('黄金按美元输入，并给出下方止损与风险', async () => {
+    const gold = {
+      ...USTEC_INFO,
+      name: 'XAUUSD',
+      description: 'Gold vs US Dollar',
+      stopsLevelPoints: 0,
+      spreadPoints: 25,
+      tickValue: 1,
+    } as SymbolInfo;
+    useApp.setState({
+      symbols: [gold],
+      positions: [POSITION],
+      quote: { symbol: 'XAUUSD', bid: 2000, ask: 2000.2, time: 1, timeMs: 1 },
+    });
+    const user = userEvent.setup();
+    render(<TradeDock />);
+
+    await user.click(screen.getByText('XAUUSD'));
+
+    expect(screen.getByLabelText('XAUUSD 移动止损距离（美元）')).toHaveValue('2');
+    expect(screen.getByText(/= 200 点/)).toBeInTheDocument();
+    expect(screen.getByText(/下方止损 1998.00/)).toBeInTheDocument();
+    expect(screen.getByText(/若触发约 -20.00/)).toBeInTheDocument();
   });
 
   it('收起后只留一条摘要，展开恢复原高度', async () => {

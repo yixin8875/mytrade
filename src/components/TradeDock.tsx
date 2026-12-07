@@ -13,6 +13,20 @@ import {
 } from '../lib/format';
 import { validateStops } from '../lib/stops';
 import {
+  POINT_UNIT,
+  formatDistanceInput,
+  formatPoints,
+  formatUnitValue,
+  fromDistancePoints,
+  naturalDistanceUnit,
+  parseDistanceInput,
+  toDistancePoints,
+  trailingFloorPoints,
+  trailingRisk,
+  trailingStopPrice,
+  type DistanceUnitSpec,
+} from '../lib/trailingUnit';
+import {
   activeCloseSteps,
   equalizePercent,
   planRebalance,
@@ -118,7 +132,8 @@ export function TradeDock() {
   const draftTicket = planDraft?.ticket ?? null;
   const [slInput, setSlInput] = useState('');
   const [tpInput, setTpInput] = useState('');
-  const [trailDist, setTrailDist] = useState('20');
+  const [trailInput, setTrailInput] = useState('');
+  const [trailSpec, setTrailSpec] = useState<DistanceUnitSpec>(POINT_UNIT);
   const [deals, setDeals] = useState<Deal[]>([]);
   const [closed, setClosed] = useState<JournalRecord[]>([]);
   const [loading, setLoading] = useState(false);
@@ -127,13 +142,23 @@ export function TradeDock() {
 
   const infoOf = (name: string) => symbols.find((item) => item.name === name);
   const digitsOf = (name: string) => infoOf(name)?.digits ?? 5;
+  const naturalTrailSpec = (name: string) => naturalDistanceUnit(infoOf(name));
 
   // 展开详情必须按当前持仓刷新输入：图上拖档、二次展开都走这里。
   // 否则空值会被“保存”当成 0（清除），或把上一个持仓的价格写进本仓。
   const syncDetailInputs = (position: Position) => {
     setSlInput(position.sl != null ? position.sl.toFixed(digitsOf(position.symbol)) : '');
     setTpInput(position.tp != null ? position.tp.toFixed(digitsOf(position.symbol)) : '');
-    setTrailDist(position.trailing ? String(position.trailing.distancePoints) : '20');
+    const spec = naturalTrailSpec(position.symbol);
+    setTrailSpec(spec);
+    setTrailInput(
+      formatDistanceInput(
+        position.trailing
+          ? fromDistancePoints(position.trailing.distancePoints, spec)
+          : spec.defaultValue,
+        spec,
+      ),
+    );
     setStopsEdited(false);
     setConfirmClearStops(null);
   };
@@ -148,8 +173,9 @@ export function TradeDock() {
     // 只在草稿出现/切换时同步一次，避免轮询刷新覆盖正在编辑的输入
   }, [draftTicket]);
 
-  // 移动止损或外部改单推动 SL/TP 时，同步未在编辑的输入；
+  // 外部改单推动 SL/TP 时，同步未在编辑的输入；
   // 否则输入停在旧值，“未保存”会把用户引去把止损改回旧价。
+  // 移动止损的距离由“跟随 N”胶囊显示，输入框只在展开/启动/更新时同步。
   const expandedPosition =
     detailFor != null ? positions.find((item) => item.ticket === detailFor) ?? null : null;
   useEffect(() => {
@@ -164,14 +190,10 @@ export function TradeDock() {
         ? expandedPosition.tp.toFixed(digitsOf(expandedPosition.symbol))
         : '',
     );
-    setTrailDist(
-      expandedPosition.trailing ? String(expandedPosition.trailing.distancePoints) : '20',
-    );
   }, [
     expandedPosition?.ticket,
     expandedPosition?.sl,
     expandedPosition?.tp,
-    expandedPosition?.trailing?.distancePoints,
     stopsEdited,
   ]);
 
@@ -397,24 +419,45 @@ export function TradeDock() {
   };
 
   const applyTrailing = async (position: Position) => {
-    const distance = Number(trailDist);
-    if (!Number.isFinite(distance) || distance <= 0) {
-      notify('error', '请输入大于 0 的点数');
+    const spec = trailSpec;
+    const value = parseDistanceInput(trailInput);
+    if (!Number.isFinite(value) || value <= 0) {
+      notify('error', '请输入大于 0 的距离');
+      return;
+    }
+    const distancePoints = toDistancePoints(value, spec);
+    if (distancePoints <= 0) {
+      notify('error', '距离太小，请增大数值');
       return;
     }
     setBusy(position.ticket);
     try {
-      await gateway.call('position.trailing.set', {
+      const result = await gateway.call<{ distancePoints?: number }>('position.trailing.set', {
         ticket: position.ticket,
-        distancePoints: distance,
+        distancePoints,
         stepPoints: 1,
       });
-      notify('success', `移动止损已启动：止损跟随价格 ${distance} 点`);
+      const actualPoints = Number(result?.distancePoints ?? distancePoints);
+      const actualValue = fromDistancePoints(actualPoints, spec);
+      setTrailInput(formatDistanceInput(actualValue, spec));
+      notify('success', `移动止损已启动：跟随 ${formatUnitValue(actualValue, spec)}`);
     } catch (error) {
       notify('error', (error as Error).message);
     } finally {
       setBusy(null);
     }
+  };
+
+  const toggleTrailUnit = (position: Position) => {
+    const natural = naturalTrailSpec(position.symbol);
+    if (natural.unit === 'point') return;
+    const to = trailSpec.unit === 'point' ? natural : POINT_UNIT;
+    const value = parseDistanceInput(trailInput);
+    if (Number.isFinite(value) && value > 0) {
+      const points = toDistancePoints(value, trailSpec);
+      setTrailInput(formatDistanceInput(fromDistancePoints(points, to), to));
+    }
+    setTrailSpec(to);
   };
 
   const clearTrailing = async (position: Position) => {
@@ -770,6 +813,33 @@ export function TradeDock() {
                         ? aiPrice - position.openPrice
                         : position.openPrice - aiPrice) / aiRisk
                     : null;
+                const naturalTrail = naturalDistanceUnit(info);
+                const requestedTrailPoints = toDistancePoints(
+                  parseDistanceInput(trailInput),
+                  trailSpec,
+                );
+                const trailFloor = trailingFloorPoints(info);
+                const effectiveTrailPoints =
+                  requestedTrailPoints > 0
+                    ? Math.max(requestedTrailPoints, trailFloor)
+                    : 0;
+                const trailPriceDistance = info
+                  ? effectiveTrailPoints * info.point
+                  : 0;
+                const trailStop =
+                  current != null && info
+                    ? trailingStopPrice(position.side, current, trailPriceDistance)
+                    : null;
+                const trailRiskValue =
+                  trailStop != null && info
+                    ? trailingRisk(position, trailStop, info)
+                    : null;
+                const trailSpreadWarn =
+                  info != null &&
+                  requestedTrailPoints > 0 &&
+                  requestedTrailPoints < info.spreadPoints * 3;
+                const trailClamped =
+                  requestedTrailPoints > 0 && requestedTrailPoints < trailFloor;
                 return (
                   <div key={position.ticket} className="border-b border-border/60">
                     <div
@@ -945,24 +1015,51 @@ export function TradeDock() {
                             <div className="mb-1.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
                               <span>移动止损</span>
                               {position.trailing && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-1.5 py-0.5 text-success-foreground">
+                                <span
+                                  className="inline-flex items-center gap-1 rounded-full bg-success/10 px-1.5 py-0.5 text-success-foreground"
+                                  title={`= ${formatPoints(position.trailing.distancePoints)} 点`}
+                                >
                                   <span className="size-1.5 rounded-full bg-success" />
-                                  跟随 {position.trailing.distancePoints} 点
+                                  跟随{' '}
+                                  {formatUnitValue(
+                                    fromDistancePoints(
+                                      position.trailing.distancePoints,
+                                      naturalTrail,
+                                    ),
+                                    naturalTrail,
+                                  )}
                                 </span>
                               )}
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5">
                               <input
-                                value={trailDist}
-                                onChange={(event) => setTrailDist(event.target.value)}
+                                value={trailInput}
+                                onChange={(event) => setTrailInput(event.target.value)}
                                 onKeyDown={(event) => {
                                   if (event.key === 'Enter') void applyTrailing(position);
                                 }}
                                 inputMode="decimal"
-                                aria-label={`${position.symbol} 移动止损距离`}
-                                className="h-7 w-[64px] rounded-md border border-input bg-card px-1.5 text-right font-mono text-[12px] text-foreground outline-none transition-shadow placeholder:text-muted-foreground focus:border-ring focus:ring-[3px] focus:ring-ring/24"
+                                aria-label={`${position.symbol} 移动止损距离（${trailSpec.label}）`}
+                                className="h-7 w-[78px] rounded-md border border-input bg-card px-1.5 text-right font-mono text-[12px] text-foreground outline-none transition-shadow placeholder:text-muted-foreground focus:border-ring focus:ring-[3px] focus:ring-ring/24"
                               />
-                              <span className="text-[11px] text-muted-foreground">点</span>
+                              <button
+                                type="button"
+                                onClick={() => toggleTrailUnit(position)}
+                                disabled={naturalTrail.unit === 'point'}
+                                title={
+                                  naturalTrail.unit === 'point'
+                                    ? '该品种没有更自然的单位，使用点'
+                                    : trailSpec.unit === 'point'
+                                      ? `切换为${naturalTrail.label}`
+                                      : '切换为点'
+                                }
+                                className="inline-flex h-7 items-center gap-1 rounded-md border border-input bg-card px-1.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-default disabled:opacity-60"
+                              >
+                                {trailSpec.label}
+                                {naturalTrail.unit !== 'point' && (
+                                  <ChevronDown size={10} strokeWidth={1.5} />
+                                )}
+                              </button>
                               <Button
                                 variant="secondary"
                                 size="xs"
@@ -984,6 +1081,39 @@ export function TradeDock() {
                                 </Button>
                               )}
                             </div>
+                            {requestedTrailPoints > 0 && (
+                              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+                                <span>= {formatPoints(effectiveTrailPoints)} 点</span>
+                                {trailStop != null && (
+                                  <span>
+                                    {position.side === 'buy' ? '下方' : '上方'}止损{' '}
+                                    {fmtPrice(trailStop, digits)}
+                                  </span>
+                                )}
+                                {trailRiskValue != null && (
+                                  <span
+                                    className={
+                                      trailRiskValue >= 0
+                                        ? 'text-success-foreground'
+                                        : 'text-destructive-foreground'
+                                    }
+                                  >
+                                    若触发约{' '}
+                                    {`${trailRiskValue >= 0 ? '+' : ''}${fmtMoney(trailRiskValue)}`}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            {trailSpreadWarn && (
+                              <div className="mt-0.5 text-[11px] text-warning-foreground">
+                                小于 3 倍点差，容易被扫
+                              </div>
+                            )}
+                            {trailClamped && (
+                              <div className="mt-0.5 text-[11px] text-muted-foreground">
+                                券商最小 {formatPoints(trailFloor)} 点，将按此执行
+                              </div>
+                            )}
                           </section>
 
                           <section className="min-w-0 rounded-md border border-border/60 bg-card/80 px-2.5 py-2">
