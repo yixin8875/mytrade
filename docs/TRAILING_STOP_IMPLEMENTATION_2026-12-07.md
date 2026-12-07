@@ -1,6 +1,6 @@
 # 移动止损实现说明
 
-> 对应版本：v0.9.26（2026-12-07）
+> 对应版本：v0.9.27（2026-12-07）
 > 代码位置：`src/components/TradeDock.tsx`、`gateway/worker_trading.py`、`gateway/worker_risk.py`
 
 ## 一句话结论
