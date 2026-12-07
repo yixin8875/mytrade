@@ -183,7 +183,8 @@ function MiniLine({
     .map((point, index) => `${PAD + index * stepX},${y(point.value)}`)
     .join(' ');
   const lastValue = values[values.length - 1];
-  const color =
+  // 整条线用中性色，只有末端点按正负着色；避免用最后一个点给整段历史定色
+  const endColor =
     tone === 'signed'
       ? lastValue >= 0
         ? 'var(--success-foreground)'
@@ -212,11 +213,17 @@ function MiniLine({
       <polyline
         points={line}
         fill="none"
-        stroke={color}
+        stroke="var(--brand)"
         strokeWidth="2"
         strokeLinejoin="round"
         strokeLinecap="round"
         vectorEffect="non-scaling-stroke"
+      />
+      <circle
+        cx={PAD + (series.length - 1) * stepX}
+        cy={y(lastValue)}
+        r={2.5}
+        fill={endColor}
       />
     </svg>
   );
@@ -242,6 +249,10 @@ function ScatterCard({
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [xMode, setXMode] = useState<'p95' | 'all'>('p95');
   const selected = trades.find((trade) => trade.positionId === selectedId) ?? null;
+  const tradeById = useMemo(
+    () => new Map(trades.map((trade) => [trade.positionId, trade])),
+    [trades],
+  );
 
   const openReplay = async () => {
     if (!selected) return;
@@ -283,7 +294,7 @@ function ScatterCard({
         <div>
           <h2 className="text-[13px] font-medium">交易散点</h2>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
-            横轴持仓时长（平方根刻度，默认截到 95% 分位），纵轴实现 R；绿点盈利，红点亏损
+            横轴持仓时长（平方根刻度，默认截到 95% 分位），纵轴实现 R；绿圆盈利，红方亏损
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -292,6 +303,7 @@ function ScatterCard({
               onClick={() => setXMode('p95')}
               size="xs"
               variant={xMode === 'p95' ? 'secondary' : 'ghost'}
+              aria-pressed={xMode === 'p95'}
               title="截掉最长 5% 的持仓时长"
             >
               95%
@@ -300,6 +312,7 @@ function ScatterCard({
               onClick={() => setXMode('all')}
               size="xs"
               variant={xMode === 'all' ? 'secondary' : 'ghost'}
+              aria-pressed={xMode === 'all'}
               title="显示全部持仓时长"
             >
               全部
@@ -345,10 +358,11 @@ function ScatterCard({
         </div>
       ) : (
         <div className="px-5 py-4">
+          <div className="relative">
           <svg
             viewBox={`0 0 ${W} ${H}`}
             preserveAspectRatio="none"
-            className="h-[320px] w-full"
+            className="block h-[320px] w-full"
             role="img"
             aria-label="持仓时长与 R 的散点图"
           >
@@ -389,34 +403,49 @@ function ScatterCard({
                     vectorEffect="non-scaling-stroke"
                   />
                 ))}
-                {points.map((point) => (
-                  <g
+              </>
+            )}
+          </svg>
+          <div className="pointer-events-none absolute inset-0">
+            {geometry &&
+              points.map((point) => {
+                const trade = tradeById.get(point.positionId);
+                const selectedPoint = selectedId === point.positionId;
+                return (
+                  <button
                     key={point.positionId}
+                    type="button"
+                    aria-label={`${point.win ? '盈利' : '亏损'}交易 ${trade?.symbol ?? ''}${
+                      trade ? (trade.side === 'buy' ? ' 多' : ' 空') : ''
+                    }，持仓 ${formatMinutes(point.minutes * 60)}，${fmtR(point.r)}`}
+                    aria-pressed={selectedPoint}
                     onClick={() =>
                       setSelectedId((current) =>
                         current === point.positionId ? null : point.positionId,
                       )
                     }
-                    style={{ cursor: 'pointer' }}
+                    className="pointer-events-auto absolute flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                    style={{
+                      left: `${(geometry.x(point.minutes) / W) * 100}%`,
+                      top: `${(geometry.y(point.r) / H) * 100}%`,
+                      zIndex: selectedPoint ? 1 : 0,
+                    }}
                   >
-                    <circle
-                      cx={geometry.x(point.minutes)}
-                      cy={geometry.y(point.r)}
-                      r={10}
-                      fill="transparent"
+                    <span
+                      className={cn(
+                        'block',
+                        selectedPoint ? 'size-2.5' : 'size-1.5',
+                        point.win
+                          ? 'rounded-full bg-success-foreground'
+                          : 'rounded-[1px] bg-destructive-foreground',
+                        selectedPoint ? 'opacity-100' : 'opacity-75',
+                      )}
                     />
-                    <circle
-                      cx={geometry.x(point.minutes)}
-                      cy={geometry.y(point.r)}
-                      r={selectedId === point.positionId ? 5 : 3}
-                      fill={point.win ? 'var(--success-foreground)' : 'var(--destructive-foreground)'}
-                      opacity={selectedId === point.positionId ? 1 : 0.75}
-                    />
-                  </g>
-                ))}
-              </>
-            )}
-          </svg>
+                  </button>
+                );
+              })}
+          </div>
+          </div>
           <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
             <div className="flex gap-3">
               {geometry &&
@@ -427,8 +456,8 @@ function ScatterCard({
                 ))}
             </div>
             <div className="flex gap-3 font-mono">
-              <span>{fmtR(geometry?.maxR ?? 0)}</span>
-              <span>{fmtR(geometry?.minR ?? 0)}</span>
+              <span>最高 {fmtR(geometry?.maxR ?? 0)}</span>
+              <span>最低 {fmtR(geometry?.minR ?? 0)}</span>
             </div>
           </div>
           {selected ? (
