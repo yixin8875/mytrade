@@ -20,7 +20,7 @@ from worker_trading import WorkerTrading
 
 # 改单/撤单/平仓等可能已改变券商状态的命令：执行前落一条意图，超时/崩溃后可按方法核对
 COMMAND_INTENT_METHODS = frozenset(MUTATING_METHODS - {"order.place"})
-APP_VERSION = "0.9.29"
+APP_VERSION = "0.9.30"
 
 
 class Mt5Worker(
