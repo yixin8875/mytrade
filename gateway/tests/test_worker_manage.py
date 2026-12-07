@@ -849,6 +849,145 @@ def test_平掉全部仓位时更新意图(make):
     assert ("cid-1", "closed", {"login": 111}) in worker.store.updates
 
 
+def test_部分平仓后计划基准跟着剩余仓位重算(make):
+    worker, _, state = make(positions=[position(volume=1.0)])
+    worker._auto_be[1] = {
+        "entry": 2000.0,
+        "risk": 10.0,
+        "side": "buy",
+        "initialVolume": 1.0,
+        "volumeBase": "initial",
+        "steps": [
+            {
+                "id": "a",
+                "price": 2001.0,
+                "closePercent": 50.0,
+                "done": False,
+                "skipped": False,
+            }
+        ],
+        "next": 0.0,
+        "source": "manual",
+    }
+    calls = {"count": 0}
+
+    def positions_get(**kwargs):
+        calls["count"] += 1
+        volume = 1.0 if calls["count"] == 1 else 0.5
+        return (position(volume=volume),)
+
+    mt5_worker.mt5.positions_get = positions_get
+
+    worker._close_position({"ticket": 1, "volume": 0.5})
+
+    plan = worker._auto_be[1]
+    assert plan["initialVolume"] == pytest.approx(0.5)
+    assert (
+        "position.plan.rebase",
+        {
+            "ticket": 1,
+            "previousInitialVolume": 1.0,
+            "initialVolume": 0.5,
+            "remaining": 0.5,
+            "usedPercent": 0.0,
+            "reason": "manual-close",
+        },
+    ) in worker.store.audits
+
+    worker._auto_partial_close(1, 50.0, "plan-a", plan)
+
+    assert state["sent"][-1]["volume"] == pytest.approx(0.25)
+
+
+def test_重算计划基准时已完成档占预算跳过档不占(make):
+    worker, _, state = make(positions=[position(volume=0.8)])
+    worker._auto_be[1] = {
+        "entry": 2000.0,
+        "risk": 10.0,
+        "side": "buy",
+        "initialVolume": 1.0,
+        "volumeBase": "initial",
+        "steps": [
+            {
+                "id": "done",
+                "price": 1999.0,
+                "closePercent": 20.0,
+                "done": True,
+                "skipped": False,
+            },
+            {
+                "id": "skip",
+                "price": 1999.5,
+                "closePercent": 30.0,
+                "done": True,
+                "skipped": True,
+            },
+            {
+                "id": "live",
+                "price": 2001.0,
+                "closePercent": 50.0,
+                "done": False,
+                "skipped": False,
+            },
+        ],
+        "next": 0.0,
+        "source": "manual",
+    }
+    calls = {"count": 0}
+
+    def positions_get(**kwargs):
+        calls["count"] += 1
+        volume = 0.8 if calls["count"] == 1 else 0.4
+        return (position(volume=volume),)
+
+    mt5_worker.mt5.positions_get = positions_get
+
+    worker._close_position({"ticket": 1, "volume": 0.4})
+
+    plan = worker._auto_be[1]
+    # 已完成 20% 仍占预算，skipped 的 30% 没有平仓、不占预算
+    assert plan["initialVolume"] == pytest.approx(0.5)
+
+    worker._auto_partial_close(1, 50.0, "plan-live", plan)
+
+    assert state["sent"][-1]["volume"] == pytest.approx(0.25)
+
+
+def test_旧口径计划在部分平仓后保持原样(make):
+    worker, _, _ = make(positions=[position(volume=1.0)])
+    worker._auto_be[1] = {
+        "entry": 2000.0,
+        "risk": 10.0,
+        "side": "buy",
+        "initialVolume": None,
+        "volumeBase": "remaining",
+        "steps": [
+            {
+                "id": "a",
+                "price": 2001.0,
+                "closePercent": 50.0,
+                "done": False,
+                "skipped": False,
+            }
+        ],
+        "next": 0.0,
+        "source": "manual",
+    }
+    calls = {"count": 0}
+
+    def positions_get(**kwargs):
+        calls["count"] += 1
+        volume = 1.0 if calls["count"] == 1 else 0.5
+        return (position(volume=volume),)
+
+    mt5_worker.mt5.positions_get = positions_get
+
+    worker._close_position({"ticket": 1, "volume": 0.5})
+
+    assert worker._auto_be[1]["initialVolume"] is None
+    assert "position.plan.rebase" not in worker.store.kinds()
+
+
 def test_平仓结果价格为0时从历史补全(make):
     worker, _, state = make(positions=[position()])
     state["deal_price"] = 0.0

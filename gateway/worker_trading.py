@@ -1534,9 +1534,19 @@ class WorkerTrading:
             time.sleep(0.1)
         partial = volume < float(position.volume) - 1e-9
         comment = str(getattr(position, "comment", "") or "")
-        still_open = bool(mt5.positions_get(ticket=ticket))
+        remaining = mt5.positions_get(ticket=ticket)
+        still_open = bool(remaining)
         if comment and not still_open and self.store.get_intent(comment, self._login()):
             self.store.update_intent(comment, "closed", login=self._login())
+        if partial and still_open:
+            # 手动平掉一部分后，initial 口径的百分比必须跟着剩余仓位缩小；
+            # 否则「50%」仍按开仓手数算，会把剩下的仓位几乎一次平光。
+            observed = float(getattr(remaining[0], "volume", 0) or 0)
+            executed = float(out.get("volume") or 0)
+            if executed > 0:
+                # 券商回报的成交手数是权威值，持仓快照可能还没刷新
+                observed = min(observed, max(0.0, float(position.volume) - executed))
+            self._rebase_plan_after_close(ticket, observed)
         if partial and still_open and bool(p.get("moveToBe")):
             try:
                 out["breakeven"] = self._breakeven(
@@ -1547,6 +1557,51 @@ class WorkerTrading:
         self._poll_trade_state()
         self._poll_risk(force=True)
         return out
+
+    def _rebase_plan_after_close(self, ticket: int, remaining: float) -> None:
+        """手动部分平仓后，把 initial 口径计划的基准缩到剩余仓位。
+
+        比例仍按开仓时的相对份额执行，但基准必须跟着仓位走：
+        initial' = remaining × 100 / (100 − 已完成比例)。
+        已完成档占预算，skipped 档没有平仓、不占预算。
+        """
+        plan = self._auto_be.get(ticket)
+        if not isinstance(plan, dict):
+            return
+        if str(plan.get("volumeBase") or "remaining") != "initial":
+            return
+        if not (remaining > 0):
+            return
+        used = 0.0
+        for step in self._plan_steps(plan):
+            if not step.get("done") or step.get("skipped"):
+                continue
+            if step.get("closePercent") is None:
+                continue
+            try:
+                used += float(step["closePercent"])
+            except (TypeError, ValueError):
+                continue
+        budget = 100.0 - used
+        if budget <= 1e-9:
+            return
+        initial = remaining * 100.0 / budget
+        if not math.isfinite(initial) or initial <= 0:
+            return
+        previous = plan.get("initialVolume")
+        plan["initialVolume"] = initial
+        self._save_auto_be()
+        self.store.audit(
+            "position.plan.rebase",
+            {
+                "ticket": ticket,
+                "previousInitialVolume": float(previous or 0) or None,
+                "initialVolume": initial,
+                "remaining": remaining,
+                "usedPercent": used,
+                "reason": "manual-close",
+            },
+        )
 
     def _fill_deal_price(self, payload: dict, position_ticket: int) -> None:
         if payload.get("price"):
