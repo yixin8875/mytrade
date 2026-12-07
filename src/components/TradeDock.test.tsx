@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { gateway } from '../gateway/client';
@@ -158,15 +158,15 @@ describe('TradeDock', () => {
       price: 2020,
       closePercent: 25,
       breakevenOffsetPoints: expect.any(Number),
-      rebalance: true,
+      rebalance: false,
     });
-    // 重排由网关在同一次 plan.add 内完成，前端不单独 update
+    // 加档不再重排已有档位，前端也不单独 update
     expect(call.mock.calls.some(([method]) => method === 'position.plan.update')).toBe(
       false,
     );
   });
 
-  it('第二档把已有档位和最终止盈一起均分', async () => {
+  it('加档只新增这一档，不改动已有档位', async () => {
     const plan: PositionPlan = {
       entry: 2000,
       risk: 10,
@@ -195,9 +195,8 @@ describe('TradeDock', () => {
     await user.click(screen.getByRole('button', { name: /加一档/ }));
 
     const input = screen.getByLabelText('新档平仓比例');
-    expect(input).toHaveValue('33.33');
-    expect(input).toHaveAttribute('readonly');
-    expect(screen.getByText(/均分后每档 33.33%/)).toBeInTheDocument();
+    expect(input).toHaveValue('25');
+    expect(input).not.toHaveAttribute('readonly');
 
     await user.click(screen.getByRole('button', { name: '确认' }));
 
@@ -206,13 +205,16 @@ describe('TradeDock', () => {
     expect(adds[0][1]).toEqual({
       ticket: 1,
       price: 2020,
-      closePercent: 33.33,
+      closePercent: 25,
       breakevenOffsetPoints: expect.any(Number),
-      rebalance: true,
+      rebalance: false,
     });
+    expect(call.mock.calls.some(([method]) => method === 'position.plan.update')).toBe(
+      false,
+    );
   });
 
-  it('删除一档后重新均分剩余档与最终止盈', async () => {
+  it('删除一档只删这一档，不重排其它档位', async () => {
     const plan: PositionPlan = {
       entry: 2000,
       risk: 10,
@@ -260,10 +262,122 @@ describe('TradeDock', () => {
 
     const removes = call.mock.calls.filter(([method]) => method === 'position.plan.remove');
     expect(removes).toHaveLength(1);
-    expect(removes[0][1]).toEqual({ ticket: 1, stepId: 'b', rebalance: true });
-    expect(useApp.getState().toast?.text).toBe(
-      '已删除并均分：每档 33.33%，最终止盈 33.34%',
+    expect(removes[0][1]).toEqual({ ticket: 1, stepId: 'b', rebalance: false });
+    expect(useApp.getState().toast?.text).toBe('已删除该分批档位');
+  });
+
+  it('新档比例可以按输入值提交', async () => {
+    useApp.setState({ positions: [{ ...POSITION, tp: 2040 }] });
+    const call = vi.spyOn(gateway, 'call').mockResolvedValue({});
+    const user = userEvent.setup();
+    render(<TradeDock />);
+
+    await user.click(screen.getByText('XAUUSD'));
+    await user.click(screen.getByRole('button', { name: /加一档/ }));
+
+    const input = screen.getByLabelText('新档平仓比例');
+    await user.clear(input);
+    await user.type(input, '30');
+    await user.click(screen.getByRole('button', { name: '确认' }));
+
+    const adds = call.mock.calls.filter(([method]) => method === 'position.plan.add');
+    expect(adds).toHaveLength(1);
+    expect(adds[0][1]).toMatchObject({ closePercent: 30, rebalance: false });
+  });
+
+  it('可以单独修改某一档的平仓比例', async () => {
+    const plan: PositionPlan = {
+      entry: 2000,
+      risk: 10,
+      side: 'buy',
+      initialVolume: 0.1,
+      volumeBase: 'initial',
+      steps: [
+        {
+          id: 'a',
+          price: 2010,
+          closePercent: 50,
+          moveBreakeven: false,
+          done: false,
+          skipped: false,
+          atR: 1,
+        },
+        {
+          id: 'b',
+          price: 2020,
+          closePercent: 25,
+          moveBreakeven: false,
+          done: false,
+          skipped: false,
+          atR: 2,
+        },
+      ],
+      source: 'manual',
+    };
+    useApp.setState({ positions: [{ ...POSITION, tp: 2040, plan }] });
+    const call = vi.spyOn(gateway, 'call').mockResolvedValue({});
+    const user = userEvent.setup();
+    render(<TradeDock />);
+
+    await user.click(screen.getByText('XAUUSD'));
+    const input = screen.getByLabelText('2010.00000 分批比例');
+    await user.clear(input);
+    await user.type(input, '40{Enter}');
+
+    await waitFor(() =>
+      expect(
+        call.mock.calls.filter(([method]) => method === 'position.plan.update'),
+      ).toHaveLength(1),
     );
+    const updates = call.mock.calls.filter(([method]) => method === 'position.plan.update');
+    expect(updates[0][1]).toEqual({ ticket: 1, stepId: 'a', closePercent: 40 });
+    expect(useApp.getState().toast?.text).toBe('已改为平 40%');
+  });
+
+  it('单档比例超过剩余预算时拒绝并还原输入', async () => {
+    const plan: PositionPlan = {
+      entry: 2000,
+      risk: 10,
+      side: 'buy',
+      initialVolume: 0.1,
+      volumeBase: 'initial',
+      steps: [
+        {
+          id: 'a',
+          price: 2010,
+          closePercent: 50,
+          moveBreakeven: false,
+          done: false,
+          skipped: false,
+          atR: 1,
+        },
+        {
+          id: 'b',
+          price: 2020,
+          closePercent: 25,
+          moveBreakeven: false,
+          done: false,
+          skipped: false,
+          atR: 2,
+        },
+      ],
+      source: 'manual',
+    };
+    useApp.setState({ positions: [{ ...POSITION, tp: 2040, plan }] });
+    const call = vi.spyOn(gateway, 'call').mockResolvedValue({});
+    const user = userEvent.setup();
+    render(<TradeDock />);
+
+    await user.click(screen.getByText('XAUUSD'));
+    const input = screen.getByLabelText('2010.00000 分批比例');
+    await user.clear(input);
+    await user.type(input, '80{Enter}');
+
+    expect(
+      call.mock.calls.some(([method]) => method === 'position.plan.update'),
+    ).toBe(false);
+    expect(useApp.getState().toast?.text).toBe('各档合计不能超过 100%');
+    expect(input).toHaveValue(50);
   });
 
   it('图上拖出的草稿会自动展开持仓，确认后清掉共享草稿', async () => {
@@ -310,7 +424,7 @@ describe('TradeDock', () => {
       price: 2020,
       closePercent: 25,
       breakevenOffsetPoints: expect.any(Number),
-      rebalance: true,
+      rebalance: false,
     });
     expect(useApp.getState().planDraft).toBeNull();
   });

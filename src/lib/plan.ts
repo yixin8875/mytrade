@@ -76,6 +76,26 @@ export function remainingPlanBudget(plan?: PositionPlan | null): number | null {
   return Math.max(0, 100 - allocated);
 }
 
+/**
+ * 单档最多能填的比例：100 − 其它未跳过档位；旧口径没有总额概念，返回 99。
+ * 新增和修改单档比例都走这一条规则，和网关的合计校验一致。
+ */
+export function planPercentLimit(
+  plan?: PositionPlan | null,
+  excludeStepId?: string,
+): number {
+  if (plan?.volumeBase === 'remaining') return 99;
+  const used = (plan?.steps ?? [])
+    .filter(
+      (step) =>
+        step.id !== excludeStepId &&
+        !step.skipped &&
+        step.closePercent != null,
+    )
+    .reduce((sum, step) => sum + (step.closePercent ?? 0), 0);
+  return Math.max(0, Math.min(99, Number((100 - used).toFixed(2))));
+}
+
 export interface PlanRebalanceEntry {
   stepId: string;
   oldPercent: number;
@@ -157,47 +177,22 @@ export function planRebalance(
 }
 
 /**
- * 删除一档后的重排：把被删档位从计划里拿掉，再按剩余未完成平仓档 + 最终止盈均分。
- * 删除已完成/已跳过/只移保本的档位，或旧口径计划，返回 null（不重排）。
- */
-export function planRebalanceAfterRemove(
-  position: Position,
-  plan?: PositionPlan | null,
-  removedStepId?: string,
-): PlanRebalanceResult | null {
-  if (!plan || !removedStepId) return null;
-  const removed = plan.steps.find((step) => step.id === removedStepId);
-  if (!removed || removed.done || removed.skipped || removed.closePercent == null) {
-    return null;
-  }
-  const nextPlan: PositionPlan = {
-    ...plan,
-    steps: plan.steps.filter((step) => step.id !== removedStepId),
-  };
-  return planRebalance(position, nextPlan, 0);
-}
-
-/** 均分后最终止盈/零头/留仓的简短说明，删除和加档提示共用。 */
-export function planRebalanceDetail(target: PlanRebalanceResult): string {
-  if (target.hasTp) return `，最终止盈 ${target.tpPercent}%`;
-  if (target.stepShares > 1) {
-    return target.tail > 0 ? `，最后一档补 ${target.tail}%` : '';
-  }
-  return `，余 ${target.unallocated}% 留仓`;
-}
-
-/**
- * 新增一档的默认比例：把剩余预算按「已有未完成平仓档 + 新档 + 最终止盈」均分，
- * 加档后已有档位会一起改成这个比例；预算不足 1% 时返回 0，调用方应禁用加档。
+ * 新增一档的默认比例：不改动已有档位，只把剩余预算在「新档 + 最终止盈」之间分。
+ * 旧口径没有总额概念，沿用按份数均分；剩余预算不足 1% 时返回 0，调用方应禁用加档。
  */
 export function suggestedStepPercent(
   position: Position,
   plan?: PositionPlan | null,
 ): number {
-  const rebalance = planRebalance(position, plan, 1);
-  if (rebalance) return rebalance.perStep;
-  const shares = activeSteps(plan).length + 1 + (position.tp != null ? 1 : 0);
-  return Math.min(99, equalSharePercent(shares));
+  const budget = remainingPlanBudget(plan);
+  if (budget == null) {
+    const shares = activeSteps(plan).length + 1 + (position.tp != null ? 1 : 0);
+    return Math.min(99, equalSharePercent(shares));
+  }
+  if (budget < 1) return 0;
+  const shares = 1 + (position.tp != null ? 1 : 0);
+  const percent = Math.floor((budget / shares) * 100) / 100;
+  return percent < 1 ? 0 : Math.min(99, percent);
 }
 
 /**
@@ -296,14 +291,9 @@ export function nextStepPrice(
   return fallback;
 }
 
-export interface PlanStepValidationOptions {
-  /** 加档会自动重排已有档位时，跳过“当前合计 ≤100”，由网关校验重排后的结果 */
-  rebalance?: boolean;
-}
-
 /**
  * 添加/修改一档时的本地校验，规则与服务端一致：
- * 盈利方向、早于最终止盈、不与其它档同价、比例 1–99。
+ * 盈利方向、早于最终止盈、不与其它档同价、比例 1–99、合计 ≤100。
  */
 export function validatePlanStep(
   input: PlanStepInput,
@@ -311,7 +301,6 @@ export function validatePlanStep(
   plan: PositionPlan | null | undefined,
   info?: SymbolInfo,
   excludeStepId?: string,
-  options: PlanStepValidationOptions = {},
 ): string | null {
   if (!Number.isFinite(input.price) || input.price <= 0) return '触发价无效';
   const percent = input.closePercent;
@@ -327,17 +316,8 @@ export function validatePlanStep(
     return '该档在最终止盈之后，不会触发';
   }
   // 新口径按开仓手数计比例：已完成档位已经消耗预算，skipped 没有实际平仓
-  // 自动重排时已有档位会被一起改小，不能按“当前合计”提前拒绝
-  if (!options.rebalance && plan?.volumeBase !== 'remaining') {
-    const used = (plan?.steps ?? [])
-      .filter(
-        (step) =>
-          step.id !== excludeStepId &&
-          !step.skipped &&
-          step.closePercent != null,
-      )
-      .reduce((sum, step) => sum + (step.closePercent ?? 0), 0);
-    if (used + percent > 100.0001) return '各档合计不能超过 100%';
+  if (plan?.volumeBase !== 'remaining' && percent > planPercentLimit(plan, excludeStepId) + 0.0001) {
+    return '各档合计不能超过 100%';
   }
   // 已完成/已跳过的价位也算占用：新档不能再放在走过的位置上
   const duplicate = (plan?.steps ?? []).some(

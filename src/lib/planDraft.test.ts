@@ -66,14 +66,14 @@ describe('buildPlanDraft', () => {
     });
   });
 
-  it('已有未完成档位时，新档按三份均分', () => {
+  it('已有未完成档位时，新档只拿剩余预算且不改动旧档', () => {
     const plan = makePlan([makeStep({ id: 'live', price: 2010, closePercent: 50 })]);
     const result = buildPlanDraft(makePosition({ plan }), GOLD_INFO, plan, {
       currentPrice: 2005,
     });
 
     expect(result).toEqual({
-      draft: { ticket: 1, price: 2020, percent: '33.33' },
+      draft: { ticket: 1, price: 2020, percent: '25' },
     });
   });
 
@@ -137,16 +137,16 @@ describe('buildPlanDraft', () => {
 });
 
 describe('planDraftProblem', () => {
-  it('已有档位比例较高时，按重排后的目标比例校验', () => {
+  it('按用户输入的比例校验，超出剩余预算时拒绝', () => {
     const plan = makePlan([makeStep({ id: 'a', price: 2010, closePercent: 80 })]);
     const position = makePosition({ plan });
-    const problem = planDraftProblem(
-      position,
-      { ticket: 1, price: 2030, percent: '30' },
-      GOLD_INFO,
-    );
 
-    expect(problem).toBeNull();
+    expect(
+      planDraftProblem(position, { ticket: 1, price: 2030, percent: '20' }, GOLD_INFO),
+    ).toBeNull();
+    expect(
+      planDraftProblem(position, { ticket: 1, price: 2030, percent: '30' }, GOLD_INFO),
+    ).toBe('各档合计不能超过 100%');
   });
 
   it('手数拆不开时拒绝', () => {
@@ -170,6 +170,17 @@ describe('planDraftLots', () => {
     );
 
     expect(row).toMatchObject({ id: '__draft__', lots: 0.05, skipped: false });
+  });
+
+  it('按用户输入的比例估算，不受均分影响', () => {
+    const plan = makePlan([makeStep({ id: 'live', price: 2010, closePercent: 50 })]);
+    const row = planDraftLots(
+      makePosition({ plan }),
+      { ticket: 1, price: 2020, percent: '20' },
+      GOLD_INFO,
+    );
+
+    expect(row).toMatchObject({ id: '__draft__', lots: 0.02, skipped: false });
   });
 });
 

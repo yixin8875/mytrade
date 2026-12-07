@@ -5,6 +5,7 @@ import {
   MAX_TEMPLATE_STEPS,
   isRiskDeviated,
   isTpManual,
+  nextTemplateStepPercent,
   normalizeTemplateSteps,
   stepSummary,
   templateRisk,
@@ -70,6 +71,42 @@ describe('normalizeTemplateSteps', () => {
   it('非数组返回空', () => {
     expect(normalizeTemplateSteps(null)).toEqual([]);
     expect(normalizeTemplateSteps({ atR: 1 })).toEqual([]);
+  });
+});
+
+describe('nextTemplateStepPercent', () => {
+  it('有最终止盈时，新阶段只分剩余预算的一半', () => {
+    expect(
+      nextTemplateStepPercent({
+        ...DEFAULT_TEMPLATE,
+        steps: [{ atR: 1, closePercent: 50, moveBreakeven: true }],
+      }),
+    ).toBe(25);
+  });
+
+  it('没有最终止盈时拿满剩余预算，最多 99', () => {
+    expect(
+      nextTemplateStepPercent({ ...DEFAULT_TEMPLATE, rewardR: 0, steps: [] }),
+    ).toBe(99);
+    expect(
+      nextTemplateStepPercent({
+        ...DEFAULT_TEMPLATE,
+        rewardR: 0,
+        steps: [{ atR: 1, closePercent: 40, moveBreakeven: true }],
+      }),
+    ).toBe(60);
+  });
+
+  it('剩余不足 1% 时留空，只移保本', () => {
+    expect(
+      nextTemplateStepPercent({
+        ...DEFAULT_TEMPLATE,
+        steps: [
+          { atR: 1, closePercent: 50, moveBreakeven: true },
+          { atR: 2, closePercent: 49.5, moveBreakeven: true },
+        ],
+      }),
+    ).toBeNull();
   });
 });
 

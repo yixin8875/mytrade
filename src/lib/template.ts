@@ -117,6 +117,21 @@ export function templateTpTarget({
   return tick > 0 ? Number((Math.round(raw / tick) * tick).toFixed(digits)) : raw;
 }
 
+/**
+ * 新加阶段的默认比例：不改动已有阶段，只把「100 − 已分配」在
+ * 新阶段和最终止盈（模板 rewardR > 0 时）之间平分；不足 1% 时留空（只移保本）。
+ */
+export function nextTemplateStepPercent(template: TradeTemplate): number | null {
+  const allocated = template.steps.reduce(
+    (sum, step) => sum + (step.closePercent ?? 0),
+    0,
+  );
+  const remaining = Math.max(0, 100 - allocated);
+  if (remaining < 1) return null;
+  const shares = 1 + (template.rewardR > 0 ? 1 : 0);
+  return Math.max(1, Math.min(99, Math.floor((remaining / shares) * 100) / 100));
+}
+
 /** 启用模板后风险被改过（换模式、关自动手数、改数值）都算偏离 */
 export function isRiskDeviated(template: TradeTemplate, risk: RiskSettings): boolean {
   const target = templateRisk(template);

@@ -29,11 +29,11 @@ import {
 import {
   activeCloseSteps,
   equalizePercent,
-  planRebalance,
-  planRebalanceAfterRemove,
-  planRebalanceDetail,
+  estimateStepLots,
+  planPercentLimit,
   suggestedStepPercent,
 } from '../lib/plan';
+import { isValidPlanPercent } from '../lib/planStep';
 import { buildPlanDraft, planDraftLots, planDraftProblem } from '../lib/planDraft';
 import { cancelOrderWithUndo } from '../lib/orderActions';
 import type {
@@ -533,9 +533,7 @@ export function TradeDock() {
     const draft = planDraft;
     if (!draft || draft.ticket !== position.ticket) return;
     const info = infoOf(position.symbol);
-    const target = planRebalance(position, position.plan ?? null, 1);
-    const rebalance = target != null;
-    const percent = target ? target.perStep : Number(draft.percent);
+    const percent = Number(draft.percent);
     const problem = planDraftProblem(position, draft, info);
     if (problem) {
       notify('error', problem);
@@ -548,14 +546,12 @@ export function TradeDock() {
         price: draft.price,
         closePercent: percent,
         breakevenOffsetPoints: breakevenOffset,
-        rebalance,
+        rebalance: false,
       });
       setPlanDraft(null);
       notify(
         'success',
-        rebalance
-          ? `已加档并均分：${fmtPrice(draft.price, info?.digits ?? 5)}，每档 ${percent}%`
-          : `已添加分批：${fmtPrice(draft.price, info?.digits ?? 5)}，平 ${percent}%`,
+        `已添加分批：${fmtPrice(draft.price, info?.digits ?? 5)}，平 ${percent}%`,
       );
     } catch (error) {
       notify('error', (error as Error).message);
@@ -586,24 +582,64 @@ export function TradeDock() {
   };
 
   const removePlanStep = async (position: Position, planStep: PositionPlanStep) => {
-    const target = planRebalanceAfterRemove(position, position.plan ?? null, planStep.id);
     setBusy(position.ticket);
     try {
       await gateway.call('position.plan.remove', {
         ticket: position.ticket,
         stepId: planStep.id,
-        rebalance: target != null,
+        rebalance: false,
       });
-      if (target && target.perStep >= 1) {
-        notify(
-          'success',
-          `已删除并均分：每档 ${target.perStep}%${planRebalanceDetail(target)}`,
-        );
-      } else {
-        notify('info', '已删除该分批档位');
-      }
+      notify('info', '已删除该分批档位');
     } catch (error) {
       notify('error', (error as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** 单档改比例：只改这一档，不动其它档位；失败时把输入还原 */
+  const updatePlanStepPercent = async (
+    position: Position,
+    planStep: PositionPlanStep,
+    raw: string,
+    input: HTMLInputElement,
+  ) => {
+    const current = planStep.closePercent;
+    const reset = () => {
+      input.value = current == null ? '' : String(current);
+    };
+    const rawText = raw.trim();
+    // 只移保本的档位本来就是空值，失焦不应报错
+    if (rawText === '' && (current == null || current === 0)) {
+      reset();
+      return;
+    }
+    const value = Number(rawText);
+    if (!isValidPlanPercent(value)) {
+      notify('error', '平仓比例需在 1–99% 之间');
+      reset();
+      return;
+    }
+    if (value > planPercentLimit(position.plan, planStep.id) + 0.0001) {
+      notify('error', '各档合计不能超过 100%');
+      reset();
+      return;
+    }
+    if (current != null && Math.abs(value - current) < 0.005) {
+      reset();
+      return;
+    }
+    setBusy(position.ticket);
+    try {
+      await gateway.call('position.plan.update', {
+        ticket: position.ticket,
+        stepId: planStep.id,
+        closePercent: value,
+      });
+      notify('success', `已改为平 ${value}%`);
+    } catch (error) {
+      notify('error', (error as Error).message);
+      reset();
     } finally {
       setBusy(null);
     }
@@ -801,7 +837,18 @@ export function TradeDock() {
                 const digits = info?.digits ?? 5;
                 const current = priceOf(position);
                 const expanded = detailFor === position.ticket;
-                const planTarget = planRebalance(position, position.plan ?? null, 1);
+                const activePlanSteps = activeCloseSteps(position.plan);
+                const planLots = activePlanSteps.length
+                  ? new Map(
+                      estimateStepLots(
+                        position.volume,
+                        activePlanSteps,
+                        info,
+                        position.side,
+                        position.plan ?? null,
+                      ).rows.map((row) => [row.id, row]),
+                    )
+                  : null;
                 const canAddPlan =
                   suggestedStepPercent(position, position.plan ?? null) >= 1;
                 const aiPrice = current ?? position.openPrice;
@@ -1119,7 +1166,7 @@ export function TradeDock() {
                           <section className="min-w-0 rounded-md border border-border/60 bg-card/80 px-2.5 py-2">
                             <div
                               className="mb-1.5 flex items-center gap-1.5 text-[11px] text-muted-foreground"
-                              title="比例按开仓手数计；有最终止盈时它也算一份"
+                              title="比例按开仓手数计，可逐档不同；合计不足 100% 的部分留给最终止盈"
                             >
                               <span>分批止盈</span>
                               {position.plan && position.plan.steps.length > 0 && (
@@ -1148,7 +1195,48 @@ export function TradeDock() {
                                     }
                                   >
                                     {fmtPrice(step.price, digits)} ·{' '}
-                                    {Number((step.closePercent ?? 50).toFixed(2))}%
+                                    {step.done || step.skipped ? (
+                                      <span>
+                                        {Number((step.closePercent ?? 50).toFixed(2))}%
+                                      </span>
+                                    ) : (
+                                      <>
+                                        <input
+                                          key={`${step.id}-${step.closePercent}`}
+                                          type="number"
+                                          min={1}
+                                          max={99}
+                                          step={1}
+                                          defaultValue={
+                                            step.closePercent == null
+                                              ? ''
+                                              : Number(step.closePercent.toFixed(2))
+                                          }
+                                          onBlur={(event) =>
+                                            void updatePlanStepPercent(
+                                              position,
+                                              step,
+                                              event.currentTarget.value,
+                                              event.currentTarget,
+                                            )
+                                          }
+                                          onKeyDown={(event) => {
+                                            if (event.key === 'Enter')
+                                              event.currentTarget.blur();
+                                          }}
+                                          disabled={busy === position.ticket}
+                                          aria-label={`${fmtPrice(step.price, digits)} 分批比例`}
+                                          title="这一档平掉开仓手数的百分比；失焦或回车保存"
+                                          className="h-4 w-9 rounded border border-transparent bg-transparent px-0.5 text-right font-mono text-[11px] outline-none hover:border-border focus:border-brand"
+                                        />
+                                        <span>%</span>
+                                      </>
+                                    )}
+                                    {planLots?.get(step.id)?.lots ? (
+                                      <span className="text-muted-foreground">
+                                        · {fmtVolume(planLots.get(step.id)!.lots)}手
+                                      </span>
+                                    ) : null}
                                     {!step.done && !step.skipped && (
                                       <button
                                         onClick={() => void removePlanStep(position, step)}
@@ -1174,7 +1262,7 @@ export function TradeDock() {
                                 }
                                 title={
                                   canAddPlan
-                                    ? '先预览再确认；加档会自动均分未完成档位和最终止盈'
+                                    ? '先预览再确认；只新增这一档，不改动已有档位'
                                     : '剩余比例不足，无法再加一档'
                                 }
                                 className="h-7 px-2 text-[12px]"
@@ -1226,18 +1314,10 @@ export function TradeDock() {
                                   onChange={(event) =>
                                     setPlanDraft({ ...planDraft, percent: event.target.value })
                                   }
-                                  readOnly={planTarget != null}
-                                  title={
-                                    planTarget
-                                      ? '自动均分比例，确认后已有档位会一起调整'
-                                      : undefined
-                                  }
+                                  title="这一档平掉开仓手数的百分比"
                                   inputMode="decimal"
                                   aria-label="新档平仓比例"
-                                  className={clsx(
-                                    'h-6 w-11 rounded border border-border bg-background px-1 text-right outline-none focus:border-brand',
-                                    planTarget ? 'text-muted-foreground' : 'text-foreground',
-                                  )}
+                                  className="h-6 w-11 rounded border border-border bg-background px-1 text-right text-foreground outline-none focus:border-brand"
                                 />
                                 <span className="text-muted-foreground">%</span>
                                 <span className="text-muted-foreground">
@@ -1251,20 +1331,9 @@ export function TradeDock() {
                                     )}`;
                                   })()}
                                 </span>
-                                {planTarget && planTarget.perStep >= 1 && (
-                                  <span className="basis-full text-[11px] text-muted-foreground">
-                                    均分后每档 {planTarget.perStep}%
-                                    {planTarget.entries.length > 0 &&
-                                      `（已有 ${planTarget.entries.length} 档将改为 ${planTarget.perStep}%）`}
-                                    {planTarget.hasTp
-                                      ? ` · 最终止盈 ${planTarget.tpPercent}%`
-                                      : planTarget.stepShares > 1
-                                        ? planTarget.tail > 0
-                                          ? ` · 最后一档补 ${planTarget.tail}%`
-                                          : ' · 合计 100%'
-                                        : ` · 余 ${planTarget.unallocated}% 留仓`}
-                                  </span>
-                                )}
+                                <span className="basis-full text-[11px] text-muted-foreground">
+                                  只新增这一档，不改动已有档位；合计不足 100% 的部分留给最终止盈
+                                </span>
                                 <Button
                                   size="xs"
                                   onClick={() => void confirmPlanDraft(position)}

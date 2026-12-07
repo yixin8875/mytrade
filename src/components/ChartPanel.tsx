@@ -9,9 +9,6 @@ import { roundToTick } from '../lib/orderPrice';
 import {
   activeSteps,
   estimateStepLots,
-  planRebalance,
-  planRebalanceAfterRemove,
-  planRebalanceDetail,
   stepAtR,
   suggestedStepPercent,
 } from '../lib/plan';
@@ -613,7 +610,7 @@ export function ChartPanel({
       },
       title: full
         ? '剩余比例不足，无法再加一档'
-        : '点击加一档并均分；按住向上/向下拖到目标价',
+        : '点击加一档；按住向上/向下拖到目标价',
     };
   };
 
@@ -638,9 +635,7 @@ export function ChartPanel({
       notify('error', problem);
       return;
     }
-    const target = planRebalance(position, position.plan ?? null, 1);
-    const rebalance = target != null;
-    const percent = target ? target.perStep : Number(draft.percent);
+    const percent = Number(draft.percent);
     planSubmittingRef.current = position.ticket;
     setPlanSubmitting(position.ticket);
     try {
@@ -649,14 +644,12 @@ export function ChartPanel({
         price: draft.price,
         closePercent: percent,
         breakevenOffsetPoints: state.breakevenOffset,
-        rebalance,
+        rebalance: false,
       });
       state.setPlanDraft(null);
       notify(
         'success',
-        rebalance
-          ? `已加档并均分：${fmtPrice(draft.price, symbolInfo?.digits ?? digits)}，每档 ${percent}%`
-          : `已添加分批：${fmtPrice(draft.price, symbolInfo?.digits ?? digits)}，平 ${percent}%`,
+        `已添加分批：${fmtPrice(draft.price, symbolInfo?.digits ?? digits)}，平 ${percent}%`,
       );
     } catch (error) {
       notify('error', (error as Error).message);
@@ -1007,27 +1000,13 @@ export function ChartPanel({
                   }),
                 ),
           onRemove: () => {
-            const target = planRebalanceAfterRemove(
-              position,
-              position.plan ?? null,
-              planStep.id,
-            );
             gateway
               .call('position.plan.remove', {
                 ticket: position.ticket,
                 stepId: planStep.id,
-                rebalance: target != null,
+                rebalance: false,
               })
-              .then(() => {
-                if (target && target.perStep >= 1) {
-                  notify(
-                    'success',
-                    `已删除并均分：每档 ${target.perStep}%${planRebalanceDetail(target)}`,
-                  );
-                } else {
-                  notify('info', '已删除该分批档位');
-                }
-              })
+              .then(() => notify('info', '已删除该分批档位'))
               .catch((err: Error) => notify('error', err.message));
           },
         });
@@ -1037,8 +1016,7 @@ export function ChartPanel({
     // 从图上拖出/点出的新档草稿：虚线 + 可拖小块，✓ 才真正写网关
     const draft = planDraft?.ticket === position.ticket ? planDraft : null;
     if (draft) {
-      const rebalance = planRebalance(position, position.plan ?? null, 1);
-      const percent = rebalance ? rebalance.perStep : Number(draft.percent);
+      const percent = Number(draft.percent);
       const preview = planDraftLots(position, draft, info);
       const crossed = isPlanDraftCrossed(position, draft, currentPriceOf(position), info);
       const lotsText =
@@ -1048,24 +1026,18 @@ export function ChartPanel({
       const r = stepAtR(draftStep(draft), position, position.plan ?? null);
       const rText = r != null ? ` · ${r.toFixed(1)}R` : '';
       const percentText = Number.isFinite(percent) ? `${percent}%` : '比例无效';
-      const rebalanceText =
-        rebalance && rebalance.entries.length > 0 ? ' · 均分' : '';
       const submitting = planSubmitting === position.ticket;
       chips.push({
         key: `plan-draft:${position.ticket}`,
         price: draft.price,
         color: crossed ? SIDE_SELL : PLAN_COLOR,
-        text: `${crossed ? '将立即触发' : '新档'} ${percentText}${lotsText}${rText}${rebalanceText}`,
+        text: `${crossed ? '将立即触发' : '新档'} ${percentText}${lotsText}${rText}`,
         tags: [
           {
             text: submitting ? '…' : '✓',
             color: crossed ? SIDE_SELL : PLAN_COLOR,
             onClick: submitting ? undefined : () => void commitPlanDraft(position),
-            title: crossed
-              ? '确认并立即触发'
-              : rebalance
-                ? '确认并均分已有档位'
-                : '确认添加这一档',
+            title: crossed ? '确认并立即触发' : '确认添加这一档',
           },
           {
             text: '×',

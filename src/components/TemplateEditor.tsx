@@ -6,6 +6,7 @@ import {
   DEFAULT_TEMPLATE,
   MAX_TEMPLATE_STEPS,
   fmtNum,
+  nextTemplateStepPercent,
   normalizeTemplateSteps,
 } from '../lib/template';
 import { equalSharePercent } from '../lib/plan';
@@ -206,15 +207,14 @@ export function TemplateEditor({
   };
 
   const addStep = () => {
-    const closing = template.steps.filter((step) => step.closePercent != null).length;
-    const shares = closing + 1 + (template.rewardR > 0 ? 1 : 0);
-    const percent = equalSharePercent(shares);
     const last = template.steps[template.steps.length - 1];
     const steps = normalizeTemplateSteps([
-      ...template.steps.map((step) =>
-        step.closePercent == null ? step : { ...step, closePercent: percent },
-      ),
-      { atR: last ? last.atR + 1 : 1, closePercent: percent, moveBreakeven: true },
+      ...template.steps,
+      {
+        atR: last ? last.atR + 1 : 1,
+        closePercent: nextTemplateStepPercent(template),
+        moveBreakeven: true,
+      },
     ]);
     updateTemplate(template.id, { steps });
   };
@@ -341,8 +341,8 @@ export function TemplateEditor({
             <div className={cn('text-[13px]', styles.ink)}>分批止盈</div>
             {!compact && (
               <div className={cn('mt-1 text-[11px] leading-relaxed', styles.muted)}>
-                到某个 R 时平掉开仓手数的一部分（最终止盈算一份），再按需把止损移到开仓价；
-                按 R 从小到大执行；合计超过 100% 时按比例缩放。
+                到某个 R 时平掉开仓手数的一部分，比例可逐档不同；合计不足 100% 的部分留给
+                最终止盈，超过 100% 时按比例缩放。按 R 从小到大执行。
               </div>
             )}
           </div>
