@@ -1,12 +1,7 @@
 import { gateway } from '../../gateway/client';
 import type { Bar } from '../../gateway/types';
-import {
-  PRO_STUDY_DESCRIPTION,
-  SESSION_DEFS,
-  chartServerOffset,
-  nyWall,
-  type NyWall,
-} from './studies';
+import { PRO_STUDY_DESCRIPTION, SESSION_DEFS, chartServerOffset } from './studies';
+import { nyToUtc, nyWall, type NyWall } from './sessionTime';
 import type {
   EntityId,
   IChartWidgetApi,
@@ -38,11 +33,12 @@ const DAY_SEC = 86_400;
 const POINT_TOLERANCE = 2;
 
 const RECT_OVERRIDES = {
-  transparency: 90,
+  // 10% 不透明度在深色主题下几乎看不见；25% 才能让箱体像 TradingView 那样有填充感
+  transparency: 75,
   fillBackground: true,
   linestyle: 2,
   linewidth: 1,
-  fontSize: 11,
+  fontSize: 12,
   bold: true,
   horzLabelsAlign: 'center',
   // 矩形文字的对齐是相对箱体另一端算的：'bottom' 才会把标签放在上沿
@@ -82,24 +78,6 @@ function barSeconds(resolution: string): number {
   return /^\d+$/.test(resolution) ? Number(resolution) * 60 : 0;
 }
 
-/**
- * 纽约墙上时间 -> 真正的 UTC 时间戳（秒）。用 nyWall 反推，自动处理夏令时；
- * minutes 可以是 1440（表示次日 00:00）。
- */
-function nyToUtc(year: number, month: number, day: number, minutes: number): number {
-  const targetMinutes = Date.UTC(year, month - 1, day, 0, 0) / 60_000 + minutes;
-  let guess = targetMinutes * 60;
-  for (let index = 0; index < 3; index += 1) {
-    const wall = nyWall(guess);
-    const wallMinutes =
-      Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute) / 60_000;
-    const diff = targetMinutes - wallMinutes;
-    if (diff === 0) break;
-    guess += diff * 60;
-  }
-  return guess;
-}
-
 function fmtPoints(range: number): string {
   if (range >= 10) return range.toFixed(1);
   if (range >= 1) return range.toFixed(2);
@@ -107,9 +85,11 @@ function fmtPoints(range: number): string {
 }
 
 function hhmm(minutes: number): string {
-  const hour = Math.floor(minutes / 60) % 24;
-  const minute = minutes % 60;
-  return `${String(hour).padStart(2, '0')}${String(minute).padStart(2, '0')}`;
+  // 1440 表示次日 00:00；时段标签写 24:00 比 00:00 更直观
+  const total = Math.max(0, Math.round(minutes));
+  const hour = total >= 1440 ? 24 : Math.floor(total / 60) % 24;
+  const minute = total % 60;
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }
 
 function boxLabel(box: SessionBox): string {

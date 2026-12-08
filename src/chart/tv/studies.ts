@@ -5,6 +5,8 @@ import type {
 } from '../../../public/charting_library/charting_library';
 import { useApp } from '../../store/useApp';
 import { pineIndicators } from './pineStudies';
+import { profileIndicators } from './profileStudies';
+import { calendarKey, nyWall, tradingDayKey } from './sessionTime';
 
 type Inputs = <T extends string | number | boolean>(index: number) => T;
 
@@ -52,24 +54,6 @@ PLOT_LINESTYLES.push(2, 2, 1);
 const KEY_OPENS_START = 0;
 const PD_START = KEY_OPEN_DEFS.length;
 
-const NY_FORMAT = new Intl.DateTimeFormat('en-US', {
-  timeZone: 'America/New_York',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-});
-
-export interface NyWall {
-  year: number;
-  month: number;
-  day: number;
-  hour: number;
-  minute: number;
-}
-
 /**
  * 图表的 bar 时间是「券商服务器时间当成 UTC」交给图表库的（见 datafeed.ts），
  * 所以要先减去服务器时差才是真正的 UTC，再换算纽约时间。
@@ -77,31 +61,6 @@ export interface NyWall {
 export function chartServerOffset(): number {
   const state = useApp.getState();
   return state.quote?.serverOffset ?? state.health?.serverOffset ?? 0;
-}
-
-/** 把 bar 的 UNIX 时间换成纽约墙上时间（自动处理夏令时） */
-export function nyWall(epochSec: number): NyWall {
-  const parts = NY_FORMAT.formatToParts(new Date(epochSec * 1000));
-  const wall: NyWall = { year: 1970, month: 1, day: 1, hour: 0, minute: 0 };
-  for (const part of parts) {
-    if (part.type === 'year') wall.year = Number(part.value);
-    else if (part.type === 'month') wall.month = Number(part.value);
-    else if (part.type === 'day') wall.day = Number(part.value);
-    else if (part.type === 'hour') wall.hour = Number(part.value) % 24;
-    else if (part.type === 'minute') wall.minute = Number(part.value);
-  }
-  return wall;
-}
-
-/** 纽约日历日（关键开盘位按它重置） */
-function calendarKey(wall: NyWall): string {
-  return `${wall.year}-${wall.month}-${wall.day}`;
-}
-
-/** 交易日：以纽约时间 boundary 点为分界（期货 18 点、外汇 17 点） */
-function tradingDayKey(wall: NyWall, boundary: number): string {
-  const local = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute);
-  return new Date(local - boundary * 3_600_000).toISOString().slice(0, 10);
 }
 
 interface LevelsState {
@@ -264,7 +223,16 @@ export function customIndicators(
     { id: 'in_7', name: `显示 ${KEY_OPEN_DEFS[1].label}线`, defval: true, type: 'bool' },
     { id: 'in_8', name: `显示 ${KEY_OPEN_DEFS[2].label}线`, defval: true, type: 'bool' },
     { id: 'in_9', name: '显示昨日高/低/中', defval: true, type: 'bool' },
-    { id: 'in_10', name: '日线分界（纽约时）', defval: 18, type: 'integer', min: 0, max: 23 },
+    {
+      id: 'in_10',
+      name: '日线分界（纽约时）',
+      defval: 18,
+      type: 'integer',
+      min: 0,
+      max: 23,
+      // 输入值不需要出现在指标图例里，否则图例名后面会多一个孤零零的 18
+      display: 'none',
+    },
   ];
   const sessionsInputDefaults: Record<string, boolean | number> = {};
   for (const input of sessionsInputs) sessionsInputDefaults[input.id] = input.defval;
@@ -381,5 +349,10 @@ export function customIndicators(
   };
 
   // 用户保存的 Pine 脚本（实验）：元信息在图表创建时从 localStorage 生成
-  return Promise.resolve([emaRibbon, proSessions, ...pineIndicators(PineJS, pineContextId)]);
+  return Promise.resolve([
+    emaRibbon,
+    proSessions,
+    ...profileIndicators(),
+    ...pineIndicators(PineJS, pineContextId),
+  ]);
 }

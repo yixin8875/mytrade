@@ -30,6 +30,7 @@ import { shouldPlacePrice } from '../chart/tv/placement';
 import { registerWidget, setActiveSlot } from '../chart/tv/registry';
 import { ANCHORED_VP_TOOL, AnchoredVolumeProfileManager } from '../chart/tv/anchoredVp';
 import { SessionBoxManager } from '../chart/tv/sessionBoxes';
+import { ProfileOverlayManager } from '../chart/tv/profileOverlay';
 import { customIndicators } from '../chart/tv/studies';
 import { publishCrosshair, publishRange, subscribeRange, type RangeState } from '../chart/tv/sync';
 import { buildQuickActionItems } from '../lib/chartQuickActions';
@@ -354,6 +355,8 @@ export function ChartPanel({
   const layerRef = useRef<PriceLineLayer | null>(null);
   /** 专业时段指标的箱体（用绘图对象画，跟指标一起出现/消失） */
   const sessionBoxesRef = useRef<SessionBoxManager | null>(null);
+  /** 会话成交量分布 / TPO 的画布覆盖层 */
+  const profileOverlayRef = useRef<ProfileOverlayManager | null>(null);
   /** 锚定成交量分布：右边界跟随最新 K 线 */
   const anchoredVpRef = useRef<AnchoredVolumeProfileManager | null>(null);
   /** 财经日历事件的竖线标注 */
@@ -1500,6 +1503,11 @@ export function ChartPanel({
         boxes.start();
         sessionBoxesRef.current = boxes;
 
+        // 会话成交量分布 / TPO：指标提供设置，画布覆盖层负责实际绘制
+        const profiles = new ProfileOverlayManager(widget, host);
+        profiles.start();
+        profileOverlayRef.current = profiles;
+
         // 锚定成交量分布：给固定范围 VP 一个「右边界跟随最新 K 线」的开关
         const anchoredVp = new AnchoredVolumeProfileManager(widget, slot);
         anchoredVp.start();
@@ -1592,6 +1600,8 @@ export function ChartPanel({
       layerRef.current = null;
       sessionBoxesRef.current?.dispose();
       sessionBoxesRef.current = null;
+      profileOverlayRef.current?.dispose();
+      profileOverlayRef.current = null;
       anchoredVpRef.current?.dispose();
       anchoredVpRef.current = null;
       calendarLayerRef.current?.dispose();
