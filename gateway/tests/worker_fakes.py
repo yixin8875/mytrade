@@ -172,7 +172,7 @@ class RecordingStore:
     def set_state(self, key: str, value: Any, login: int = 0) -> None:
         self.state[(key, login)] = value
 
-    def integrity_check(self) -> dict:
+    def integrity_check(self, repair: bool = False) -> dict:
         if isinstance(self.integrity, Exception):
             raise self.integrity
         return dict(self.integrity or {"ok": True, "messages": []})

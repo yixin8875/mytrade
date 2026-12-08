@@ -35,6 +35,79 @@ def test_integrity_check_reports_ok(tmp_path):
     assert result["messages"] == ["ok"]
 
 
+class _Cursor:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def fetchall(self):
+        return [(row,) for row in self._rows]
+
+
+class _FakeDB:
+    """按顺序返回 integrity_check 结果，并记录执行过的 SQL。"""
+
+    def __init__(self, replies):
+        self.replies = list(replies)
+        self.sql = []
+
+    def execute(self, sql):
+        self.sql.append(sql)
+        if sql.strip().upper().startswith("PRAGMA INTEGRITY_CHECK"):
+            return _Cursor(self.replies.pop(0))
+        return _Cursor([])
+
+    def commit(self):
+        self.sql.append("COMMIT")
+
+
+def test_索引漏行时自动重建索引(tmp_path):
+    store = Store(tmp_path)
+    store._db.close()
+    fake = _FakeDB(
+        [
+            ["row 2 missing from index idx_journal_login"],
+            ["ok"],
+        ]
+    )
+    store._db = fake
+
+    result = store.integrity_check(repair=True)
+
+    assert result == {
+        "ok": True,
+        "messages": ["ok"],
+        "repaired": True,
+        "issues": ["row 2 missing from index idx_journal_login"],
+    }
+    assert any(sql.strip().upper() == "REINDEX" for sql in fake.sql)
+
+
+def test_页面损坏时不自动重建索引(tmp_path):
+    store = Store(tmp_path)
+    store._db.close()
+    fake = _FakeDB([["Tree 96 page 185: btreeInitPage() returns error code 11"]])
+    store._db = fake
+
+    result = store.integrity_check(repair=True)
+
+    assert result["ok"] is False
+    assert "repaired" not in result
+    assert not any("REINDEX" in sql.upper() for sql in fake.sql)
+
+
+def test_索引问题识别只认纯索引错误():
+    from store import _index_only_issues
+
+    assert _index_only_issues(["row 2 missing from index sqlite_autoindex_state_1"])
+    assert _index_only_issues(["wrong # of entries in index idx_journal_login"])
+    assert _index_only_issues(["indexed row missing from table journal"])
+    assert not _index_only_issues(["database disk image is malformed"])
+    assert not _index_only_issues(
+        ["row 2 missing from index x", "database disk image is malformed"]
+    )
+    assert not _index_only_issues([])
+
+
 def test_intent_sl_map_keeps_earliest_stop(tmp_path):
     store = Store(tmp_path)
     store.save_intent(_intent(5, 1.0700, 100))

@@ -13,6 +13,25 @@ from typing import Any
 _KEEP = object()
 
 
+# PRAGMA integrity_check 的索引类问题：索引漏行或条数对不上。
+# 这类问题只影响查询走索引的结果，REINDEX 可以安全重建；
+# 页面级损坏（malformed / btreeInitPage）不能自动改写，只能从备份恢复。
+_INDEX_ISSUE_MARKERS = (
+    "missing from index",
+    "wrong # of entries in index",
+    "indexed row missing from table",
+)
+
+
+def _index_only_issues(messages: list[str]) -> bool:
+    if not messages:
+        return False
+    return all(
+        any(marker in message for marker in _INDEX_ISSUE_MARKERS)
+        for message in messages
+    )
+
+
 def _positive_or_none(value: Any) -> float | None:
     """止损/止盈价只存正数，0 或坏值当没设置。"""
     try:
@@ -127,7 +146,11 @@ class Store:
         self._db.row_factory = sqlite3.Row
         self._lock = threading.Lock()
         with self._lock:
+            # 多进程/多线程同时写入时等锁而不是立刻报错
+            self._db.execute("PRAGMA busy_timeout=5000")
             self._db.execute("PRAGMA journal_mode=WAL")
+            # WAL 下显式 FULL：每次提交都落盘，异常断电最多丢最后一笔事务
+            self._db.execute("PRAGMA synchronous=FULL")
             self._db.execute(
                 """
                 CREATE TABLE IF NOT EXISTS intents (
@@ -2572,12 +2595,31 @@ class Store:
                 continue
         return out
 
-    def integrity_check(self) -> dict:
-        """启动自检：SQLite 文件结构是否完整（只读，不修复）。"""
+    def integrity_check(self, repair: bool = False) -> dict:
+        """启动自检：SQLite 文件结构是否完整。
+
+        ``repair=True`` 时只对索引类问题执行 REINDEX 后复检；页面级损坏
+        不做任何自动改写，避免把还能恢复的数据改坏，交由备份恢复处理。
+        """
         with self._lock:
-            rows = self._db.execute("PRAGMA integrity_check").fetchall()
-        messages = [str(row[0]) for row in rows]
-        return {"ok": messages == ["ok"], "messages": messages[:10]}
+            messages = self._integrity_messages()
+            issues: list[str] = []
+            repaired = False
+            if repair and _index_only_issues(messages):
+                issues = messages[:10]
+                self._db.execute("REINDEX")
+                self._db.commit()
+                messages = self._integrity_messages()
+                repaired = True
+        result = {"ok": messages == ["ok"], "messages": messages[:10]}
+        if repaired:
+            result["repaired"] = True
+            result["issues"] = issues
+        return result
+
+    def _integrity_messages(self) -> list[str]:
+        rows = self._db.execute("PRAGMA integrity_check").fetchall()
+        return [str(row[0]) for row in rows]
 
     def audit_query(
         self,

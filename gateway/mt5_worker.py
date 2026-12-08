@@ -212,12 +212,20 @@ class Mt5Worker(
 
     def _check_database(self) -> None:
         try:
-            result = self.store.integrity_check()
+            result = self.store.integrity_check(repair=True)
         except Exception as exc:  # noqa: BLE001
             result = {"ok": False, "messages": [f"{type(exc).__name__}: {exc}"]}
         result["checkedAt"] = int(time.time())
         self._db_integrity = result
         if result["ok"]:
+            if result.get("repaired"):
+                log.warning(
+                    "database indexes rebuilt: %s", result.get("issues") or []
+                )
+                try:
+                    self.store.audit("database.reindexed", result)
+                except Exception:  # noqa: BLE001
+                    pass
             return
         log.error("database integrity check failed: %s", result["messages"])
         try:
