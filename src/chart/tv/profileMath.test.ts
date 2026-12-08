@@ -232,31 +232,32 @@ describe('layoutTpo', () => {
     formatPrice: (price: number) => price.toFixed(2),
   };
 
-  it('draws a letter per period row when they fit, aligned to time', () => {
+  it('draws a letter per period row when they fit', () => {
     const layout = layoutTpo(profile, SESSION, tpoViewport(), options)!;
     expect(layout.dense).toBe(false);
     expect(layout.letters).toHaveLength(5);
     expect(layout.letters.filter((letter) => letter.poc)).toHaveLength(2);
-    // 两个 30 分钟周期各占 100px：A 在 0 点，B 在 0:30
-    expect(layout.cellWidth).toBeCloseTo(100);
-    expect(layout.gridLeft).toBeCloseTo(100);
-    expect(layout.gridLeft + layout.gridWidth).toBeCloseTo(300);
+    // 分布贴右：两个时段各 11px，总共 22px，从 300 - 4 - 22 开始
+    expect(layout.cellWidth).toBeCloseTo(11);
+    expect(layout.gridLeft).toBeCloseTo(274);
+    expect(layout.gridLeft + layout.gridWidth).toBeCloseTo(296);
     const firstA = layout.letters.find((letter) => letter.text === 'A');
     const firstB = layout.letters.find((letter) => letter.text === 'B');
-    expect(firstA?.x).toBeCloseTo(100);
-    expect(firstB?.x).toBeCloseTo(200);
+    expect(firstA?.x).toBeCloseTo(274);
+    expect(firstB?.x).toBeCloseTo(285);
   });
 
-  it('only draws periods that intersect the visible range', () => {
-    const zoomed = {
+  it('keeps the profile anchored when the time scale changes', () => {
+    const shifted = {
       ...tpoViewport(),
-      timeToX: (time: number) => (time <= 0 ? -100 : -100 + (time / 3600) * 600),
+      timeToX: (time: number) => (time <= 0 ? 50 : 50 + (time / 3600) * 250),
     };
-    const layout = layoutTpo(profile, SESSION, zoomed, options)!;
-    expect(layout.letters.map((letter) => letter.text)).toEqual(['A', 'A', 'A', 'B', 'B']);
-    // 第二段周期从 1800s 开始：-100 + 0.5 * 600 = 200
+    const layout = layoutTpo(profile, SESSION, shifted, options)!;
+    // 字母列只跟时段序号走，不随时间轴缩放漂移
+    expect(layout.cellWidth).toBeCloseTo(11);
+    expect(layout.gridLeft).toBeCloseTo(274);
     const firstB = layout.letters.find((letter) => letter.text === 'B');
-    expect(firstB?.x).toBeCloseTo(200);
+    expect(firstB?.x).toBeCloseTo(285);
   });
 
   it('marks the value area and POC bands', () => {

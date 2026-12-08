@@ -47,7 +47,7 @@ const TPO_INPUTS: ProfileInput[] = [
     if (input.id === 'in_2') return { ...input, defval: 40 };
     return input;
   }),
-  { id: 'in_5', name: 'TPO 周期（分钟）', defval: 30, type: 'integer', min: 5, max: 240 },
+  { id: 'in_5', name: '每个字母的时间块（分钟）', defval: 30, type: 'integer', min: 5, max: 240 },
 ];
 
 function readBool(value: unknown, fallback: boolean): boolean {

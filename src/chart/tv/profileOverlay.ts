@@ -79,6 +79,37 @@ interface Palette {
   font: string;
 }
 
+/**
+ * 图表弹框（布局菜单、指标设置、右键菜单等）在 iframe 内部，而覆盖层画布
+ * 挂在宿主页面上、z-index 高于 iframe，所以画布会整块压住弹框。
+ * 检测到可见弹框时先隐藏画布，弹框关闭后下一帧自动恢复绘制。
+ */
+function chartPopupOpen(host: HTMLElement): boolean {
+  const frame = host.querySelector('iframe') ?? document.querySelector('iframe');
+  let doc: Document | null = null;
+  try {
+    doc = frame?.contentDocument ?? null;
+  } catch {
+    return false;
+  }
+  if (!doc) return false;
+  const nodes = doc.querySelectorAll(
+    '[role="grid"],[role="dialog"],[role="menu"],[role="listbox"]',
+  );
+  for (const node of nodes) {
+    const el = node as HTMLElement;
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 4 || rect.height < 4) continue;
+    const style = doc.defaultView?.getComputedStyle(el);
+    if (!style) continue;
+    if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+      continue;
+    }
+    return true;
+  }
+  return false;
+}
+
 function palette(theme: Theme): Palette {
   if (theme === 'dark') {
     return {
@@ -207,6 +238,8 @@ export class ProfileOverlayManager {
   private lastLeft = Number.NaN;
   private lastTop = Number.NaN;
   private lastSignature = '';
+  /** 画布后备尺寸变化会清空内容，必须强制重画一次 */
+  private backingChanged = false;
 
   constructor(widget: IChartingLibraryWidget, host: HTMLElement) {
     this.widget = widget;
@@ -326,6 +359,11 @@ export class ProfileOverlayManager {
       this.hide();
       return;
     }
+    // 弹框在 iframe 内，宿主画布会整块盖住它；弹框关闭后下一帧自动恢复
+    if (chartPopupOpen(this.host)) {
+      this.hide();
+      return;
+    }
     const now = Date.now();
     if (now - this.lastPoll >= POLL_MS) {
       this.lastPoll = now;
@@ -434,6 +472,7 @@ export class ProfileOverlayManager {
       this.clearCanvas();
       this.show();
       this.lastSignature = '';
+      this.backingChanged = false;
       return;
     }
 
@@ -465,6 +504,10 @@ export class ProfileOverlayManager {
       Math.round(pane.height),
       Math.round(range.from),
       Math.round(range.to),
+      // 价格轴缩放/自动缩放时时间范围和画布尺寸可能都不变，必须把价格区间算进来
+      pane.range ? `${Math.round(pane.range.from * 1e8)}:${Math.round(pane.range.to * 1e8)}` : 'x',
+      // 页面缩放会改 DPR；即使 CSS 尺寸没变，也要按新的像素比重画
+      window.devicePixelRatio,
       this.barsVersion,
       liveMinute,
       this.svpVisible ? JSON.stringify(this.svpSettings) : 'x',
@@ -474,7 +517,8 @@ export class ProfileOverlayManager {
       spec.boundaryHour,
       targets.map((target) => target.draw.key).join(','),
     ].join('|');
-    if (signature === this.lastSignature) return;
+    if (signature === this.lastSignature && !this.backingChanged) return;
+    this.backingChanged = false;
     this.lastSignature = signature;
 
     const view = {
@@ -611,8 +655,14 @@ export class ProfileOverlayManager {
     const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
     const pixelWidth = Math.round(cssWidth * dpr);
     const pixelHeight = Math.round(cssHeight * dpr);
-    if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
-    if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+    if (canvas.width !== pixelWidth) {
+      canvas.width = pixelWidth;
+      this.backingChanged = true;
+    }
+    if (canvas.height !== pixelHeight) {
+      canvas.height = pixelHeight;
+      this.backingChanged = true;
+    }
     const ctx = this.ctx;
     if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 

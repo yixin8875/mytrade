@@ -185,7 +185,7 @@ export function TopBar() {
   };
 
   return (
-    <header className="material-toolbar flex h-[52px] shrink-0 items-center gap-3 border-b border-border px-3">
+    <header className="material-toolbar relative z-30 flex h-[52px] shrink-0 items-center gap-3 border-b border-border px-3">
       {/* Leading：侧栏开合 + 当前视图 */}
       <div className="flex w-[210px] shrink-0 items-center gap-2">
         <Button

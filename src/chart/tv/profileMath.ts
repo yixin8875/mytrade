@@ -256,8 +256,6 @@ export interface TpoPeriod {
 }
 
 export interface TpoProfile extends RowGrid {
-  /** 周期长度（秒），布局时用来把每个周期对到时间轴 */
-  periodSeconds: number;
   counts: number[];
   periods: TpoPeriod[];
   pocIndex: number;
@@ -342,7 +340,6 @@ export function buildTpoProfile(
 
   return {
     ...grid,
-    periodSeconds: periodSec,
     counts,
     periods,
     pocIndex,
@@ -523,8 +520,8 @@ export interface TpoLayout {
 }
 
 /**
- * TPO 布局。字母按周期的真实时间落位；放得下就逐格画字母，
- * 放不下（缩放较大或周期多）改成每行一根横向计数条，标出 POC / 价值区。
+ * TPO 布局。按 TradingView TPO 指标的样子画侧边分布：每个时段一列字母，
+ * 某时段触及的价格行写该时段字母；列太密时退化成每行计数条。
  */
 export function layoutTpo(
   profile: TpoProfile,
@@ -542,57 +539,27 @@ export function layoutTpo(
   const width = right - left;
   if (!(width >= 48)) return null;
 
-  // 每个周期的字母必须落在它真实发生的时间段上。旧实现把整段会话按
-  // 「序号 × 固定列宽」压进可视宽度，缩放后字母会和 K 线时间轴错位；
-  // 现在逐周期换算 x，只画与可视区相交的周期。
-  const periodSec = profile.periodSeconds;
-  if (!(periodSec > 0)) return null;
+  // TPO 指标画的是侧边分布：横向是时段顺序（A、B、C…），纵向是价格行，
+  // 同一价格行并排显示多个字母。列宽固定，不跟随 K 线时间轴。
+  const first = profile.periods[0];
+  const last = profile.periods[profile.periods.length - 1];
+  if (!first || !last) return null;
+  const columnCount = Math.max(1, last.index + 1);
 
-  const columns: {
-    x: number;
-    width: number;
-    letter: string;
-    lowRow: number;
-    highRow: number;
-  }[] = [];
-  let gridLeft = Number.POSITIVE_INFINITY;
-  let gridRight = Number.NEGATIVE_INFINITY;
-  for (const period of profile.periods) {
-    const periodStart = session.start + period.index * periodSec;
-    const startX0 = view.timeToX(periodStart);
-    const endX0 = view.timeToX(periodStart + periodSec);
-    if (startX0 == null || endX0 == null) continue;
-    const x = Math.min(startX0, endX0);
-    const columnWidth = Math.max(1, Math.abs(endX0 - startX0));
-    if (x + columnWidth < 0 || x > view.width) continue;
-    columns.push({
-      x,
-      width: columnWidth,
-      letter: period.letter,
-      lowRow: period.lowRow,
-      highRow: period.highRow,
-    });
-    if (x < gridLeft) gridLeft = x;
-    if (x + columnWidth > gridRight) gridRight = x + columnWidth;
-  }
-  if (columns.length === 0) return null;
-
-  const visibleLeft = Math.max(0, gridLeft);
-  const visibleRight = Math.min(view.width, gridRight);
-  const gridWidth = Math.max(1, visibleRight - visibleLeft);
-  // 边缘列可能被裁得很窄，用中位列宽判断字母放不放得下
-  const widths = columns.map((column) => column.width).sort((a, b) => a - b);
-  const cellWidth = widths[Math.floor(widths.length / 2)] ?? 10;
+  const padding = 4;
+  const available = Math.max(8, width - padding * 2);
+  const cellWidth = Math.min(11, available / columnCount);
+  const gridWidth = cellWidth * columnCount;
+  const gridLeft = options.placement === 'right' ? right - padding - gridWidth : left + padding;
 
   const firstLine = view.priceToY(profile.low + profile.rowHeight * 0.5);
   const secondLine = view.priceToY(profile.low + profile.rowHeight * 1.5);
   const rowPx =
     firstLine != null && secondLine != null ? Math.max(1, Math.abs(firstLine - secondLine)) : 10;
+  const fontSize = Math.max(6, Math.min(10, rowPx - 1.5, cellWidth - 1));
 
-  let letterCount = 0;
-  for (const column of columns) letterCount += column.highRow - column.lowRow + 1;
   // 字母/行太密，或者总格数过大：退化成计数条，避免每帧画几千个字母
-  const dense = cellWidth < 5.5 || rowPx < 6.5 || letterCount > 4000;
+  const dense = cellWidth < 5.5 || rowPx < 6.5 || profile.periods.length * profile.count > 4000;
 
   const letters: TpoLetter[] = [];
   const blocks: TpoBar[] = [];
@@ -609,7 +576,7 @@ export function layoutTpo(
       const ratio = profile.max > 0 ? clamp(count / profile.max, 0, 1) : 0;
       const barWidth = Math.max(1, ratio * gridWidth);
       blocks.push({
-        x: options.placement === 'right' ? visibleRight - barWidth : visibleLeft,
+        x: options.placement === 'right' ? right - padding - barWidth : left + padding,
         y,
         width: barWidth,
         height,
@@ -617,16 +584,15 @@ export function layoutTpo(
       });
     }
   } else {
-    for (const column of columns) {
-      const fontSize = Math.max(6, Math.min(10, rowPx - 1.5, column.width - 1));
-      for (let row = column.lowRow; row <= column.highRow; row += 1) {
+    for (const period of profile.periods) {
+      for (let row = period.lowRow; row <= period.highRow; row += 1) {
         const centerY = view.priceToY(rowCenter(profile, row));
         if (centerY == null || centerY < -rowPx || centerY > view.height + rowPx) continue;
         letters.push({
-          x: column.x,
+          x: gridLeft + period.index * cellWidth,
           y: centerY,
-          text: column.letter,
-          width: column.width,
+          text: period.letter,
+          width: cellWidth,
           height: rowPx,
           fontSize,
           poc: row === profile.pocIndex,
@@ -641,7 +607,7 @@ export function layoutTpo(
     const bottomY = view.priceToY(rowBottom(profile, lowIndex));
     if (topY == null || bottomY == null) return null;
     return {
-      x: visibleLeft,
+      x: gridLeft,
       y: Math.min(topY, bottomY),
       width: gridWidth,
       height: Math.max(1, Math.abs(topY - bottomY)),
@@ -650,14 +616,14 @@ export function layoutTpo(
 
   const lines: ProfileLine[] = [];
   const labels: ProfileLabel[] = [];
-  const labelX = options.placement === 'right' ? visibleRight - 4 : visibleLeft + 4;
+  const labelX = options.placement === 'right' ? right - 4 : left + 4;
   const align: 'left' | 'right' = options.placement === 'right' ? 'right' : 'left';
 
   if (options.showLevels) {
     const push = (price: number, kind: 'poc' | 'vah' | 'val', text: string) => {
       const y = view.priceToY(price);
       if (y == null || y < -6 || y > view.height + 6) return;
-      lines.push({ x1: visibleLeft, x2: visibleRight, y, kind });
+      lines.push({ x1: gridLeft, x2: gridLeft + gridWidth, y, kind });
       labels.push({ text: `${text} ${options.formatPrice(price)}`, x: labelX, y, align, kind });
     };
     push(profile.pocPrice, 'poc', 'POC');
