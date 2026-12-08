@@ -28,6 +28,7 @@ import { migratePineTemplate } from '../chart/tv/pineStudies';
 import { PriceLineLayer, hasSelectedDrawing, type PriceLineSpec } from '../chart/tv/priceLines';
 import { shouldPlacePrice } from '../chart/tv/placement';
 import { registerWidget, setActiveSlot } from '../chart/tv/registry';
+import { ANCHORED_VP_TOOL, AnchoredVolumeProfileManager } from '../chart/tv/anchoredVp';
 import { SessionBoxManager } from '../chart/tv/sessionBoxes';
 import { customIndicators } from '../chart/tv/studies';
 import { publishCrosshair, publishRange, subscribeRange, type RangeState } from '../chart/tv/sync';
@@ -59,6 +60,7 @@ import { makeQuickMenuProcessor } from '../chart/tv/quickMenu';
 import type {
   ChartPropertiesOverrides,
   ChartingLibraryWidgetOptions,
+  EntityId,
   IChartingLibraryWidget,
   IChartWidgetApi,
   LibrarySymbolInfo,
@@ -83,6 +85,20 @@ const DRAFT_RISK_FILL = 'rgba(239, 83, 80, 0.07)';
 const DRAFT_RISK_ACTIVE = 'rgba(239, 83, 80, 0.2)';
 const DRAFT_REWARD_FILL = 'rgba(38, 166, 154, 0.07)';
 const DRAFT_REWARD_ACTIVE = 'rgba(38, 166, 154, 0.18)';
+
+/** 当前选中的是不是固定范围成交量分布；锚定按钮只在单选它时出现 */
+function selectedProfileId(chart: IChartWidgetApi | null): EntityId | null {
+  if (!chart) return null;
+  try {
+    const selected = chart.selection().allItems();
+    if (selected.length !== 1) return null;
+    const id = selected[0] as EntityId;
+    const info = chart.getAllShapes().find((shape) => shape.id === id);
+    return info?.name === ANCHORED_VP_TOOL ? id : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * 背景、网格、坐标文字由应用主题决定。库恢复的旧图表属性优先级高于 overrides，
@@ -338,6 +354,8 @@ export function ChartPanel({
   const layerRef = useRef<PriceLineLayer | null>(null);
   /** 专业时段指标的箱体（用绘图对象画，跟指标一起出现/消失） */
   const sessionBoxesRef = useRef<SessionBoxManager | null>(null);
+  /** 锚定成交量分布：右边界跟随最新 K 线 */
+  const anchoredVpRef = useRef<AnchoredVolumeProfileManager | null>(null);
   /** 财经日历事件的竖线标注 */
   const calendarLayerRef = useRef<CalendarLayer | null>(null);
   /** Pine 指标（实验）运行时，同一张图的所有 Pine 指标共用 */
@@ -1196,7 +1214,7 @@ export function ChartPanel({
       };
       window.addEventListener('pagehide', flushOnHide);
       flushCleanupRef.current = () => window.removeEventListener('pagehide', flushOnHide);
-      // 模板 / 告警入口跟着选中画线的浮动工具栏出现，和 TradingView 原生位置一致
+      // 模板 / 告警 / 锚定入口跟着选中画线的浮动工具栏出现，和 TradingView 原生位置一致
       floatingTemplateRef.current = mountFloatingToolbarButtons(
         host,
         {
@@ -1223,6 +1241,46 @@ export function ChartPanel({
             } catch (error) {
               useApp.getState().notify('error', (error as Error).message || '创建告警失败');
             }
+          },
+          anchored: {
+            onPick: () => {
+              setTemplateSpot(null);
+              let chart: IChartWidgetApi | null = null;
+              try {
+                chart = widget.activeChart();
+              } catch {
+                chart = null;
+              }
+              const id = selectedProfileId(chart);
+              if (!id) return;
+              void anchoredVpRef.current?.toggle(id).then((next) => {
+                if (next === null) {
+                  useApp.getState().notify('error', '先选中固定范围成交量分布，且图表已连上最新 K 线');
+                } else if (next) {
+                  useApp.getState().notify('info', '已锚定：分布会跟随最新 K 线');
+                } else {
+                  useApp.getState().notify('info', '已取消锚定');
+                }
+              });
+            },
+            available: () => {
+              if (!anchoredVpRef.current) return false;
+              try {
+                return selectedProfileId(widget.activeChart()) != null;
+              } catch {
+                return false;
+              }
+            },
+            active: () => {
+              const manager = anchoredVpRef.current;
+              if (!manager) return false;
+              try {
+                const id = selectedProfileId(widget.activeChart());
+                return id != null && manager.isAnchored(id);
+              } catch {
+                return false;
+              }
+            },
           },
         },
         () => setTemplateSpot(null),
@@ -1442,6 +1500,11 @@ export function ChartPanel({
         boxes.start();
         sessionBoxesRef.current = boxes;
 
+        // 锚定成交量分布：给固定范围 VP 一个「右边界跟随最新 K 线」的开关
+        const anchoredVp = new AnchoredVolumeProfileManager(widget, slot);
+        anchoredVp.start();
+        anchoredVpRef.current = anchoredVp;
+
         // 财经日历竖线：价格锚点用当前报价，事件本身按时间定位
         const calendar = new CalendarLayer(widget, () => useApp.getState().quote?.bid ?? 0);
         calendar.start();
@@ -1529,6 +1592,8 @@ export function ChartPanel({
       layerRef.current = null;
       sessionBoxesRef.current?.dispose();
       sessionBoxesRef.current = null;
+      anchoredVpRef.current?.dispose();
+      anchoredVpRef.current = null;
       calendarLayerRef.current?.dispose();
       calendarLayerRef.current = null;
       pineRunnerRef.current?.dispose();

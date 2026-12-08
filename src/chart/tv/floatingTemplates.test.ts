@@ -39,6 +39,17 @@ function actions(onTemplates = vi.fn(), onAlert?: (button: HTMLElement) => void)
   return onAlert ? { templates: onTemplates, alert: onAlert } : { templates: onTemplates };
 }
 
+function anchored(
+  onPick = vi.fn(),
+  state: { available: boolean; active: boolean } = { available: true, active: false },
+) {
+  return {
+    onPick,
+    available: () => state.available,
+    active: () => state.active,
+  };
+}
+
 function names(doc: Document): string[] {
   return Array.from(
     doc.querySelectorAll<HTMLElement>(
@@ -145,6 +156,113 @@ describe('mountFloatingToolbarButtons', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('锚定按钮排在告警之后，按选中项状态显示与高亮', async () => {
+    const { host, doc } = setup();
+    const state = { available: false, active: false };
+    const cleanup = mountFloatingToolbarButtons(host, {
+      templates: vi.fn(),
+      alert: vi.fn(),
+      anchored: anchored(vi.fn(), state),
+    });
+    await flush();
+
+    expect(names(doc)).toEqual([
+      'templates',
+      'alert',
+      'anchored',
+      'line-tool-width',
+      'settings',
+      'lock',
+    ]);
+    const button = doc.querySelector<HTMLElement>('[data-mytrade-toolbar-button="anchored"]');
+    expect(button?.getAttribute('aria-label')).toBe('锚定成交量分布');
+    expect(button?.hidden).toBe(true);
+    expect(button?.getAttribute('aria-pressed')).toBe('false');
+
+    state.available = true;
+    state.active = true;
+    // 模拟库重绘工具栏，让观察器重新读取选中项状态
+    doc
+      .querySelector('.floating-toolbar-react-widgets')
+      ?.appendChild(doc.createElement('div'));
+    await flush();
+
+    expect(button?.hidden).toBe(false);
+    expect(button?.getAttribute('aria-pressed')).toBe('true');
+    cleanup();
+  });
+
+  it('选中项状态变化后按钮自己跟上，不依赖工具栏重绘', async () => {
+    vi.useFakeTimers();
+    try {
+      const { host, doc } = setup();
+      const state = { available: false, active: false };
+      const cleanup = mountFloatingToolbarButtons(host, {
+        templates: vi.fn(),
+        anchored: anchored(vi.fn(), state),
+      });
+      await flush();
+
+      const button = doc.querySelector<HTMLElement>('[data-mytrade-toolbar-button="anchored"]');
+      expect(button?.hidden).toBe(true);
+
+      state.available = true;
+      state.active = true;
+      vi.advanceTimersByTime(1000);
+
+      expect(button?.hidden).toBe(false);
+      expect(button?.getAttribute('aria-pressed')).toBe('true');
+      cleanup();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('点击锚定按钮回传按钮，并阻止事件冒到图表面板', async () => {
+    const { host, doc } = setup();
+    const onPick = vi.fn();
+    const parentClick = vi.fn();
+    host.addEventListener('click', parentClick);
+    const cleanup = mountFloatingToolbarButtons(host, {
+      templates: vi.fn(),
+      anchored: anchored(onPick),
+    });
+    await flush();
+
+    expect(names(doc)).toEqual([
+      'templates',
+      'anchored',
+      'line-tool-width',
+      'settings',
+      'lock',
+    ]);
+    const button = doc.querySelector<HTMLElement>('[data-mytrade-toolbar-button="anchored"]');
+    button?.click();
+
+    expect(onPick).toHaveBeenCalledWith(button);
+    expect(parentClick).not.toHaveBeenCalled();
+    cleanup();
+  });
+
+  it('查询锚定状态抛错时先把按钮藏起来', async () => {
+    const { host, doc } = setup();
+    const cleanup = mountFloatingToolbarButtons(host, {
+      templates: vi.fn(),
+      anchored: {
+        onPick: vi.fn(),
+        available: () => {
+          throw new Error('chart destroyed');
+        },
+        active: () => false,
+      },
+    });
+    await flush();
+
+    const button = doc.querySelector<HTMLElement>('[data-mytrade-toolbar-button="anchored"]');
+    expect(button?.hidden).toBe(true);
+    cleanup();
   });
 
   it('只认选中画线的那条工具栏，收藏工具工具栏不受影响', async () => {

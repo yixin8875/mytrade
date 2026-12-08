@@ -18,6 +18,8 @@ const TOOLBAR_SELECTOR = '.tv-floating-toolbar[data-name="drawing-toolbar"]';
 const GROUP_SELECTOR = '.floating-toolbar-react-widgets';
 /** 工具栏被库重绘时会短暂移除子节点，等一小会儿再判断「真的没了」 */
 const LOST_DELAY = 300;
+/** 锚定/取消锚定不会改动工具栏 DOM，靠这个间隔让按钮高亮跟上状态 */
+const ANCHORED_REFRESH_MS = 1000;
 
 export interface TemplatePanelSpot {
   left: number;
@@ -29,14 +31,25 @@ export const TEMPLATE_PANEL_WIDTH = 248;
 /** 量不到按钮时的退路：图表左上角 */
 export const TEMPLATE_PANEL_FALLBACK: TemplatePanelSpot = { left: 8, top: 44 };
 
+export interface AnchoredToolbarAction {
+  /** 点击锚定按钮：切换选中画线的锚定状态 */
+  onPick: (button: HTMLElement) => void;
+  /** 当前选中项是否可以锚定（只有固定范围成交量分布可以） */
+  available: () => boolean;
+  /** 当前选中项是否已经锚定 */
+  active: () => boolean;
+}
+
 export interface FloatingToolbarActions {
   /** 画线模板：打开保存/套用菜单 */
   templates: (button: HTMLElement) => void;
   /** 价格告警：用选中画线的价位建告警；不传则不放告警按钮（复盘页没有告警） */
   alert?: (button: HTMLElement) => void;
+  /** 锚定成交量分布：不传则不放锚定按钮 */
+  anchored?: AnchoredToolbarAction;
 }
 
-export type FloatingButtonKind = 'templates' | 'alert';
+export type FloatingButtonKind = 'templates' | 'alert' | 'anchored';
 
 /** 与原生「模板」按钮一致的 2×2 格子 + 右下角加号 */
 const TEMPLATE_ICON = [
@@ -60,6 +73,17 @@ export const ALERT_ICON = [
   '</svg>',
 ].join('');
 
+/** 锚定成交量分布：左侧锚点 + 向右展开的分布柱 */
+const ANCHOR_ICON = [
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" width="28" height="28"',
+  ' fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"',
+  ' stroke-linejoin="round" aria-hidden="true">',
+  '<path d="M6 6v17"/>',
+  '<circle cx="6" cy="6" r="1.5" fill="currentColor" stroke="none"/>',
+  '<path d="M10 10h11"/><path d="M10 15h7"/><path d="M10 20h10"/>',
+  '</svg>',
+].join('');
+
 const BUTTONS: Record<
   FloatingButtonKind,
   { label: string; title: string; icon: string }
@@ -74,6 +98,11 @@ const BUTTONS: Record<
     title: '价格告警：用选中画线的价位创建告警',
     icon: ALERT_ICON,
   },
+  anchored: {
+    label: '锚定成交量分布',
+    title: '锚定：成交量分布跟随最新 K 线（再点取消）',
+    icon: ANCHOR_ICON,
+  },
 };
 
 /** 按钮样式注入图表 iframe；同文档只插一次 */
@@ -87,6 +116,9 @@ function ensureStyle(doc: Document): void {
     'cursor:pointer;border-radius:4px;flex:0 0 auto}',
     `[${BUTTON_ATTR}]:hover,[${BUTTON_ATTR}]:focus-visible{background:rgba(128,128,128,.16);outline:none}`,
     `[${BUTTON_ATTR}]:active{background:rgba(128,128,128,.24)}`,
+    `[${BUTTON_ATTR}][hidden]{display:none}`,
+    `[${BUTTON_ATTR}][aria-pressed="true"]{background:rgba(128,128,128,.22)}`,
+    `[${BUTTON_ATTR}][aria-pressed="true"]:hover{background:rgba(128,128,128,.3)}`,
     `[${BUTTON_ATTR}] svg{display:block;width:28px;height:28px}`,
   ].join('');
   (doc.head ?? doc.documentElement).appendChild(style);
@@ -148,8 +180,28 @@ export function mountFloatingToolbarButtons(
     }, LOST_DELAY);
   };
 
+  let currentDoc: Document | null = null;
+
+  /** 锚定状态由管理器异步改动，不依赖工具栏重绘也要让按钮跟上 */
+  const refreshAnchored = () => {
+    if (disposed || !actions.anchored || !currentDoc) return;
+    const button = currentDoc.querySelector<HTMLElement>(`[${BUTTON_ATTR}="anchored"]`);
+    if (!button) return;
+    let available = false;
+    let active = false;
+    try {
+      available = actions.anchored.available();
+      active = actions.anchored.active();
+    } catch {
+      /* 图表销毁过程中查询选中项可能抛错，按钮先藏起来 */
+    }
+    button.hidden = !available;
+    button.setAttribute('aria-pressed', String(active));
+  };
+
   const stopFrame = watchChartFrame(root, (doc) => {
     if (disposed || !doc) return;
+    currentDoc = doc;
     const group = doc
       .querySelector<HTMLElement>(TOOLBAR_SELECTOR)
       ?.querySelector<HTMLElement>(GROUP_SELECTOR);
@@ -159,11 +211,18 @@ export function mountFloatingToolbarButtons(
     }
     clearLost();
     ensureStyle(doc);
-    // 和原生一致：模板按钮排最前，告警紧随其后
+    // 和原生一致：模板按钮排最前，告警紧随其后，锚定放最后
     let anchor: Element | null = null;
-    const kinds: FloatingButtonKind[] = actions.alert ? ['templates', 'alert'] : ['templates'];
+    const kinds: FloatingButtonKind[] = ['templates'];
+    if (actions.alert) kinds.push('alert');
+    if (actions.anchored) kinds.push('anchored');
     for (const kind of kinds) {
-      const handler = kind === 'templates' ? actions.templates : actions.alert;
+      const handler =
+        kind === 'templates'
+          ? actions.templates
+          : kind === 'alert'
+            ? actions.alert
+            : actions.anchored?.onPick;
       if (!handler) continue;
       let button = group.querySelector<HTMLElement>(`[${BUTTON_ATTR}="${kind}"]`);
       if (!button) {
@@ -173,11 +232,17 @@ export function mountFloatingToolbarButtons(
       }
       anchor = button;
     }
+    refreshAnchored();
   });
+
+  const anchoredTimer = actions.anchored
+    ? window.setInterval(refreshAnchored, ANCHORED_REFRESH_MS)
+    : 0;
 
   return () => {
     disposed = true;
     clearLost();
+    window.clearInterval(anchoredTimer);
     stopFrame();
     try {
       root
