@@ -72,15 +72,16 @@ class WorkerRisk:
         login = self._login()
 
         history_ok = True
+        raw: Any = ()
         deals: list[Any] = []
         try:
             raw = mt5.history_deals_get(
                 datetime.now() - timedelta(days=3), datetime.now() + timedelta(days=2)
-            )
-            if raw:
-                deals = [d for d in raw if int(getattr(d, "time", 0)) >= day_start]
+            ) or ()
+            deals = [d for d in raw if int(getattr(d, "time", 0)) >= day_start]
         except Exception:  # noqa: BLE001 - 读不到不能当成「今日没亏」，交给闸门兜底
             history_ok = False
+            raw = ()
             deals = []
 
         # 0/1 是买卖成交；7..11 是独立佣金/隔夜费，计入已实现成本但不计入开仓次数
@@ -107,32 +108,68 @@ class WorkerRisk:
         remaining = max(0.0, limit - daily_loss) if limit > 0 else 0.0
 
         entries = [d for d in trades if int(getattr(d, "entry", 0)) == 0]
-        closed = sorted(
-            (d for d in trades if int(getattr(d, "entry", 0)) in (1, 3)),
-            key=lambda d: int(getattr(d, "time", 0)),
-        )
-        consecutive = 0
-        for deal in reversed(closed):
-            net = (
-                float(deal.profit)
-                + float(deal.swap)
-                + float(deal.commission)
-                + float(getattr(deal, "fee", 0) or 0)
+
+        # 按持仓聚合平仓成交：分批止盈 / 剩余保本会产生多张成交，逐笔判亏
+        # 会把「先止盈后保本小亏」的盈利单误判成亏损；未平完的持仓不算一笔。
+        groups: dict[object, dict] = {}
+        for index, deal in enumerate(raw):
+            kind = int(getattr(deal, "type", 2))
+            if kind in EXTERNAL_FLOW_TYPES:
+                continue
+            position_id = int(getattr(deal, "position_id", 0) or 0)
+            item = groups.setdefault(
+                position_id or f"deal-{index}",
+                {
+                    "positionId": position_id,
+                    "net": 0.0,
+                    "volumeIn": 0.0,
+                    "volumeOut": 0.0,
+                    "exits": 0,
+                    "closeAt": 0,
+                },
             )
-            if net < 0:
-                consecutive += 1
-            else:
+            item["net"] += _deal_net(deal)
+            if kind < 2:
+                entry_kind = int(getattr(deal, "entry", 0) or 0)
+                volume = float(getattr(deal, "volume", 0) or 0)
+                if entry_kind == 0:
+                    item["volumeIn"] += volume
+                elif entry_kind in (1, 3):
+                    item["volumeOut"] += volume
+                    item["exits"] += 1
+                    item["closeAt"] = max(
+                        item["closeAt"], int(getattr(deal, "time", 0) or 0)
+                    )
+        closed = [
+            item
+            for item in groups.values()
+            if item["exits"]
+            and item["volumeOut"] + 1e-9 >= item["volumeIn"]
+            and item["closeAt"] >= day_start
+        ]
+        closed.sort(key=lambda item: item["closeAt"])
+
+        # 小额亏损只算保本：不累计连亏，也不把已有连亏清零。
+        ignore_under = float(limits.get("ignore_loss_under") or 0)
+        consecutive = 0
+        last_loss_at = 0
+        for item in reversed(closed):
+            net = float(item["net"])
+            if net >= 0:
                 break
+            if ignore_under > 0 and -net < ignore_under:
+                continue
+            consecutive += 1
+            if not last_loss_at:
+                last_loss_at = int(item["closeAt"])
 
         cooldown_until = 0
         if (
             limits["max_consecutive_losses"]
             and consecutive >= limits["max_consecutive_losses"]
-            and closed
+            and last_loss_at
         ):
-            cooldown_until = int(getattr(closed[-1], "time", 0)) + int(
-                limits["cooldown_minutes"] * 60
-            )
+            cooldown_until = last_loss_at + int(limits["cooldown_minutes"] * 60)
         now = self._server_now()
         cooldown_remaining = max(0, cooldown_until - now) if cooldown_until else 0
 

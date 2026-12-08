@@ -69,6 +69,7 @@ CONFIG_FIELDS = (
     "max_trades_per_day",
     "max_consecutive_losses",
     "cooldown_minutes",
+    "ignore_loss_under",
     "max_spread_points",
 )
 

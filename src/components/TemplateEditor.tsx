@@ -5,6 +5,7 @@ import { useApp } from '../store/useApp';
 import {
   DEFAULT_TEMPLATE,
   MAX_TEMPLATE_STEPS,
+  appendBreakevenStep,
   fmtNum,
   nextTemplateStepPercent,
   normalizeTemplateSteps,
@@ -219,6 +220,11 @@ export function TemplateEditor({
     updateTemplate(template.id, { steps });
   };
 
+  /** 追加一条只移保本的阶段：到 R 不平仓，只把止损移到开仓价 */
+  const addBreakevenStep = () => {
+    updateTemplate(template.id, { steps: appendBreakevenStep(template.steps) });
+  };
+
   const removeStep = (index: number) => {
     updateTemplate(template.id, {
       steps: template.steps.filter((_, i) => i !== index),
@@ -341,8 +347,8 @@ export function TemplateEditor({
             <div className={cn('text-[13px]', styles.ink)}>分批止盈</div>
             {!compact && (
               <div className={cn('mt-1 text-[11px] leading-relaxed', styles.muted)}>
-                到某个 R 时平掉开仓手数的一部分，比例可逐档不同；合计不足 100% 的部分留给
-                最终止盈，超过 100% 时按比例缩放。按 R 从小到大执行。
+                到某个 R 时平掉开仓手数的一部分，比例留空则不平仓、只把止损移到开仓价；
+                合计不足 100% 的部分留给最终止盈，超过 100% 时按比例缩放。按 R 从小到大执行。
               </div>
             )}
           </div>
@@ -356,6 +362,20 @@ export function TemplateEditor({
               className="h-7 px-2 text-[11px] font-normal text-muted-foreground"
             >
               均分
+            </Button>
+            <Button
+              variant="outline"
+              size="xs"
+              onClick={addBreakevenStep}
+              disabled={template.steps.length >= MAX_TEMPLATE_STEPS}
+              title={
+                template.steps.length >= MAX_TEMPLATE_STEPS
+                  ? `最多 ${MAX_TEMPLATE_STEPS} 个阶段`
+                  : '添加一个只移保本的阶段：到 R 时不平仓，只把止损移到开仓价'
+              }
+              className="h-7 shrink-0 px-2.5 text-[11px] font-normal"
+            >
+              只移保本
             </Button>
             <Button
               variant="outline"
@@ -412,15 +432,15 @@ export function TemplateEditor({
                 }}
                 className={cn(styles.field, 'w-14 text-right')}
               />
-              <span className={styles.muted}>R 时平</span>
+              <span className={styles.muted}>R 时</span>
               <input
                 type="number"
                 min={1}
                 max={99}
                 step={5}
                 value={draft.closePercent}
-                placeholder="—"
-                title="占开仓手数的百分比；留空 = 只动止损"
+                placeholder="留空"
+                title="占开仓手数的百分比；留空 = 不平仓，只把止损移到开仓价"
                 onChange={(event) => {
                   const value = event.target.value;
                   setDrafts((list) =>
@@ -438,6 +458,11 @@ export function TemplateEditor({
                 className={cn(styles.field, 'w-14 text-right')}
               />
               <span className={styles.muted}>%</span>
+              {draft.closePercent.trim() === '' && (
+                <span className="rounded bg-brand/10 px-1 py-px text-[11px] text-brand">
+                  只移保本
+                </span>
+              )}
               <label className={cn('flex items-center gap-1.5', styles.secondary)}>
                 <Checkbox
                   checked={draft.moveBreakeven}

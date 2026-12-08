@@ -24,6 +24,8 @@ export interface PlanDraft {
   ticket: number;
   price: number;
   percent: string;
+  /** 只移保本：不平仓，触发价到就把止损移到开仓价 */
+  moveOnly?: boolean;
 }
 
 /** 草稿档在预估手数时使用的临时 step（不会被提交） */
@@ -31,8 +33,8 @@ export function draftStep(draft: PlanDraft): PositionPlanStep {
   return {
     id: '__draft__',
     price: draft.price,
-    closePercent: Number(draft.percent),
-    moveBreakeven: false,
+    closePercent: draft.moveOnly ? null : Number(draft.percent),
+    moveBreakeven: draft.moveOnly === true,
     done: false,
     skipped: false,
     atR: null,
@@ -47,30 +49,48 @@ export function buildPlanDraft(
   position: Position,
   info: SymbolInfo | undefined,
   plan: PositionPlan | null | undefined,
-  options: { price?: number; currentPrice?: number | null } = {},
+  options: { price?: number; currentPrice?: number | null; moveOnly?: boolean } = {},
 ): { draft: PlanDraft } | { error: string } {
   if ((plan?.steps.length ?? 0) >= MAX_PLAN_STEPS) {
     return { error: `最多添加 ${MAX_PLAN_STEPS} 档分批止盈` };
   }
-  if (position.volume <= (info?.minVolume ?? 0.01) + 1e-9) {
-    return { error: '仓位已是最小手数，无法分批' };
-  }
-  const percent = suggestedStepPercent(position, plan);
-  if (percent < 1) {
-    return {
-      error:
-        remainingPlanBudget(plan) == null
-          ? '剩余可分配比例已用满，请先调整或删除现有档位'
-          : '剩余比例不足，无法再加一档',
-    };
+  const moveOnly = options.moveOnly === true;
+  let percent: number | null = null;
+  if (!moveOnly) {
+    if (position.volume <= (info?.minVolume ?? 0.01) + 1e-9) {
+      return { error: '仓位已是最小手数，无法分批' };
+    }
+    percent = suggestedStepPercent(position, plan);
+    if (percent < 1) {
+      return {
+        error:
+          remainingPlanBudget(plan) == null
+            ? '剩余可分配比例已用满，请先调整或删除现有档位'
+            : '剩余比例不足，无法再加一档',
+      };
+    }
   }
   const price =
     options.price != null && Number.isFinite(options.price)
       ? roundToTick(options.price, info)
       : nextStepPrice(position, plan, info, options.currentPrice);
-  const problem = validatePlanStep({ price, closePercent: percent }, position, plan, info);
+  const problem = validatePlanStep(
+    { price, closePercent: percent },
+    position,
+    plan,
+    info,
+    undefined,
+    moveOnly,
+  );
   if (problem) return { error: problem };
-  return { draft: { ticket: position.ticket, price, percent: String(percent) } };
+  return {
+    draft: {
+      ticket: position.ticket,
+      price,
+      percent: moveOnly ? '' : String(percent),
+      ...(moveOnly ? { moveOnly: true } : {}),
+    },
+  };
 }
 
 /** 预览里的手数：把草稿档和其它档位一起估算，只读不提交 */
@@ -79,7 +99,7 @@ export function planDraftLots(
   draft: PlanDraft,
   info?: SymbolInfo,
 ): PlanLotEstimate | null {
-  if (draft.ticket !== position.ticket) return null;
+  if (draft.ticket !== position.ticket || draft.moveOnly) return null;
   const percent = Number(draft.percent);
   if (!Number.isFinite(percent) || percent <= 0 || percent > 99) return null;
   const { rows } = estimateStepLots(
@@ -99,13 +119,17 @@ export function planDraftProblem(
   info?: SymbolInfo,
 ): string | null {
   if (draft.ticket !== position.ticket) return '找不到对应的持仓';
+  const moveOnly = draft.moveOnly === true;
   const problem = validatePlanStep(
-    { price: draft.price, closePercent: Number(draft.percent) },
+    { price: draft.price, closePercent: moveOnly ? null : Number(draft.percent) },
     position,
     position.plan ?? null,
     info,
+    undefined,
+    moveOnly,
   );
   if (problem) return problem;
+  if (moveOnly) return null;
   const preview = planDraftLots(position, draft, info);
   if (!preview || preview.skipped || preview.lots <= 0) return '这一档按当前手数拆不开';
   return null;

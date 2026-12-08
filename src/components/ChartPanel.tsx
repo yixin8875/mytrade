@@ -663,14 +663,18 @@ export function ChartPanel({
       await gateway.call('position.plan.add', {
         ticket: position.ticket,
         price: draft.price,
-        closePercent: percent,
+        ...(draft.moveOnly
+          ? { closePercent: null, moveBreakeven: true }
+          : { closePercent: percent }),
         breakevenOffsetPoints: state.breakevenOffset,
         rebalance: false,
       });
       state.setPlanDraft(null);
       notify(
         'success',
-        `已添加分批：${fmtPrice(draft.price, symbolInfo?.digits ?? digits)}，平 ${percent}%`,
+        draft.moveOnly
+          ? `已添加只移保本：${fmtPrice(draft.price, symbolInfo?.digits ?? digits)}`
+          : `已添加分批：${fmtPrice(draft.price, symbolInfo?.digits ?? digits)}，平 ${percent}%`,
       );
     } catch (error) {
       notify('error', (error as Error).message);
@@ -1046,7 +1050,11 @@ export function ChartPanel({
           : '';
       const r = stepAtR(draftStep(draft), position, position.plan ?? null);
       const rText = r != null ? ` · ${r.toFixed(1)}R` : '';
-      const percentText = Number.isFinite(percent) ? `${percent}%` : '比例无效';
+      const percentText = draft.moveOnly
+        ? '只移保本'
+        : Number.isFinite(percent)
+          ? `${percent}%`
+          : '比例无效';
       const submitting = planSubmitting === position.ticket;
       chips.push({
         key: `plan-draft:${position.ticket}`,

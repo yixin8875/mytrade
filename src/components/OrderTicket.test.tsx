@@ -230,6 +230,35 @@ describe('OrderTicket 下单模式', () => {
     expect(useApp.getState().risk.value).toBe(1.5);
   });
 
+  it('模板栏只负责切换，不再提供编辑、新建或默认启用入口', async () => {
+    const user = userEvent.setup();
+    useApp.setState({
+      templates: [
+        {
+          id: 'a',
+          name: 'A模板',
+          riskMode: 'percent',
+          riskPercent: 0.5,
+          riskAmount: 100,
+          rewardR: 2,
+          steps: [],
+          autoApply: false,
+        },
+      ],
+      activeTemplateId: 'a',
+      templateArmed: false,
+    });
+    render(<OrderTicket />);
+
+    expect(screen.queryByTitle('编辑当前模板：风险 %、止盈 R、分批止盈')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: /A模板/ }));
+    const menu = document.querySelector('[data-modal]') as HTMLElement;
+    expect(within(menu).queryByText('新建模板')).toBeNull();
+    expect(within(menu).queryByText(/下单默认启用/)).toBeNull();
+    expect(within(menu).getByText('管理模板（设置页）')).toBeInTheDocument();
+  });
+
   it('挂单按价格推导限价 / 停损，点差内价格禁止提交', async () => {
     const user = userEvent.setup();
     render(<OrderTicket />);

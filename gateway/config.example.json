@@ -24,6 +24,7 @@
   "max_trades_per_day": 8,
   "max_consecutive_losses": 3,
   "cooldown_minutes": 30,
+  "ignore_loss_under": 5.0,
   "discipline_mode": "off",
   "discipline_playbook": "",
   "discipline_require_reason": false,

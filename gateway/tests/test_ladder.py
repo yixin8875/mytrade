@@ -271,6 +271,51 @@ def test_add_rejects_bad_percent(monkeypatch):
         assert exc.value.code == "BAD_PERCENT"
 
 
+def test_add_move_only_step_needs_no_percent(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+
+    out = worker._plan_add(
+        {"ticket": 11, "price": 1.15, "closePercent": None, "moveBreakeven": True}
+    )
+
+    step = out["plan"]["steps"][0]
+    assert step["closePercent"] is None
+    assert step["moveBreakeven"] is True
+    assert worker.store.payload("position.plan.add")["closePercent"] is None
+
+
+def test_add_rejects_step_without_close_or_breakeven(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+
+    with pytest.raises(GatewayError) as exc:
+        worker._plan_add({"ticket": 11, "price": 1.15})
+
+    assert exc.value.code == "BAD_PERCENT"
+
+
+def test_update_can_clear_percent_for_breakeven_only(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+    seed_plan(worker)
+
+    out = worker._plan_update(
+        {"ticket": 11, "stepId": "step1", "closePercent": None, "moveBreakeven": True}
+    )
+
+    step = out["plan"]["steps"][0]
+    assert step["closePercent"] is None
+    assert step["moveBreakeven"] is True
+
+
+def test_update_rejects_clearing_percent_without_breakeven(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+    seed_plan(worker)
+
+    with pytest.raises(GatewayError) as exc:
+        worker._plan_update({"ticket": 11, "stepId": "step1", "closePercent": None})
+
+    assert exc.value.code == "BAD_PERCENT"
+
+
 def test_add_rejects_unknown_ticket(monkeypatch):
     worker, _, _ = make_worker(monkeypatch, positions=[])
 

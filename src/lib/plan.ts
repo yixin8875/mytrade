@@ -294,6 +294,7 @@ export function nextStepPrice(
 /**
  * 添加/修改一档时的本地校验，规则与服务端一致：
  * 盈利方向、早于最终止盈、不与其它档同价、比例 1–99、合计 ≤100。
+ * moveOnly = 只移保本档：不填比例，跳过比例与预算校验。
  */
 export function validatePlanStep(
   input: PlanStepInput,
@@ -301,10 +302,11 @@ export function validatePlanStep(
   plan: PositionPlan | null | undefined,
   info?: SymbolInfo,
   excludeStepId?: string,
+  moveOnly = false,
 ): string | null {
   if (!Number.isFinite(input.price) || input.price <= 0) return '触发价无效';
   const percent = input.closePercent;
-  if (percent == null || !isValidPlanPercent(percent)) {
+  if (!moveOnly && (percent == null || !isValidPlanPercent(percent))) {
     return '平仓比例需在 1–99% 之间';
   }
   const side = planSide(position, plan);
@@ -316,7 +318,12 @@ export function validatePlanStep(
     return '该档在最终止盈之后，不会触发';
   }
   // 新口径按开仓手数计比例：已完成档位已经消耗预算，skipped 没有实际平仓
-  if (plan?.volumeBase !== 'remaining' && percent > planPercentLimit(plan, excludeStepId) + 0.0001) {
+  if (
+    !moveOnly &&
+    percent != null &&
+    plan?.volumeBase !== 'remaining' &&
+    percent > planPercentLimit(plan, excludeStepId) + 0.0001
+  ) {
     return '各档合计不能超过 100%';
   }
   // 已完成/已跳过的价位也算占用：新档不能再放在走过的位置上

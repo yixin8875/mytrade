@@ -166,6 +166,70 @@ describe('TradeDock', () => {
     );
   });
 
+  it('只移保本档提交空比例并勾上保本', async () => {
+    const plan: PositionPlan = {
+      entry: 2000,
+      risk: 10,
+      side: 'buy',
+      initialVolume: 0.1,
+      volumeBase: 'initial',
+      steps: [],
+      source: 'manual',
+    };
+    useApp.setState({ positions: [{ ...POSITION, plan }] });
+    const call = vi.spyOn(gateway, 'call').mockResolvedValue({});
+    const user = userEvent.setup();
+    render(<TradeDock />);
+
+    await user.click(screen.getByText('XAUUSD'));
+    await user.click(screen.getByRole('button', { name: /只移保本/ }));
+
+    expect(screen.getByLabelText('新增分批预览')).toBeInTheDocument();
+    expect(screen.getByText('只移保本', { selector: 'span' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '确认' }));
+
+    const adds = call.mock.calls.filter(([method]) => method === 'position.plan.add');
+    expect(adds).toHaveLength(1);
+    expect(adds[0][1]).toMatchObject({
+      ticket: 1,
+      closePercent: null,
+      moveBreakeven: true,
+      rebalance: false,
+    });
+    expect(useApp.getState().toast?.text).toMatch(/已添加只移保本/);
+  });
+
+  it('只移保本档显示文字而不是空比例输入框', async () => {
+    const plan: PositionPlan = {
+      entry: 2000,
+      risk: 10,
+      side: 'buy',
+      initialVolume: 0.1,
+      volumeBase: 'initial',
+      steps: [
+        {
+          id: 'be',
+          price: 2015,
+          closePercent: null,
+          moveBreakeven: true,
+          done: false,
+          skipped: false,
+          atR: 1.5,
+        },
+      ],
+      source: 'template',
+    };
+    useApp.setState({ positions: [{ ...POSITION, plan }] });
+    const user = userEvent.setup();
+    render(<TradeDock />);
+
+    await user.click(screen.getByText('XAUUSD'));
+
+    expect(screen.getByText('只移保本')).toBeInTheDocument();
+    expect(screen.queryByLabelText('2015.00000 分批比例')).toBeNull();
+  });
+
   it('加档只新增这一档，不改动已有档位', async () => {
     const plan: PositionPlan = {
       entry: 2000,

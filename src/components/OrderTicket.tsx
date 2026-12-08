@@ -46,11 +46,9 @@ export function OrderTicket() {
   const template = useApp(activeTemplate);
   const templates = useApp((s) => s.templates);
   const setActiveTemplate = useApp((s) => s.setActiveTemplate);
-  const createTemplate = useApp((s) => s.createTemplate);
   const templateArmed = useApp((s) => s.templateArmed);
   const setTemplateArmed = useApp((s) => s.setTemplateArmed);
   const armDefaultTemplate = useApp((s) => s.armDefaultTemplate);
-  const setAutoApply = useApp((s) => s.setAutoApply);
   const riskStatus = useApp((s) => s.riskStatus);
   const setPage = useApp((s) => s.setPage);
   const setSettingsSection = useApp((s) => s.setSettingsSection);
@@ -254,17 +252,6 @@ export function OrderTicket() {
     if (draft.active) {
       notify('info', `已切换到「${next.name}」：${templateSummary(next, currency)}`);
     }
-  };
-
-  /** 模板栏菜单里快速切换「下单默认启用」 */
-  const toggleAutoApply = () => {
-    setAutoApply(template.autoApply ? null : template.id);
-    notify(
-      'info',
-      template.autoApply
-        ? '已取消下单默认模板，新开单不再自动启用'
-        : `「${template.name}」将作为下单默认模板`,
-    );
   };
 
   const restoreTemplateRisk = () => {
@@ -659,12 +646,7 @@ export function OrderTicket() {
           disabled={!info}
           onApply={applyTemplate}
           onSelect={selectTemplate}
-          onCreate={() => {
-            createTemplate();
-            notify('info', '已新建空白模板，可点铅笔编辑');
-          }}
           onOpenSettings={openTemplateSettings}
-          onToggleDefault={toggleAutoApply}
           onRestoreRisk={restoreTemplateRisk}
           onUseTemplateTp={() => {
             setTpTouched(false);

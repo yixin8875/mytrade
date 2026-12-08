@@ -118,6 +118,18 @@ export function templateTpTarget({
 }
 
 /**
+ * 追加一条「只移保本」阶段：到 R 时不平仓，只把止损移到开仓价。
+ * 新阶段不占平仓预算，R 默认接在最后一档之后。
+ */
+export function appendBreakevenStep(steps: TemplateStep[]): TemplateStep[] {
+  const last = steps[steps.length - 1];
+  return normalizeTemplateSteps([
+    ...steps,
+    { atR: last ? last.atR + 1 : 1, closePercent: null, moveBreakeven: true },
+  ]);
+}
+
+/**
  * 新加阶段的默认比例：不改动已有阶段，只把「100 − 已分配」在
  * 新阶段和最终止盈（模板 rewardR > 0 时）之间平分；不足 1% 时留空（只移保本）。
  */

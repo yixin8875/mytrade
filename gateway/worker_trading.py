@@ -1971,13 +1971,21 @@ class WorkerTrading:
             raise GatewayError("PLAN_LIMIT", f"分批止盈最多 {MAX_PLAN_STEPS} 档")
         info = self._ensure_symbol(position.symbol)
         price = self._validate_plan_price(plan, position, info, p.get("price"))
+        raw_percent = p.get("closePercent")
+        move_breakeven = bool(p.get("moveBreakeven"))
+        # 只移保本档不填比例；两者都为空时这档没有任何动作，直接拒绝
+        empty_percent = raw_percent is None or raw_percent == ""
+        if empty_percent and not move_breakeven:
+            raise GatewayError("BAD_PERCENT", "阶段至少要平仓或移到保本")
         rebalance = (
             bool(p.get("rebalance"))
+            and not empty_percent
             and str(plan.get("volumeBase") or "remaining") == "initial"
         )
         has_tp = False
         step_shares = 0
         budget = 0.0
+        percent: float | None
         if rebalance:
             active_close = self._plan_active_close_steps(plan)
             budget = max(0.0, 100.0 - self._plan_used_percent(plan))
@@ -1990,15 +1998,17 @@ class WorkerTrading:
             # 同一个 RPC 内先把已有未完成平仓档改成目标比例，再追加新档
             for item in active_close:
                 item["closePercent"] = percent
+        elif empty_percent:
+            percent = None
         else:
-            percent = self._validate_plan_percent(p.get("closePercent"))
+            percent = self._validate_plan_percent(raw_percent)
             self._validate_plan_total(plan, percent)
         step = {
             "id": uuid.uuid4().hex[:8],
             "price": price,
             "atR": None,
             "closePercent": percent,
-            "moveBreakeven": bool(p.get("moveBreakeven")),
+            "moveBreakeven": move_breakeven,
             "done": False,
             "skipped": False,
         }
@@ -2051,12 +2061,19 @@ class WorkerTrading:
             step["price"] = self._validate_plan_price(
                 plan, position, info, p.get("price"), step_id=step_id
             )
-        if "closePercent" in p and p.get("closePercent") is not None:
-            percent = self._validate_plan_percent(p.get("closePercent"))
-            self._validate_plan_total(plan, percent, step_id)
-            step["closePercent"] = percent
         if "moveBreakeven" in p:
             step["moveBreakeven"] = bool(p.get("moveBreakeven"))
+        if "closePercent" in p:
+            raw_percent = p.get("closePercent")
+            if raw_percent is None or raw_percent == "":
+                # 清空比例 = 把这档改成只移保本；没有保本动作的空档不允许存在
+                if not bool(step.get("moveBreakeven")):
+                    raise GatewayError("BAD_PERCENT", "清空平仓比例前请先勾选移到保本")
+                step["closePercent"] = None
+            else:
+                percent = self._validate_plan_percent(raw_percent)
+                self._validate_plan_total(plan, percent, step_id)
+                step["closePercent"] = percent
         plan["steps"] = self._sort_plan_steps(steps, plan)
         self._save_auto_be()
         self._poll_trade_state()

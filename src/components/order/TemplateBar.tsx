@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, Pencil, Plus, Settings2, Star } from 'lucide-react';
+import { Check, ChevronDown, Settings2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { fmtMoney, fmtPrice } from '../../lib/format';
 import { fmtNum, templateSummary } from '../../lib/template';
 import type { RiskSettings, TradeSizing, TradeTemplate } from '../../gateway/types';
 import { Button } from '../ui/button';
-import { TemplateEditor } from '../TemplateEditor';
 
 export function TemplateBar({
   template,
@@ -27,9 +26,7 @@ export function TemplateBar({
   disabled,
   onApply,
   onSelect,
-  onCreate,
   onOpenSettings,
-  onToggleDefault,
   onRestoreRisk,
   onUseTemplateTp,
 }: {
@@ -52,44 +49,38 @@ export function TemplateBar({
   disabled: boolean;
   onApply: () => void;
   onSelect: (id: string) => void;
-  onCreate: () => void;
   onOpenSettings: () => void;
-  /** 把当前模板设为/取消「下单默认启用」 */
-  onToggleDefault: () => void;
   onRestoreRisk: () => void;
   onUseTemplateTp: () => void;
 }) {
-  /** 下拉与票内编辑弹层互斥；点外部或 Esc 关闭 */
+  /** 模板下拉：点外部或 Esc 关闭 */
   const [templateMenu, setTemplateMenu] = useState(false);
-  const [editorOpen, setEditorOpen] = useState(false);
   const templateWrapRef = useRef<HTMLDivElement>(null);
 
-  // 点模板栏外面关闭下拉/编辑器；点栏内的输入框不关闭
+  // 点模板栏外面关闭下拉；点栏内的按钮不关闭
   useEffect(() => {
-    if (!templateMenu && !editorOpen) return;
+    if (!templateMenu) return;
     const onDown = (event: MouseEvent) => {
       if (templateWrapRef.current?.contains(event.target as Node)) return;
       setTemplateMenu(false);
-      setEditorOpen(false);
     };
     window.addEventListener('mousedown', onDown);
     return () => window.removeEventListener('mousedown', onDown);
-  }, [templateMenu, editorOpen]);
+  }, [templateMenu]);
 
-  // Esc 只关闭模板下拉/编辑器，不取消草稿。
+  // Esc 只关闭模板下拉，不取消草稿。
   // 全局快捷键监听在 window 上，这里挂 document 捕获阶段，先截住事件。
   useEffect(() => {
-    if (!templateMenu && !editorOpen) return;
+    if (!templateMenu) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
       event.stopPropagation();
       setTemplateMenu(false);
-      setEditorOpen(false);
     };
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
-  }, [templateMenu, editorOpen]);
+  }, [templateMenu]);
 
   return (
     <div className="relative" ref={templateWrapRef}>
@@ -97,10 +88,7 @@ export function TemplateBar({
         <Button
           variant="outline"
           size="sm"
-          onClick={() => {
-            setTemplateMenu((open) => !open);
-            setEditorOpen(false);
-          }}
+          onClick={() => setTemplateMenu((open) => !open)}
           title={planTitle}
           aria-haspopup="listbox"
           aria-expanded={templateMenu}
@@ -140,19 +128,6 @@ export function TemplateBar({
           className="h-9 w-[62px] shrink-0 text-[13px]"
         >
           {armed ? '已启用' : '启用'}
-        </Button>
-        <Button
-          variant={editorOpen ? 'secondary' : 'outline'}
-          size="icon-sm"
-          onClick={() => {
-            setEditorOpen((open) => !open);
-            setTemplateMenu(false);
-          }}
-          title="编辑当前模板：风险 %、止盈 R、分批止盈"
-          aria-label="编辑当前模板"
-          className="h-9 w-9 shrink-0"
-        >
-          <Pencil size={13} strokeWidth={1.7} />
         </Button>
       </div>
 
@@ -199,34 +174,6 @@ export function TemplateBar({
           <button
             onClick={() => {
               setTemplateMenu(false);
-              onCreate();
-            }}
-            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          >
-            <Plus size={13} strokeWidth={1.8} />
-            新建模板
-          </button>
-          <button
-            onClick={() => {
-              setTemplateMenu(false);
-              onToggleDefault();
-            }}
-            className={cn(
-              'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] transition-colors hover:bg-accent hover:text-foreground',
-              template.autoApply ? 'text-brand' : 'text-muted-foreground',
-            )}
-          >
-            <Star
-              size={13}
-              strokeWidth={1.6}
-              fill={template.autoApply ? 'currentColor' : 'none'}
-            />
-            {template.autoApply ? '取消下单默认启用' : '设为下单默认启用'}
-          </button>
-          <button
-            onClick={() => {
-              setTemplateMenu(false);
-              setEditorOpen(false);
               onOpenSettings();
             }}
             className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
@@ -234,28 +181,6 @@ export function TemplateBar({
             <Settings2 size={13} strokeWidth={1.6} />
             管理模板（设置页）
           </button>
-        </div>
-      )}
-
-      {editorOpen && (
-        <div
-          data-modal
-          className="absolute left-0 right-0 top-full z-30 mt-1 max-h-[70vh] overflow-y-auto rounded-xl border border-border bg-popover p-3 shadow-lg/5"
-        >
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="truncate text-[13px] font-medium text-foreground">
-              编辑「{template.name}」
-            </span>
-            <Button
-              variant="outline"
-              size="xs"
-              onClick={() => setEditorOpen(false)}
-              className="h-6 shrink-0 px-2 text-[11px] font-normal"
-            >
-              完成
-            </Button>
-          </div>
-          <TemplateEditor templateId={template.id} tone="tv" compact />
         </div>
       )}
 

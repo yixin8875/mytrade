@@ -169,6 +169,7 @@ const CONFIG: GatewayConfig = {
   max_trades_per_day: 10,
   max_consecutive_losses: 3,
   cooldown_minutes: 30,
+  ignore_loss_under: 5,
   trade_mode: 'demo',
   allow_live: false,
   deviation_points: 20,

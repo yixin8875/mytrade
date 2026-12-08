@@ -89,6 +89,8 @@ def deal(
     swap: float = 0.0,
     commission: float = 0.0,
     fee: float = 0.0,
+    position_id: int = 0,
+    volume: float = 0.0,
 ) -> types.SimpleNamespace:
     return types.SimpleNamespace(
         time=ts,
@@ -98,6 +100,8 @@ def deal(
         swap=swap,
         commission=commission,
         fee=fee,
+        position_id=position_id,
+        volume=volume,
     )
 
 
@@ -555,6 +559,145 @@ def test_盈利打断连亏计数(monkeypatch):
 
     assert risk["consecutiveLosses"] == 2
     assert risk["canTrade"] is True
+
+
+def test_小额亏损不累计也不清零连亏(monkeypatch):
+    worker, _, _ = make_worker(
+        monkeypatch,
+        deals=[
+            deal(NOW - 400, entry=1, profit=-100),
+            deal(NOW - 300, entry=1, profit=-4),
+            deal(NOW - 200, entry=1, profit=-100),
+        ],
+        limits={
+            "max_consecutive_losses": 3,
+            "daily_loss_pct": 0.0,
+            "ignore_loss_under": 5.0,
+        },
+    )
+
+    risk = worker._compute_risk()
+
+    assert risk["consecutiveLosses"] == 2
+    assert risk["canTrade"] is True
+
+
+def test_小额亏损不清零已有连亏(monkeypatch):
+    worker, _, _ = make_worker(
+        monkeypatch,
+        deals=[
+            deal(NOW - 500, entry=1, profit=-100),
+            deal(NOW - 400, entry=1, profit=-100),
+            deal(NOW - 300, entry=1, profit=-4),
+            deal(NOW - 200, entry=1, profit=-100),
+        ],
+        limits={
+            "max_consecutive_losses": 3,
+            "daily_loss_pct": 0.0,
+            "ignore_loss_under": 5.0,
+        },
+    )
+
+    risk = worker._compute_risk()
+
+    assert risk["consecutiveLosses"] == 3
+    assert risk["cooldownUntil"] == NOW - 200 + 1800
+    assert risk["canTrade"] is False
+
+
+def test_小额亏损豁免严格小于阈值(monkeypatch):
+    worker, _, _ = make_worker(
+        monkeypatch,
+        deals=[
+            deal(NOW - 300, entry=1, profit=-4.99),
+            deal(NOW - 200, entry=1, profit=-5),
+        ],
+        limits={
+            "max_consecutive_losses": 3,
+            "daily_loss_pct": 0.0,
+            "ignore_loss_under": 5.0,
+        },
+    )
+
+    risk = worker._compute_risk()
+
+    assert risk["consecutiveLosses"] == 1
+
+
+def test_分批平仓按整笔净额判定(monkeypatch):
+    worker, _, _ = make_worker(
+        monkeypatch,
+        deals=[
+            deal(NOW - 300, entry=0, position_id=7, volume=1.0),
+            deal(NOW - 200, entry=1, position_id=7, volume=0.5, profit=50),
+            deal(NOW - 100, entry=1, position_id=7, volume=0.5, profit=-8),
+        ],
+        limits={
+            "max_consecutive_losses": 3,
+            "daily_loss_pct": 0.0,
+            "ignore_loss_under": 5.0,
+        },
+    )
+
+    risk = worker._compute_risk()
+
+    assert risk["consecutiveLosses"] == 0
+    assert risk["canTrade"] is True
+
+
+def test_未平完的持仓不计入连亏(monkeypatch):
+    worker, _, _ = make_worker(
+        monkeypatch,
+        deals=[
+            deal(NOW - 300, entry=0, position_id=8, volume=1.0),
+            deal(NOW - 200, entry=1, position_id=8, volume=0.5, profit=-50),
+        ],
+        limits={
+            "max_consecutive_losses": 3,
+            "daily_loss_pct": 0.0,
+            "ignore_loss_under": 5.0,
+        },
+    )
+
+    risk = worker._compute_risk()
+
+    assert risk["consecutiveLosses"] == 0
+    assert risk["canTrade"] is True
+
+
+def test_冷却从最后一笔真实亏损计时(monkeypatch):
+    worker, _, _ = make_worker(
+        monkeypatch,
+        deals=[
+            deal(NOW - 900, entry=1, profit=-100),
+            deal(NOW - 800, entry=1, profit=-100),
+            deal(NOW - 700, entry=1, profit=-100),
+            deal(NOW - 60, entry=1, profit=-2),
+        ],
+        limits={
+            "max_consecutive_losses": 3,
+            "daily_loss_pct": 0.0,
+            "ignore_loss_under": 5.0,
+        },
+    )
+
+    risk = worker._compute_risk()
+
+    assert risk["consecutiveLosses"] == 3
+    assert risk["cooldownUntil"] == NOW - 700 + 1800
+    assert risk["cooldownRemainingSec"] == 1100
+
+
+def test_豁免关闭时小额亏损仍计连亏(monkeypatch):
+    worker, _, _ = make_worker(
+        monkeypatch,
+        deals=[deal(NOW - 200, entry=1, profit=-0.5)],
+        limits={"max_consecutive_losses": 3, "daily_loss_pct": 0.0},
+    )
+
+    risk = worker._compute_risk()
+
+    assert risk["consecutiveLosses"] == 1
 
 
 def test_停机状态优先于其他拦截原因(monkeypatch):

@@ -206,6 +206,8 @@ export interface RiskLimits {
   /** 连续亏损达到该次数后进入冷却；0 = 不启用 */
   max_consecutive_losses: number;
   cooldown_minutes: number;
+  /** 单笔亏损小于该金额（账户货币）视为保本，不计入连亏也不清零；0 = 关闭 */
+  ignore_loss_under: number;
 }
 
 export interface GatewayConfig extends RiskLimits {

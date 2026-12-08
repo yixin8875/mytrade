@@ -20,6 +20,7 @@ class Config:
         "max_trades_per_day": (int, 0, 10_000),
         "max_consecutive_losses": (int, 0, 1_000),
         "cooldown_minutes": (int, 0, 10_080),
+        "ignore_loss_under": (float, 0.0, 10_000.0),
         "max_spread_points": (int, 0, 1_000_000),
     }
 
@@ -54,6 +55,8 @@ class Config:
     # 连续亏损达到该次数后进入冷却，0 = 不启用
     max_consecutive_losses: int = 3
     cooldown_minutes: int = 30
+    # 单笔亏损小于该金额（账户货币）视为保本：不计入连亏，也不清零连亏；0 = 关闭
+    ignore_loss_under: float = 5.0
     deviation_points: int = 20
     # 移动止损每次至少改进的点数
     trailing_step_points: int = 5

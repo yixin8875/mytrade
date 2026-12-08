@@ -31,6 +31,9 @@ import {
   equalizePercent,
   estimateStepLots,
   planPercentLimit,
+  planRisk,
+  planSide,
+  roundToTick,
   suggestedStepPercent,
 } from '../lib/plan';
 import { isValidPlanPercent } from '../lib/planStep';
@@ -523,6 +526,19 @@ export function TradeDock() {
     setPlanDraft(result.draft);
   };
 
+  /** 加一档只移保本：不平仓，到价把止损移到开仓价 */
+  const startBreakevenDraft = (position: Position) => {
+    const result = buildPlanDraft(position, infoOf(position.symbol), position.plan ?? null, {
+      moveOnly: true,
+      currentPrice: priceOf(position),
+    });
+    if ('error' in result) {
+      notify('info', result.error);
+      return;
+    }
+    setPlanDraft(result.draft);
+  };
+
   /** 预览里的手数：把草稿档和其它档位一起估算，只读不提交 */
   const draftLots = (position: Position) => {
     if (!planDraft) return null;
@@ -544,14 +560,18 @@ export function TradeDock() {
       await gateway.call('position.plan.add', {
         ticket: position.ticket,
         price: draft.price,
-        closePercent: percent,
+        ...(draft.moveOnly
+          ? { closePercent: null, moveBreakeven: true }
+          : { closePercent: percent }),
         breakevenOffsetPoints: breakevenOffset,
         rebalance: false,
       });
       setPlanDraft(null);
       notify(
         'success',
-        `已添加分批：${fmtPrice(draft.price, info?.digits ?? 5)}，平 ${percent}%`,
+        draft.moveOnly
+          ? `已添加只移保本：${fmtPrice(draft.price, info?.digits ?? 5)}`
+          : `已添加分批：${fmtPrice(draft.price, info?.digits ?? 5)}，平 ${percent}%`,
       );
     } catch (error) {
       notify('error', (error as Error).message);
@@ -1197,8 +1217,12 @@ export function TradeDock() {
                                     {fmtPrice(step.price, digits)} ·{' '}
                                     {step.done || step.skipped ? (
                                       <span>
-                                        {Number((step.closePercent ?? 50).toFixed(2))}%
+                                        {step.closePercent == null
+                                          ? '保本'
+                                          : `${Number(step.closePercent.toFixed(2))}%`}
                                       </span>
+                                    ) : step.closePercent == null ? (
+                                      <span className="text-brand">只移保本</span>
                                     ) : (
                                       <>
                                         <input
@@ -1207,11 +1231,7 @@ export function TradeDock() {
                                           min={1}
                                           max={99}
                                           step={1}
-                                          defaultValue={
-                                            step.closePercent == null
-                                              ? ''
-                                              : Number(step.closePercent.toFixed(2))
-                                          }
+                                          defaultValue={Number(step.closePercent.toFixed(2))}
                                           onBlur={(event) =>
                                             void updatePlanStepPercent(
                                               position,
@@ -1270,6 +1290,19 @@ export function TradeDock() {
                                 ＋ 加一档
                               </Button>
                               <Button
+                                variant="secondary"
+                                size="xs"
+                                onClick={() => startBreakevenDraft(position)}
+                                disabled={
+                                  busy === position.ticket ||
+                                  planDraft?.ticket === position.ticket
+                                }
+                                title="加一档只移保本：到触发价不平仓，只把止损移到开仓价"
+                                className="h-7 px-2 text-[12px]"
+                              >
+                                ＋ 只移保本
+                              </Button>
+                              <Button
                                 variant="ghost"
                                 size="xs"
                                 onClick={() => void equalizePlan(position)}
@@ -1309,30 +1342,75 @@ export function TradeDock() {
                                 <span className="text-foreground">
                                   {fmtPrice(planDraft.price, digits)}
                                 </span>
-                                <input
-                                  value={planDraft.percent}
-                                  onChange={(event) =>
-                                    setPlanDraft({ ...planDraft, percent: event.target.value })
-                                  }
-                                  title="这一档平掉开仓手数的百分比"
-                                  inputMode="decimal"
-                                  aria-label="新档平仓比例"
-                                  className="h-6 w-11 rounded border border-border bg-background px-1 text-right text-foreground outline-none focus:border-brand"
-                                />
-                                <span className="text-muted-foreground">%</span>
-                                <span className="text-muted-foreground">
-                                  {(() => {
-                                    const preview = draftLots(position);
-                                    if (!preview || preview.skipped || preview.lots <= 0) {
-                                      return '拆不开';
-                                    }
-                                    return `平${fmtVolume(preview.lots)} · 剩${fmtVolume(
-                                      preview.remaining,
-                                    )}`;
-                                  })()}
-                                </span>
+                                {(() => {
+                                  const risk = planRisk(position, position.plan ?? null);
+                                  if (!(risk > 0)) return null;
+                                  const entry = position.plan?.entry ?? position.openPrice;
+                                  const atR = Math.abs(planDraft.price - entry) / risk;
+                                  return (
+                                    <>
+                                      <input
+                                        key={`${planDraft.ticket}-${planDraft.price}`}
+                                        type="number"
+                                        min={0.1}
+                                        step={0.1}
+                                        defaultValue={Number(atR.toFixed(2))}
+                                        onBlur={(event) => {
+                                          const value = Number(event.currentTarget.value);
+                                          if (!Number.isFinite(value) || value <= 0) return;
+                                          const side = planSide(position, position.plan ?? null);
+                                          const next = roundToTick(
+                                            side === 'buy'
+                                              ? entry + risk * value
+                                              : entry - risk * value,
+                                            infoOf(position.symbol),
+                                          );
+                                          setPlanDraft({ ...planDraft, price: next });
+                                        }}
+                                        onKeyDown={(event) => {
+                                          if (event.key === 'Enter')
+                                            event.currentTarget.blur();
+                                        }}
+                                        aria-label="新档触发 R"
+                                        title="按 R 设置触发价：1R = 开仓价到止损的距离"
+                                        className="h-6 w-10 rounded border border-border bg-background px-1 text-right text-foreground outline-none focus:border-brand"
+                                      />
+                                      <span className="text-muted-foreground">R</span>
+                                    </>
+                                  );
+                                })()}
+                                {planDraft.moveOnly ? (
+                                  <span className="text-brand">只移保本</span>
+                                ) : (
+                                  <>
+                                    <input
+                                      value={planDraft.percent}
+                                      onChange={(event) =>
+                                        setPlanDraft({ ...planDraft, percent: event.target.value })
+                                      }
+                                      title="这一档平掉开仓手数的百分比"
+                                      inputMode="decimal"
+                                      aria-label="新档平仓比例"
+                                      className="h-6 w-11 rounded border border-border bg-background px-1 text-right text-foreground outline-none focus:border-brand"
+                                    />
+                                    <span className="text-muted-foreground">%</span>
+                                    <span className="text-muted-foreground">
+                                      {(() => {
+                                        const preview = draftLots(position);
+                                        if (!preview || preview.skipped || preview.lots <= 0) {
+                                          return '拆不开';
+                                        }
+                                        return `平${fmtVolume(preview.lots)} · 剩${fmtVolume(
+                                          preview.remaining,
+                                        )}`;
+                                      })()}
+                                    </span>
+                                  </>
+                                )}
                                 <span className="basis-full text-[11px] text-muted-foreground">
-                                  只新增这一档，不改动已有档位；合计不足 100% 的部分留给最终止盈
+                                  {planDraft.moveOnly
+                                    ? '到触发价不平仓，只把止损移到开仓价；只新增这一档，不改动已有档位'
+                                    : '只新增这一档，不改动已有档位；合计不足 100% 的部分留给最终止盈'}
                                 </span>
                                 <Button
                                   size="xs"

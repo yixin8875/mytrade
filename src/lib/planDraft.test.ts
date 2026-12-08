@@ -136,6 +136,28 @@ describe('buildPlanDraft', () => {
   });
 });
 
+describe('只移保本草稿', () => {
+  it('不要求比例，也不受仓位最小手数与剩余预算限制', () => {
+    const plan = makePlan([makeStep({ id: 'done', done: true, closePercent: 99 })]);
+    const result = buildPlanDraft(makePosition({ volume: 0.01, plan }), GOLD_INFO, plan, {
+      currentPrice: 2001,
+      moveOnly: true,
+    });
+
+    expect(result).toEqual({
+      draft: { ticket: 1, price: 2020, percent: '', moveOnly: true },
+    });
+  });
+
+  it('校验只查价位；手数预览返回 null', () => {
+    const draft = { ticket: 1, price: 2030, percent: '', moveOnly: true };
+    const position = makePosition({ volume: 0.01 });
+
+    expect(planDraftProblem(position, draft, GOLD_INFO)).toBeNull();
+    expect(planDraftLots(position, draft, GOLD_INFO)).toBeNull();
+  });
+});
+
 describe('planDraftProblem', () => {
   it('按用户输入的比例校验，超出剩余预算时拒绝', () => {
     const plan = makePlan([makeStep({ id: 'a', price: 2010, closePercent: 80 })]);

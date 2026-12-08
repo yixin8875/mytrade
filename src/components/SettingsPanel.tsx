@@ -145,6 +145,7 @@ type RiskKey =
   | 'max_trades_per_day'
   | 'max_consecutive_losses'
   | 'cooldown_minutes'
+  | 'ignore_loss_under'
   | 'max_spread_points';
 
 type RiskForm = Record<RiskKey, number>;
@@ -222,6 +223,14 @@ const RISK_FIELDS: {
     suffix: '分钟',
   },
   {
+    key: 'ignore_loss_under',
+    label: '小额亏损豁免',
+    hint: '单笔亏损小于该金额（账户货币）不计入连亏，也不清零；0 = 关闭',
+    step: 0.5,
+    min: 0,
+    max: 10_000,
+  },
+  {
     key: 'max_spread_points',
     label: '最大点差',
     hint: '超过后拒绝下单，0 = 不限制',
@@ -241,6 +250,7 @@ function pickRisk(config: RiskLimits): RiskForm {
     max_trades_per_day: config.max_trades_per_day,
     max_consecutive_losses: config.max_consecutive_losses,
     cooldown_minutes: config.cooldown_minutes,
+    ignore_loss_under: config.ignore_loss_under,
     max_spread_points: config.max_spread_points,
   };
 }
@@ -1216,8 +1226,8 @@ function TemplateSection() {
           </li>
           <li>· 挂单同样可以带模板：成交后自动登记阶段计划；撤单或过期则不再登记。</li>
           <li>
-            · 成交后网关每 0.4 秒检查一次浮盈：到阶段触发价先按比例平仓，再把止损移到开仓价；
-            计划持久化，重启后仍然保留；只读或急停期间暂停执行，恢复后继续。
+            · 成交后网关每 0.4 秒检查一次浮盈：到阶段触发价按比例平仓；比例留空的阶段不平仓，
+            只把止损移到开仓价；计划持久化，重启后仍然保留；只读或急停期间暂停执行，恢复后继续。
           </li>
           <li>· 参数存在本机 mytrade.templates，不上传；网关风控上限仍会照常拦截超限订单。</li>
         </ul>

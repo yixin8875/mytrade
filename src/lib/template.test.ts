@@ -3,6 +3,7 @@ import type { RiskSettings } from '../gateway/types';
 import {
   DEFAULT_TEMPLATE,
   MAX_TEMPLATE_STEPS,
+  appendBreakevenStep,
   isRiskDeviated,
   isTpManual,
   nextTemplateStepPercent,
@@ -107,6 +108,25 @@ describe('nextTemplateStepPercent', () => {
         ],
       }),
     ).toBeNull();
+  });
+});
+
+describe('appendBreakevenStep', () => {
+  it('追加一档只移保本，R 接在最后一档之后且不占平仓比例', () => {
+    expect(
+      appendBreakevenStep([{ atR: 1, closePercent: 50, moveBreakeven: true }]),
+    ).toEqual([
+      { atR: 1, closePercent: 50, moveBreakeven: true },
+      { atR: 2, closePercent: null, moveBreakeven: true },
+    ]);
+  });
+
+  it('空模板从 1R 开始；摘要显示 1.5R→保本', () => {
+    const steps = appendBreakevenStep([]);
+    expect(steps).toEqual([{ atR: 1, closePercent: null, moveBreakeven: true }]);
+    expect(stepSummary({ atR: 1.5, closePercent: null, moveBreakeven: true })).toBe(
+      '1.5R→保本',
+    );
   });
 });
 
