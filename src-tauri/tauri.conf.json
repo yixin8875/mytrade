@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Tally",
-  "version": "0.9.34",
+  "version": "0.9.35",
   "identifier": "com.mytrade.desktop",
   "build": {
     "frontendDist": "../dist",
