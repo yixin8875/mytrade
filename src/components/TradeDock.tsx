@@ -49,6 +49,7 @@ import type {
 } from '../gateway/types';
 import { AiCoachInline } from './ai/AiCoachInline';
 import { Button } from './ui/button';
+import { Checkbox } from './ui/checkbox';
 import { Tabs, TabsList, TabsTab } from './ui/tabs';
 
 interface Deal {
@@ -123,6 +124,9 @@ export function TradeDock() {
   const [busy, setBusy] = useState<number | null>(null);
   const [confirmClose, setConfirmClose] = useState<number | null>(null);
   const [confirmHalf, setConfirmHalf] = useState<number | null>(null);
+  const [partialPercent, setPartialPercent] = useState('50');
+  const [partialMoveBe, setPartialMoveBe] = useState(false);
+  const [confirmPartial, setConfirmPartial] = useState<number | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
   const [confirmFlatten, setConfirmFlatten] = useState(false);
   const [confirmClearStops, setConfirmClearStops] = useState<number | null>(null);
@@ -164,6 +168,9 @@ export function TradeDock() {
     );
     setStopsEdited(false);
     setConfirmClearStops(null);
+    setPartialPercent('50');
+    setPartialMoveBe(false);
+    setConfirmPartial(null);
   };
 
   // 从图上拖出新档时自动展开对应持仓，并把输入同步到当前持仓
@@ -286,20 +293,75 @@ export function TradeDock() {
     setConfirmHalf(null);
     setBusy(position.ticket);
     try {
-      const res = await gateway.call<{ volume?: number; breakeven?: BreakevenResult }>(
-        'position.close',
-        {
-          ticket: position.ticket,
-          volume: half,
-          moveToBe: true,
-          beOffsetPoints: breakevenOffset,
-        },
-      );
+      // 只平仓，不动止损；要移保本用上面的「保本」按钮，或在详情里勾选「平后移保本」
+      const res = await gateway.call<{ volume?: number }>('position.close', {
+        ticket: position.ticket,
+        volume: half,
+      });
       const done = res?.volume ?? half;
-      notify(
-        'success',
-        `已平 ${done} 手${res?.breakeven?.changed ? '，剩余仓位止损移到开仓价' : ''}`,
+      notify('success', `已平 ${done} 手`);
+    } catch (error) {
+      notify('error', (error as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** 详情里的按比例平仓：比例按当前剩余手数算，向下取到步长 */
+  const partialPreview = (position: Position) => {
+    const info = infoOf(position.symbol);
+    const step = info?.volumeStep ?? 0.01;
+    const min = info?.minVolume ?? 0.01;
+    const percent = Number(partialPercent);
+    const percentOk =
+      partialPercent.trim() !== '' && Number.isFinite(percent) && percent >= 1 && percent <= 99;
+    const volume = percentOk
+      ? roundVolume((position.volume * percent) / 100, step, min, position.volume)
+      : 0;
+    const problem =
+      position.volume <= min + 1e-9
+        ? '仓位已经是最小手数，无法分批'
+        : !percentOk
+          ? '比例需在 1–99% 之间'
+          : volume >= position.volume - 1e-9
+            ? '取整后等于全部仓位，请用「平仓」'
+            : null;
+    return { step, volume, problem };
+  };
+
+  const closePartial = async (position: Position) => {
+    const preview = partialPreview(position);
+    if (preview.problem) {
+      notify('error', preview.problem);
+      return;
+    }
+    if (confirmPartial !== position.ticket) {
+      setConfirmPartial(position.ticket);
+      window.setTimeout(
+        () => setConfirmPartial((current) => (current === position.ticket ? null : current)),
+        4000,
       );
+      return;
+    }
+    setConfirmPartial(null);
+    setBusy(position.ticket);
+    try {
+      const res = await gateway.call<{
+        volume?: number;
+        breakeven?: BreakevenResult & { error?: string };
+      }>('position.close', {
+        ticket: position.ticket,
+        volume: preview.volume,
+        ...(partialMoveBe ? { moveToBe: true, beOffsetPoints: breakevenOffset } : {}),
+      });
+      const done = res?.volume ?? preview.volume;
+      const remaining = Math.max(0, position.volume - done);
+      let text = `已平 ${fmtVolume(done, preview.step)} 手，剩 ${fmtVolume(remaining, preview.step)} 手`;
+      if (partialMoveBe) {
+        if (res?.breakeven?.changed) text += '，止损移到开仓价';
+        else if (res?.breakeven?.error) text += `；移保本失败：${res.breakeven.error}`;
+      }
+      notify('success', text);
     } catch (error) {
       notify('error', (error as Error).message);
     } finally {
@@ -907,6 +969,7 @@ export function TradeDock() {
                   requestedTrailPoints < info.spreadPoints * 3;
                 const trailClamped =
                   requestedTrailPoints > 0 && requestedTrailPoints < trailFloor;
+                const partial = partialPreview(position);
                 return (
                   <div key={position.ticket} className="border-b border-border/60">
                     <div
@@ -921,8 +984,8 @@ export function TradeDock() {
                         className="flex min-w-0 items-center gap-1.5 text-left"
                         title={
                           expanded
-                            ? '收起止损/止盈、移动止损与分批计划'
-                            : '展开止损/止盈、移动止损与分批计划'
+                            ? '收起止损/止盈、移动止损、按比例平仓与分批计划'
+                            : '展开止损/止盈、移动止损、按比例平仓与分批计划'
                         }
                         aria-expanded={expanded}
                       >
@@ -985,7 +1048,7 @@ export function TradeDock() {
                           size="xs"
                           onClick={() => void closeHalf(position)}
                           disabled={busy === position.ticket}
-                          title="平掉一半，并尝试把剩余仓位移到保本"
+                          title="平掉一半，不改动止损"
                           className={clsx(
                             'shrink-0 px-1 text-[11px] sm:text-[11px]',
                             confirmHalf !== position.ticket && 'text-muted-foreground',
@@ -1181,6 +1244,81 @@ export function TradeDock() {
                                 券商最小 {formatPoints(trailFloor)} 点，将按此执行
                               </div>
                             )}
+                          </section>
+
+                          <section className="min-w-0 rounded-md border border-border/60 bg-card/80 px-2.5 py-2">
+                            <div className="mb-1.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                              <span>按比例平仓</span>
+                              <span>当前 {fmtVolume(position.volume, partial.step)} 手</span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <label className="relative block">
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={99}
+                                  step={1}
+                                  inputMode="decimal"
+                                  value={partialPercent}
+                                  onChange={(event) => {
+                                    setPartialPercent(event.target.value);
+                                    setConfirmPartial(null);
+                                  }}
+                                  onKeyDown={(event) => {
+                                    if (event.key === 'Enter') void closePartial(position);
+                                  }}
+                                  aria-label={`${position.symbol} 平仓比例（%）`}
+                                  title="按当前剩余手数的百分比平仓；回车提交"
+                                  className="h-7 w-[64px] rounded-md border border-input bg-card pl-1.5 pr-5 text-right font-mono text-[12px] text-foreground outline-none transition-shadow placeholder:text-muted-foreground focus:border-ring focus:ring-[3px] focus:ring-ring/24"
+                                />
+                                <span className="pointer-events-none absolute inset-y-0 right-1.5 flex items-center text-[11px] text-muted-foreground">
+                                  %
+                                </span>
+                              </label>
+                              <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                                <Checkbox
+                                  checked={partialMoveBe}
+                                  onCheckedChange={(checked) => {
+                                    setPartialMoveBe(checked === true);
+                                    setConfirmPartial(null);
+                                  }}
+                                  aria-label="平后移保本"
+                                  className="size-3.5"
+                                />
+                                平后移保本
+                              </label>
+                              <Button
+                                variant={
+                                  confirmPartial === position.ticket ? 'destructive' : 'secondary'
+                                }
+                                size="xs"
+                                onClick={() => void closePartial(position)}
+                                disabled={busy === position.ticket || partial.problem != null}
+                                title={
+                                  partial.problem ??
+                                  '按当前剩余手数的百分比立即市价平仓，不改动止损'
+                                }
+                                className="h-7 px-2 text-[12px]"
+                              >
+                                {confirmPartial === position.ticket
+                                  ? '确认？'
+                                  : `平 ${fmtVolume(partial.volume, partial.step)} 手`}
+                              </Button>
+                            </div>
+                            <div
+                              className={clsx(
+                                'mt-1 text-[11px]',
+                                partial.problem
+                                  ? 'text-warning-foreground'
+                                  : 'text-muted-foreground',
+                              )}
+                            >
+                              {partial.problem ??
+                                `将平 ${fmtVolume(partial.volume, partial.step)} 手 · 剩 ${fmtVolume(
+                                  position.volume - partial.volume,
+                                  partial.step,
+                                )} 手`}
+                            </div>
                           </section>
 
                           <section className="min-w-0 rounded-md border border-border/60 bg-card/80 px-2.5 py-2">

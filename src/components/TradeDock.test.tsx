@@ -114,6 +114,81 @@ describe('TradeDock', () => {
     expect(screen.getByLabelText('XAUUSD 止盈价')).toHaveValue('2020.00000');
   });
 
+  it('平掉一半只平仓，不改动止损', async () => {
+    useApp.setState({ positions: [POSITION] });
+    const call = vi.spyOn(gateway, 'call').mockResolvedValue({});
+    const user = userEvent.setup();
+    render(<TradeDock />);
+
+    await user.click(screen.getByRole('button', { name: '平掉一半' }));
+    await user.click(screen.getByRole('button', { name: '确认？' }));
+
+    const closes = call.mock.calls.filter(([method]) => method === 'position.close');
+    expect(closes).toHaveLength(1);
+    expect(closes[0][1]).toEqual({ ticket: 1, volume: 0.05 });
+    expect(useApp.getState().toast?.text).toBe('已平 0.05 手');
+  });
+
+  it('展开后可填写任意比例，按步长向下取整', async () => {
+    useApp.setState({ positions: [POSITION] });
+    const call = vi.spyOn(gateway, 'call').mockResolvedValue({});
+    const user = userEvent.setup();
+    render(<TradeDock />);
+
+    await user.click(screen.getByText('XAUUSD'));
+    const input = screen.getByLabelText('XAUUSD 平仓比例（%）');
+    await user.clear(input);
+    await user.type(input, '25');
+
+    expect(screen.getByText('将平 0.02 手 · 剩 0.08 手')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '平 0.02 手' }));
+    await user.click(screen.getByRole('button', { name: '确认？' }));
+
+    const closes = call.mock.calls.filter(([method]) => method === 'position.close');
+    expect(closes).toHaveLength(1);
+    expect(closes[0][1]).toEqual({ ticket: 1, volume: 0.02 });
+  });
+
+  it('勾选平后移保本时带上保本偏移', async () => {
+    useApp.setState({ positions: [POSITION], breakevenOffset: 6 });
+    const call = vi.spyOn(gateway, 'call').mockResolvedValue({});
+    const user = userEvent.setup();
+    render(<TradeDock />);
+
+    await user.click(screen.getByText('XAUUSD'));
+    const input = screen.getByLabelText('XAUUSD 平仓比例（%）');
+    await user.clear(input);
+    await user.type(input, '30');
+    await user.click(screen.getByRole('checkbox', { name: '平后移保本' }));
+
+    await user.click(screen.getByRole('button', { name: '平 0.03 手' }));
+    await user.click(screen.getByRole('button', { name: '确认？' }));
+
+    const closes = call.mock.calls.filter(([method]) => method === 'position.close');
+    expect(closes).toHaveLength(1);
+    expect(closes[0][1]).toEqual({
+      ticket: 1,
+      volume: 0.03,
+      moveToBe: true,
+      beOffsetPoints: 6,
+    });
+  });
+
+  it('比例超出 1–99% 时禁用提交', async () => {
+    useApp.setState({ positions: [POSITION] });
+    const user = userEvent.setup();
+    render(<TradeDock />);
+
+    await user.click(screen.getByText('XAUUSD'));
+    const input = screen.getByLabelText('XAUUSD 平仓比例（%）');
+    await user.clear(input);
+    await user.type(input, '100');
+
+    expect(screen.getByText('比例需在 1–99% 之间')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '平 0.00 手' })).toBeDisabled();
+  });
+
   it('加一档先出预览，确认后才提交', async () => {
     const plan: PositionPlan = {
       entry: 2000,
