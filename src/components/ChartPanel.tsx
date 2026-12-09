@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { gateway } from '../gateway/client';
 import { handleGlobalShortcut, useApp, type Theme } from '../store/useApp';
 import { accentForTheme } from '../lib/accent';
@@ -60,6 +60,7 @@ import { DrawingTemplates } from './DrawingTemplates';
 import { makeQuickMenuProcessor } from '../chart/tv/quickMenu';
 import type {
   ChartPropertiesOverrides,
+  ChartingLibraryFeatureset,
   ChartingLibraryWidgetOptions,
   EntityId,
   IChartingLibraryWidget,
@@ -385,6 +386,9 @@ export function ChartPanel({
   const [error, setError] = useState<string | null>(null);
   /** 浮动工具栏「模板」按钮打开的面板位置（图表容器内坐标） */
   const [templateSpot, setTemplateSpot] = useState<{ left: number; top: number } | null>(null);
+  /** 原生价格轴「+」点击后的价格：打开快捷菜单的锚点，null 表示收起 */
+  const [quickSpot, setQuickSpot] = useState<{ price: number } | null>(null);
+  const closeQuickSpot = useCallback(() => setQuickSpot(null), []);
   const floatingTemplateRef = useRef<(() => void) | null>(null);
   /** 图表顶栏「指标模板」右侧的告警铃铛 */
   const headerAlertRef = useRef<HeaderAlertHandle | null>(null);
@@ -1203,6 +1207,10 @@ export function ChartPanel({
           'custom_resolutions',
           'study_templates',
           'saveload_separate_drawings_storage',
+          // 价格轴「+」：库把它归在 Trading Platform 的 featureset 里，
+          // Advanced Charts 类型没有这一项，但运行时仍按 enabled_features 生效。
+          // 打开后点击只发 onPlusClick（库自带菜单是空实现），菜单由 ChartQuickActions 接管。
+          'chart_crosshair_menu' as ChartingLibraryFeatureset,
         ],
         // 用户改动图表后最多隔多久提示一次自动保存（秒），配合下面的订阅
         auto_save_delay: 1,
@@ -1358,6 +1366,17 @@ export function ChartPanel({
           const store = useApp.getState();
           if (symbolRef.current && store.symbol !== symbolRef.current) store.setSymbol(symbolRef.current);
         });
+        // 原生价格轴「+」点击只发事件、库自带菜单是空实现：
+        // 把它当作交易台快捷菜单的入口，价格和坐标都由库给。
+        widget.subscribe('onPlusClick', (params) => {
+          setActiveSlot(slot);
+          const store = useApp.getState();
+          const sym = symbolRef.current ?? store.symbol;
+          const symbolInfo = store.symbols.find((item) => item.name === sym);
+          const price = roundToTick(params.price, symbolInfo);
+          if (!Number.isFinite(price) || !(price > 0)) return;
+          setQuickSpot({ price });
+        });
         widget.subscribe('mouse_up', (params) => {
           const current = useApp.getState();
           // 草稿属于别的品种时，这张图的十字光标不能改它的价格
@@ -1420,8 +1439,9 @@ export function ChartPanel({
             // 旧版本的 8 位颜色会让指标「设置」对话框打不开，加载前先迁移
             migratePineTemplate(saved.state);
             active.applyStudyTemplate(saved.state);
-          } catch {
-            /* 旧版本模板不兼容时保留默认指标 */
+          } catch (error) {
+            // 保留默认指标，但要留下痕迹：静默失败会让“指标重启后消失”无从排查
+            console.warn('[chart] 恢复指标组合失败，保留默认指标', error);
           }
           window.setTimeout(() => {
             applying = false;
@@ -1455,8 +1475,9 @@ export function ChartPanel({
           if (state?.sources && state.sources.size > 0) {
             active
               .applyLineToolsState(state as LineToolsAndGroupsState)
-              .catch(() => {
-                /* 旧格式/不兼容时从空白图开始 */
+              .catch((error) => {
+                // 旧格式/不兼容时从空白图开始，但不要把原因一起吞掉
+                console.warn('[chart] 恢复画线失败，从空白图开始', error);
               });
           }
         }
@@ -1542,6 +1563,11 @@ export function ChartPanel({
       setError((err as Error).message);
     }
   }, [conn, symbol, quote, resolution, setResolution, setSymbol]);
+
+  // 切换品种后，旧价位上的快捷菜单立即失效
+  useEffect(() => {
+    setQuickSpot(null);
+  }, [symbol]);
 
   // ---- 主题切换：不重建图表，换主题后重新套一遍颜色 ----
   // 必须等 chartReady（chart 非空）再调用，四图同时创建时内部窗口可能还没就绪
@@ -1904,7 +1930,15 @@ export function ChartPanel({
         slot={slot}
         syncCrosshair={syncCrosshair}
       />
-      {chart && <ChartQuickActions host={hostRef} chart={chart} symbol={symbol} />}
+      {chart && (
+        <ChartQuickActions
+          host={hostRef}
+          chart={chart}
+          onClose={closeQuickSpot}
+          spot={quickSpot}
+          symbol={symbol}
+        />
+      )}
       {chart && (
         <DrawingTemplates
           chart={chart}

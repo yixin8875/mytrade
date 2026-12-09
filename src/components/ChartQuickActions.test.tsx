@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -50,7 +51,11 @@ function priceAxisBox() {
 
 const hosts: HTMLElement[] = [];
 
-function setup() {
+/**
+ * 父组件持有 spot：原生「+」点击后传价格，菜单自己 onClose 时清空。
+ * 这样测试跑的就是 ChartPanel 的真实数据流。
+ */
+function setup(price: number | null) {
   const host = document.createElement('div');
   const frame = document.createElement('iframe');
   host.append(frame);
@@ -58,23 +63,23 @@ function setup() {
   hosts.push(host);
 
   const hostRef = { current: host };
-  const view = render(
-    <ChartQuickActions host={hostRef} chart={{} as IChartWidgetApi} symbol="XAUUSD" />,
-  );
+  const chart = {} as IChartWidgetApi;
+
+  function Harness() {
+    const [spot, setSpot] = useState(price == null ? null : { price });
+    return (
+      <ChartQuickActions
+        chart={chart}
+        host={hostRef}
+        onClose={() => setSpot(null)}
+        spot={spot}
+        symbol="XAUUSD"
+      />
+    );
+  }
+
+  const view = render(<Harness />);
   return { host, doc: frame.contentDocument!, ...view };
-}
-
-/** 每次移动后等过 50ms 节流窗口，否则连续移动会被吞掉 */
-async function move(doc: Document, x: number, y: number): Promise<void> {
-  act(() => {
-    doc.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: x, clientY: y }));
-  });
-  await new Promise((resolve) => setTimeout(resolve, 60));
-}
-
-async function hoverAxis(doc: Document): Promise<HTMLElement> {
-  await move(doc, 700, 300);
-  return screen.findByLabelText('图表快捷操作');
 }
 
 beforeEach(() => {
@@ -99,14 +104,8 @@ afterEach(() => {
 });
 
 describe('ChartQuickActions', () => {
-  it('悬停价格轴出现「+」，菜单三项带价格与快捷键', async () => {
-    const { doc } = setup();
-    const button = await hoverAxis(doc);
-
-    expect(button.style.top).toBe('290px');
-    expect(button.style.right).toBe('64px');
-
-    await userEvent.click(button);
+  it('原生「+」给价格后，按价格轴位置弹出菜单', async () => {
+    setup(3742);
 
     expect(await screen.findByText('XAUUSD · 3742.00')).toBeInTheDocument();
     expect(screen.getByText('以 3742.00 在 XAUUSD 添加警报')).toBeInTheDocument();
@@ -115,12 +114,15 @@ describe('ChartQuickActions', () => {
     expect(screen.getByText('Alt+A')).toBeInTheDocument();
     expect(screen.getByText('Alt+Shift+B')).toBeInTheDocument();
     expect(screen.getByText('Alt+Shift+S')).toBeInTheDocument();
+
+    // 3742 对应 y=300，菜单锚点贴在「+」的 20px 高度中间
+    const trigger = document.querySelector('[data-slot="menu-trigger"]') as HTMLElement;
+    expect(trigger.style.top).toBe('290px');
+    expect(trigger.style.right).toBe('64px');
   });
 
-  it('点「买入」只预填草稿并打开下单区', async () => {
-    const { doc } = setup();
-    const button = await hoverAxis(doc);
-    await userEvent.click(button);
+  it('点「买入」只预填草稿并打开下单区，同时收起菜单', async () => {
+    setup(3742);
     await userEvent.click(await screen.findByText('买入 0.01 XAUUSD @ 3742.00 限价'));
 
     const state = useApp.getState();
@@ -129,13 +131,13 @@ describe('ChartQuickActions', () => {
     );
     expect(state.ticketOpen).toBe(true);
     expect(state.toast).toMatchObject({ kind: 'info' });
-    expect(screen.queryByText('买入 0.01 XAUUSD @ 3742.00 限价')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByText('XAUUSD · 3742.00')).not.toBeInTheDocument(),
+    );
   });
 
   it('点「添加价格警报」打开面板并写入预填', async () => {
-    const { doc } = setup();
-    const button = await hoverAxis(doc);
-    await userEvent.click(button);
+    setup(3742);
     await userEvent.click(await screen.findByText('以 3742.00 在 XAUUSD 添加警报'));
 
     const state = useApp.getState();
@@ -149,72 +151,51 @@ describe('ChartQuickActions', () => {
     expect(state.draft.active).toBe(false);
   });
 
-  it('移出价格轴、离开面板或点击图表都会收起', async () => {
-    const { doc } = setup();
-    await hoverAxis(doc);
-
-    await move(doc, 300, 300);
-    await waitFor(() =>
-      expect(screen.queryByLabelText('图表快捷操作')).not.toBeInTheDocument(),
-    );
-
-    // 再出现后点图内空白处（iframe 内的点击不会冒泡到父文档）
-    const button = await hoverAxis(doc);
-    await userEvent.click(button);
+  it('点图表内部会收起（iframe 内的点击不会冒泡到父文档）', async () => {
+    const { doc } = setup(3742);
     expect(await screen.findByText('XAUUSD · 3742.00')).toBeInTheDocument();
+
     act(() => {
       doc.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
     });
-    await waitFor(() => expect(screen.queryByText('XAUUSD · 3742.00')).not.toBeInTheDocument());
-
-    // 鼠标离开整个图表容器 → 延迟收起
-    await hoverAxis(doc);
-    const panel = document.querySelector('div.z-30')?.parentElement;
-    expect(panel).toBeTruthy();
-    act(() => {
-      panel!.dispatchEvent(new Event('pointerleave'));
-    });
-    await waitFor(
-      () => expect(screen.queryByLabelText('图表快捷操作')).not.toBeInTheDocument(),
-      { timeout: 1000 },
+    await waitFor(() =>
+      expect(screen.queryByText('XAUUSD · 3742.00')).not.toBeInTheDocument(),
     );
-  });
-
-  it('指针移到「+」上时按钮保持可点，不会闪烁消失', async () => {
-    const { doc } = setup();
-    const button = await hoverAxis(doc);
-
-    // 移到覆盖层按钮上时，iframe 收到 mouseleave
-    act(() => {
-      doc.dispatchEvent(new MouseEvent('mouseleave'));
-    });
-    act(() => {
-      button.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
-    });
-    await new Promise((resolve) => setTimeout(resolve, 240));
-
-    expect(screen.getByLabelText('图表快捷操作')).toBeInTheDocument();
-    await userEvent.click(button);
-    expect(await screen.findByText('XAUUSD · 3742.00')).toBeInTheDocument();
   });
 
   it('告警 / 日历面板打开时不显示', async () => {
     useApp.setState({ alertsOpen: true });
-    const { doc } = setup();
-    await move(doc, 700, 300);
-
-    expect(screen.queryByLabelText('图表快捷操作')).not.toBeInTheDocument();
+    setup(3742);
+    await waitFor(() =>
+      expect(screen.queryByText('XAUUSD · 3742.00')).not.toBeInTheDocument(),
+    );
 
     useApp.setState({ alertsOpen: false, calendarOpen: true });
-    await move(doc, 700, 320);
-    expect(screen.queryByLabelText('图表快捷操作')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByText('XAUUSD · 3742.00')).not.toBeInTheDocument(),
+    );
   });
 
-  it('量不到价格轴时不显示', async () => {
+  it('量不到价格轴时收起，不把菜单弹到错误位置', async () => {
     mocks.measurePriceAxis.mockImplementation(() => null);
-    const { doc } = setup();
-    await move(doc, 700, 300);
+    setup(3742);
+
+    await waitFor(() =>
+      expect(screen.queryByText('XAUUSD · 3742.00')).not.toBeInTheDocument(),
+    );
+  });
+
+  it('不再由 iframe 悬停触发：没有原生「+」的价格就不弹', async () => {
+    const { doc } = setup(null);
+
+    act(() => {
+      doc.dispatchEvent(
+        new MouseEvent('mousemove', { bubbles: true, clientX: 700, clientY: 300 }),
+      );
+    });
+    await new Promise((resolve) => setTimeout(resolve, 120));
 
     expect(screen.queryByLabelText('图表快捷操作')).not.toBeInTheDocument();
+    expect(screen.queryByText('XAUUSD · 3742.00')).not.toBeInTheDocument();
   });
 });
