@@ -29,6 +29,12 @@ const RETRY_DELAY_MS = 300;
 const MAX_RETRIES = 2;
 /** 秒级时间戳的比较容差 */
 const TIME_TOLERANCE = 1;
+/** 图表一张画线都读不到时，先观察这么久再回收登记（重启后画线是异步恢复的） */
+const EMPTY_GRACE_MS = 5000;
+/** 连续这么多次轮询都找不到画线，才认为它确实被删掉了 */
+const MISSING_GRACE = 3;
+/** 切周期后库会按新周期重排画线点位，这段时间内的变化不当作拖动 */
+const BASELINE_MS = 2500;
 
 type AnchorRegistry = Record<string, number[]>;
 
@@ -38,6 +44,8 @@ interface ManagedAnchor {
   rightTime: number;
   /** 已 setPoints、但库还没读回来的目标；用来区分「库异步生效」和「用户拖动」 */
   pendingRight?: number;
+  /** 连续找不到画线的次数；库重绘时可能瞬时空读，不能一次就取消锚定 */
+  misses?: number;
 }
 
 interface Point {
@@ -126,6 +134,10 @@ export class AnchoredVolumeProfileManager {
   private registry: AnchorRegistry = {};
   /** 受管理的画线 id -> 锚点信息 */
   private readonly anchored = new Map<EntityId, ManagedAnchor>();
+  /** 图上一张画线都读不到时的时间戳；用来给「重启后画线还没恢复」留观察期 */
+  private emptySince = 0;
+  /** 切周期后的重新基线窗口：库重排点位期间不把变化当成用户拖动 */
+  private baselineUntil = 0;
 
   private pollTimer = 0;
   private extendTimer = 0;
@@ -163,6 +175,9 @@ export class AnchoredVolumeProfileManager {
       const onInterval = () => {
         this.chartResolution = this.resolutionOf(chart);
         this.lastBarTime = Number.NaN;
+        // 切周期后库会按新周期重排画线点位（5m→15m 会把点对齐到 15m 的 K 线），
+        // 这和用户拖右边界看起来一样；先认下这次变化，窗口过后再恢复拖动检测
+        this.baselineUntil = Date.now() + BASELINE_MS;
         void this.loadLastBar().then(() => this.reconcile());
       };
       intervalSub.subscribe(null, onInterval);
@@ -288,6 +303,8 @@ export class AnchoredVolumeProfileManager {
    * 过一会儿右边界才从旧值走到目标值。这段过程不是用户拖动。
    */
   private isOwnWrite(entry: ManagedAnchor, rightTime: number): boolean {
+    // 刚切过周期：库正在按新周期重排点位，这次变化不是用户拖动
+    if (Date.now() < this.baselineUntil) return true;
     if (Math.abs(rightTime - entry.rightTime) <= TIME_TOLERANCE) return true;
     if (entry.pendingRight == null) return false;
     return (
@@ -338,9 +355,14 @@ export class AnchoredVolumeProfileManager {
 
   private onBar(data: unknown): void {
     if (this.disposed) return;
-    const payload = data as { symbol?: string; bar?: GatewayBar } | null;
+    const payload = data as { symbol?: string; resolution?: string; bar?: GatewayBar } | null;
     const bar = payload?.bar;
     if (!bar || !Number.isFinite(bar.time) || payload.symbol !== this.chartSymbol) return;
+    // 同一品种的其它周期（多图布局、别的窗口的残留订阅）也会推 bar；
+    // 拿别的周期的 K 线时间推右边界既推不动，还会每秒空转 setPoints
+    if (payload.resolution && this.chartResolution && payload.resolution !== this.chartResolution) {
+      return;
+    }
     if (!Number.isFinite(this.lastBarTime)) {
       this.lastBarTime = bar.time;
       this.scheduleExtend();
@@ -365,6 +387,12 @@ export class AnchoredVolumeProfileManager {
     const chart = this.chart();
     if (!chart) return;
 
+    // 库切品种时会先发 onSymbolChanged、model 里的品种稍后才更新，
+    // 缓存里的 chartSymbol 可能落后一步；回收登记必须用图表此刻的真实品种，
+    // 否则会把刚切走那个品种的登记当成孤儿删掉，切回来就认领不到了
+    const symbol = this.symbolOf(chart);
+    if (symbol) this.chartSymbol = symbol;
+
     let shapes: Array<{ id: EntityId; name: string }> = [];
     try {
       shapes = chart.getAllShapes();
@@ -373,11 +401,25 @@ export class AnchoredVolumeProfileManager {
     }
     const profiles = shapes.filter((shape) => shape.name === ANCHORED_VP_TOOL);
 
+    // 重启/重建图表后画线是异步恢复的，恢复完成前 getAllShapes 为空；
+    // 这时回收登记会把还没回来的锚定全部删掉，先留一段观察期
+    const now = Date.now();
+    if (shapes.length === 0) {
+      if (!this.emptySince) this.emptySince = now;
+    } else {
+      this.emptySince = 0;
+    }
+    const canPrune = shapes.length > 0 || now - this.emptySince >= EMPTY_GRACE_MS;
+
     for (const [id, entry] of [...this.anchored]) {
-      if (!profiles.some((shape) => shape.id === id)) {
-        this.anchored.delete(id);
-        this.unregisterRef(this.chartSymbol, entry.leftTime);
+      if (profiles.some((shape) => shape.id === id)) {
+        entry.misses = 0;
+        continue;
       }
+      entry.misses = (entry.misses ?? 0) + 1;
+      if (!canPrune || entry.misses < MISSING_GRACE) continue;
+      this.anchored.delete(id);
+      this.unregisterRef(this.chartSymbol, entry.leftTime);
     }
 
     const refs = this.registry[this.chartSymbol] ?? [];
@@ -397,7 +439,7 @@ export class AnchoredVolumeProfileManager {
     }
 
     const live = refs.filter((ref) => matched.has(ref));
-    if (live.length !== refs.length) {
+    if (canPrune && live.length !== refs.length) {
       if (live.length > 0) this.registry[this.chartSymbol] = live;
       else delete this.registry[this.chartSymbol];
       writeRegistry(this.slot, this.registry);
@@ -414,9 +456,11 @@ export class AnchoredVolumeProfileManager {
     for (const [id, entry] of [...this.anchored]) {
       const shape = this.shape(id);
       if (!shape) {
-        this.unanchor(id);
+        entry.misses = (entry.misses ?? 0) + 1;
+        if (entry.misses >= MISSING_GRACE) this.unanchor(id);
         continue;
       }
+      entry.misses = 0;
       const points = this.pointsOf(shape);
       if (!points) continue;
 
@@ -450,7 +494,8 @@ export class AnchoredVolumeProfileManager {
     if (!entry) return;
     const shape = this.shape(id);
     if (!shape) {
-      this.unanchor(id);
+      entry.misses = (entry.misses ?? 0) + 1;
+      if (entry.misses >= MISSING_GRACE) this.unanchor(id);
       return;
     }
     const points = this.pointsOf(shape);

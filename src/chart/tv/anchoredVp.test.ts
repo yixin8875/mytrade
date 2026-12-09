@@ -51,14 +51,28 @@ interface FakeShape {
   staged?: Array<{ time: number; price: number }> | null;
 }
 
-function fakeChart(symbol = 'AUDCAD', resolution = '5') {
+function fakeChart(initialSymbol = 'AUDCAD', initialResolution = '5') {
   const shapes = new Map<string, FakeShape>();
   const symbolHandlers = new Set<() => void>();
   const intervalHandlers = new Set<() => void>();
+  let symbol = initialSymbol;
+  let resolution = initialResolution;
 
   const chart = {
     symbol: () => symbol,
+    setSymbol: (next: string) => {
+      symbol = next;
+    },
     resolution: () => resolution,
+    setResolution: (next: string) => {
+      resolution = next;
+    },
+    fireSymbol: () => {
+      for (const handler of [...symbolHandlers]) handler();
+    },
+    fireInterval: () => {
+      for (const handler of [...intervalHandlers]) handler();
+    },
     onSymbolChanged: () => ({
       subscribe: (_obj: unknown, cb: () => void) => symbolHandlers.add(cb),
       unsubscribe: (_obj: unknown, cb: () => void) => symbolHandlers.delete(cb),
@@ -258,10 +272,95 @@ describe('AnchoredVolumeProfileManager', () => {
     await manager.toggle(profileId());
 
     shapes.delete('p1');
-    vi.advanceTimersByTime(1000);
+    // 图表读不到画线时先观察几秒，确认不是重启恢复中的瞬时状态再清理
+    vi.advanceTimersByTime(7000);
 
     expect(manager.isAnchored(profileId())).toBe(false);
     expect(registry('main')).toEqual({});
+  });
+
+  it('重启后画线还没恢复时不回收登记，恢复后按左锚点重新认领', async () => {
+    window.localStorage.setItem('mytrade.anchoredVp:main', JSON.stringify({ AUDCAD: [500] }));
+    const { widget, addProfile } = fakeChart();
+    const manager = startManager(widget, 'main');
+    await flush();
+    vi.advanceTimersByTime(1000);
+
+    // 画线是异步恢复的：恢复完成前不能把登记当成孤儿删掉
+    expect(registry('main')).toEqual({ AUDCAD: [500] });
+
+    const shape = addProfile('p1', 500, 900);
+    vi.advanceTimersByTime(1000);
+
+    expect(manager.isAnchored(profileId())).toBe(true);
+    expect(shape.points[1].time).toBe(1000);
+  });
+
+  it('切到更粗周期后库重排点位不会被当成用户拖动', async () => {
+    const { widget, addProfile, chart } = fakeChart();
+    const shape = addProfile('p1', 500, 1000);
+    const manager = startManager(widget, 'main');
+    await flush();
+    await manager.toggle(profileId());
+
+    // 切到 15 分钟：库把两个点对齐到新周期的 K 线（500/1000 → 300/900）
+    h.setHistoryBars([{ time: 1800 }]);
+    chart.setResolution('15');
+    chart.fireInterval();
+    shape.points = [
+      { time: 300, price: shape.points[0].price },
+      { time: 900, price: shape.points[1].price },
+    ];
+    await flush();
+    vi.advanceTimersByTime(1500);
+    await flush();
+
+    expect(manager.isAnchored(profileId())).toBe(true);
+    expect(shape.points[1].time).toBe(1800);
+    expect(registry('main')).toEqual({ AUDCAD: [300] });
+  });
+
+  it('切品种再切回时不会把登记当成孤儿删掉', async () => {
+    const { widget, addProfile, shapes, chart } = fakeChart();
+    addProfile('p1', 500, 900);
+    const manager = startManager(widget, 'main');
+    await flush();
+    await manager.toggle(profileId());
+
+    // 库先发 onSymbolChanged，此时图表里还是旧品种；随后 model 才换成新品种
+    chart.fireSymbol();
+    chart.setSymbol('EURUSD');
+    shapes.clear();
+    addProfile('e1', 800, 900);
+    vi.advanceTimersByTime(2000);
+
+    expect(registry('main')).toEqual({ AUDCAD: [500] });
+    expect(manager.isAnchored(profileId())).toBe(false);
+
+    // 切回原品种：画线恢复，按左锚点重新认领
+    chart.setSymbol('AUDCAD');
+    addProfile('p1', 500, 900);
+    chart.fireSymbol();
+    await flush();
+    vi.advanceTimersByTime(1000);
+    await flush();
+
+    expect(manager.isAnchored(profileId())).toBe(true);
+  });
+
+  it('其它周期的 bar 不会推动右边界', async () => {
+    const { widget, addProfile } = fakeChart();
+    const shape = addProfile('p1', 500, 1000);
+    const manager = startManager(widget, 'main');
+    await flush();
+    await manager.toggle(profileId());
+
+    // 同一品种另一张图（或残留订阅）推来的 1 分钟 bar
+    h.emitBar({ symbol: 'AUDCAD', resolution: '1', bar: { time: 1300 } });
+    vi.advanceTimersByTime(1500);
+
+    expect(shape.points[1].time).toBe(1000);
+    expect(manager.isAnchored(profileId())).toBe(true);
   });
 
   it('非固定范围成交量分布不能锚定', async () => {
