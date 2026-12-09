@@ -248,7 +248,11 @@ class Mt5Worker(
         )
         if time.time() - newest < AUTO_BACKUP_MIN_AGE:
             return
-        out = self._create_backup(auto=True)
+        # 自动备份也带上界面设置副本，浏览器存储丢失时能从这里找回
+        snapshot = self.store.get_state("ui.snapshot")
+        out = self._create_backup(
+            settings=snapshot if isinstance(snapshot, dict) else {}, auto=True
+        )
         removed = exporter.prune_auto_backups(self.store.base_dir, AUTO_BACKUP_KEEP)
         self.store.audit(
             "data.backup.auto",
@@ -982,6 +986,10 @@ class Mt5Worker(
             "alerts.channels.test": self._alerts_channel_test,
             "watchlist.get": self._watchlist,
             "watchlist.set": self._watchlist_set,
+            "ui.templates.get": self._ui_templates,
+            "ui.templates.set": self._ui_templates_set,
+            "ui.snapshot.get": self._ui_snapshot,
+            "ui.snapshot.set": self._ui_snapshot_set,
             "diagnostics.get": self._diagnostics,
         }
         handler = handlers.get(method)

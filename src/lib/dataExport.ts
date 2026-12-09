@@ -23,6 +23,21 @@ export function settingsSnapshot(): Record<string, string> {
   return out;
 }
 
+/** 把网关里的界面快照写回 localStorage；返回写入的键数，调用方刷新页面生效。 */
+export function applyUiSnapshot(snapshot: Record<string, string>): number {
+  let count = 0;
+  try {
+    for (const [key, value] of Object.entries(snapshot ?? {})) {
+      if (!key.startsWith('mytrade.') || typeof value !== 'string') continue;
+      window.localStorage.setItem(key, value);
+      count += 1;
+    }
+  } catch {
+    /* localStorage 不可用时保持原状 */
+  }
+  return count;
+}
+
 export async function revealPath(path: string): Promise<void> {
   if (!isDesktopApp()) throw new Error('仅桌面版支持在资源管理器中定位');
   await invoke('reveal_path', { path });

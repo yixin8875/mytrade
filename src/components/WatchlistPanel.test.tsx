@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { gateway } from '../gateway/client';
@@ -146,5 +146,31 @@ describe('WatchlistPanel', () => {
     await user.click(screen.getByRole('button', { name: '收起行情列' }));
 
     expect(useApp.getState().watchColumnOpen).toBe(false);
+  });
+
+  it('本地自选为空时先从网关副本恢复，不用可见品种覆盖', async () => {
+    useApp.setState({ watchlist: [] });
+    render(<WatchlistPanel />);
+
+    await waitFor(() => expect(useApp.getState().watchlist).toEqual(['XAUUSD', 'EURUSD']));
+
+    expect(gateway.call).toHaveBeenCalledWith('watchlist.get', {});
+    expect(gateway.call).not.toHaveBeenCalledWith('watchlist.set', expect.anything());
+  });
+
+  it('网关里也没有自选时才用可见品种补默认列表', async () => {
+    vi.mocked(gateway.call).mockImplementation((async (method: string) => {
+      if (method === 'watchlist.get') return [];
+      return [];
+    }) as never);
+    useApp.setState({ watchlist: [] });
+    render(<WatchlistPanel />);
+
+    await waitFor(() =>
+      expect(useApp.getState().watchlist).toEqual(['XAUUSD', 'EURUSD', 'GBPUSD']),
+    );
+    expect(gateway.call).toHaveBeenCalledWith('watchlist.set', {
+      symbols: ['XAUUSD', 'EURUSD', 'GBPUSD'],
+    });
   });
 });

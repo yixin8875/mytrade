@@ -36,11 +36,32 @@ export function WatchlistPanel() {
     });
   };
 
-  // 第一次打开：用券商的可见品种补一个默认自选（最多 10 个）
+  // 第一次打开：localStorage 为空时先用网关存的自选回填（浏览器存储被清空也能恢复），
+  // 网关也没有才用券商的可见品种补一个默认自选（最多 10 个）
   useEffect(() => {
     if (conn !== 'open' || watchlist.length > 0 || symbols.length === 0) return;
-    const names = symbols.filter((item) => item.visible).slice(0, 10).map((item) => item.name);
-    if (names.length > 0) save(names);
+    let alive = true;
+    const restore = async () => {
+      try {
+        const stored = await gateway.call<WatchlistRow[]>('watchlist.get', {});
+        if (!alive) return;
+        const names = stored.map((row) => row.symbol).filter((name) => Boolean(name));
+        if (names.length > 0) {
+          // 网关本来就有这份列表，只写本地，不用再上行
+          setWatchlist(names);
+          return;
+        }
+      } catch {
+        /* 网关离线时按旧逻辑补默认自选 */
+      }
+      if (!alive) return;
+      const names = symbols.filter((item) => item.visible).slice(0, 10).map((item) => item.name);
+      if (names.length > 0) save(names);
+    };
+    void restore();
+    return () => {
+      alive = false;
+    };
     // save 每次渲染都是新函数，这里只关心登录后第一次补齐
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conn, watchlist.length, symbols]);

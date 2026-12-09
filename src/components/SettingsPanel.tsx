@@ -76,6 +76,7 @@ import { LayoutGallery, SyncToggles } from './LayoutPicker';
 import { AuditPanel } from '../views/Audit';
 import { StabilityPanel } from '../views/Stability';
 import {
+  applyUiSnapshot,
   isDesktopApp,
   restoreBackup,
   revealPath,
@@ -438,6 +439,7 @@ function DataSection() {
   const [backups, setBackups] = useState<BackupInfo[]>([]);
   const [paths, setPaths] = useState<DataPaths | null>(null);
   const [confirmRestore, setConfirmRestore] = useState<string | null>(null);
+  const [confirmUiRestore, setConfirmUiRestore] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const desktop = isDesktopApp();
 
@@ -536,6 +538,27 @@ function DataSection() {
     } catch (error) {
       notify('error', (error as Error).message);
       setRestoring(false);
+    }
+  };
+
+  const restoreUi = async () => {
+    if (!confirmUiRestore) {
+      setConfirmUiRestore(true);
+      window.setTimeout(() => setConfirmUiRestore(false), 5000);
+      return;
+    }
+    setConfirmUiRestore(false);
+    try {
+      const snapshot = await gateway.call<Record<string, string>>('ui.snapshot.get');
+      const count = applyUiSnapshot(snapshot ?? {});
+      if (count === 0) {
+        notify('error', '网关里还没有界面设置副本');
+        return;
+      }
+      notify('success', `已恢复 ${count} 项界面设置，正在刷新界面…`);
+      window.setTimeout(() => window.location.reload(), 1200);
+    } catch (error) {
+      notify('error', (error as Error).message);
     }
   };
 
@@ -688,6 +711,27 @@ function DataSection() {
           恢复会先停止网关、用备份替换数据库并重启，旧数据保留为 data.old-* 目录。
           {!desktop && ' 恢复和文件定位只能在桌面版使用。'}
         </p>
+      </Card>
+
+      <Card
+        title="界面设置副本"
+        description="模板、自选、主题等保存在浏览器本地，网关会自动留一份副本；浏览器存储被清空时可从这里恢复。"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant={confirmUiRestore ? 'destructive' : 'outline'}
+            size="sm"
+            onClick={() => void restoreUi()}
+            disabled={busy !== null || restoring}
+            className="text-[13px] font-normal"
+          >
+            <RefreshCw size={14} strokeWidth={1.5} />
+            {confirmUiRestore ? '确认覆盖当前界面设置？' : '从网关恢复界面设置'}
+          </Button>
+          <span className="text-[11px] text-muted-foreground">
+            恢复后自动刷新生效，不影响交易数据。
+          </span>
+        </div>
       </Card>
 
       <Card

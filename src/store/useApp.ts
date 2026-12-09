@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { gateway } from '../gateway/client';
 import { normalizeLayoutId } from '../chart/layouts';
 import { DEFAULT_ACCENT, normalizeHex } from '../lib/accent';
 import { fallbackQuickPrice, type ChartQuickAction } from '../lib/chartQuickActions';
@@ -226,6 +227,8 @@ interface AppStore {
   templates: TradeTemplate[];
   /** 下单票当前使用的模板 id */
   activeTemplateId: string;
+  /** localStorage 启动时没读到模板/自选，连上网关后尝试从副本回填 */
+  settingsRecovery: { templates: boolean; watchlist: boolean };
   /** 下单模板当前是否已启用（本轮草稿） */
   templateArmed: boolean;
   /** 设置页当前分区 */
@@ -336,6 +339,8 @@ interface AppStore {
   /** 新开草稿时套用默认模板；已经启用模板时保持当前选择 */
   armDefaultTemplate: () => void;
   setTemplateArmed: (armed: boolean) => void;
+  /** 连上网关后调用：本地健康就上行镜像，启动时缺失则从网关副本回填 */
+  syncTemplatesWithGateway: () => Promise<boolean>;
   setSettingsSection: (section: SettingsSection) => void;
   setLayout: (layout: ChartLayout) => void;
   setLayoutSync: (patch: Partial<ChartSync>) => void;
@@ -470,7 +475,7 @@ interface TemplateBundle {
 }
 
 /** 读模板列表；没有就按旧版单模板迁移，再不行用默认 0.5% / 2R / 1R 保本 */
-function loadTemplates(): TemplateBundle {
+function loadTemplates(): TemplateBundle & { stored: boolean } {
   // 存进去的可能是 "null"（手动改坏、旧版本恢复备份等），这里必须容忍
   const saved = readJson<{ activeId?: unknown; list?: unknown } | null>(TEMPLATES_KEY, null);
   const list = Array.isArray(saved?.list) ? saved.list.map((item) => makeTemplate(item)) : [];
@@ -479,7 +484,7 @@ function loadTemplates(): TemplateBundle {
       typeof saved?.activeId === 'string' && list.some((item) => item.id === saved.activeId)
         ? saved.activeId
         : list[0].id;
-    return { templates: list, activeTemplateId: active };
+    return { templates: list, activeTemplateId: active, stored: true };
   }
   const legacyRaw = window.localStorage.getItem(LEGACY_TEMPLATE_KEY);
   const template = legacyRaw
@@ -489,11 +494,22 @@ function loadTemplates(): TemplateBundle {
         name: '默认模板',
       })
     : makeTemplate(DEFAULT_TEMPLATE);
-  return { templates: [template], activeTemplateId: template.id };
+  return {
+    templates: [template],
+    activeTemplateId: template.id,
+    stored: Boolean(legacyRaw),
+  };
 }
 
 function saveTemplates(bundle: TemplateBundle): void {
+  templatesTouched = true;
   writeJson(TEMPLATES_KEY, { activeId: bundle.activeTemplateId, list: bundle.templates });
+  // 网关留一份应用级副本：WebView2 重建 Local Storage 后还能回填
+  gateway
+    .call('ui.templates.set', { activeId: bundle.activeTemplateId, list: bundle.templates })
+    .catch(() => {
+      /* 网关离线时只写本地，连上后由 syncTemplatesWithGateway 补发 */
+    });
 }
 
 /** 当前下单票使用的模板；列表保证至少一条 */
@@ -661,9 +677,11 @@ function loadCalendarOverlay(): boolean {
   return window.localStorage.getItem(CALENDAR_OVERLAY_KEY) === '1';
 }
 
-function loadWatchlist(): string[] {
+/** 读自选；list 为空表示 localStorage 里没有这份数据，可从网关副本回填 */
+function loadWatchlist(): { list: string[]; stored: boolean } {
   const raw = readJson<string[]>(WATCH_KEY, []);
-  return Array.isArray(raw) ? raw.filter((item) => typeof item === 'string') : [];
+  const list = Array.isArray(raw) ? raw.filter((item) => typeof item === 'string') : [];
+  return { list, stored: list.length > 0 };
 }
 
 function loadTag(): string {
@@ -764,6 +782,22 @@ let noticeSeq = 0;
 
 const initialThemeMode = loadThemeMode();
 
+// 启动时就把模板/自选读出来，缺数据的标记留给连上网关后回填
+const bootTemplates = loadTemplates();
+const bootWatchlist = loadWatchlist();
+/** 启动后模板被改过：同步时以本地为准，别让旧副本覆盖新编辑 */
+let templatesTouched = false;
+
+/** 按 id 合并模板：本地改动优先，远端多出来的保留 */
+function mergeTemplates(remote: TradeTemplate[], local: TradeTemplate[]): TradeTemplate[] {
+  const merged = new Map(remote.map((item) => [item.id, item]));
+  for (const item of local) {
+    const known = merged.get(item.id);
+    if (!known || JSON.stringify(known) !== JSON.stringify(item)) merged.set(item.id, item);
+  }
+  return [...merged.values()];
+}
+
 export const useApp = create<AppStore>((set, get) => ({
   page: routeFromHash(),
   conn: 'closed',
@@ -788,7 +822,12 @@ export const useApp = create<AppStore>((set, get) => ({
   calendarOverlay: loadCalendarOverlay(),
   paletteOpen: false,
   windowActive: true,
-  ...loadTemplates(),
+  templates: bootTemplates.templates,
+  activeTemplateId: bootTemplates.activeTemplateId,
+  settingsRecovery: {
+    templates: !bootTemplates.stored,
+    watchlist: !bootWatchlist.stored,
+  },
   templateArmed: false,
   settingsSection: 'appearance',
   ...initialTabs(),
@@ -812,7 +851,7 @@ export const useApp = create<AppStore>((set, get) => ({
   crosshairPrice: null,
   alertPrefill: null,
   planDraft: null,
-  watchlist: loadWatchlist(),
+  watchlist: bootWatchlist.list,
   watchRows: [],
   orderTag: loadTag(),
   openSymbols: loadOpenSymbols(),
@@ -1006,6 +1045,51 @@ export const useApp = create<AppStore>((set, get) => ({
     if (disarm) state.notify('info', '当前模板已删除，下单模板已解除');
   },
   setTemplateArmed: (templateArmed) => set({ templateArmed }),
+  syncTemplatesWithGateway: async () => {
+    const state = get();
+    if (!state.settingsRecovery.templates) {
+      // 本地健康：把当前模板镜像到网关，供以后恢复
+      saveTemplates({ templates: state.templates, activeTemplateId: state.activeTemplateId });
+      return false;
+    }
+    try {
+      const saved = await gateway.call<{ activeId?: unknown; list?: unknown }>(
+        'ui.templates.get',
+      );
+      const remote = Array.isArray(saved?.list)
+        ? saved.list.map((item) => makeTemplate(item as TemplateInput))
+        : [];
+      const clearFlag = () =>
+        set({ settingsRecovery: { ...get().settingsRecovery, templates: false } });
+      if (remote.length === 0) {
+        // 网关里也没有副本：把当前列表上行，供以后恢复
+        clearFlag();
+        const latest = get();
+        saveTemplates({ templates: latest.templates, activeTemplateId: latest.activeTemplateId });
+        return false;
+      }
+      const latest = get();
+      // 启动后用户已经改过模板时合并两边，避免旧副本盖掉刚做的编辑
+      const list = templatesTouched ? mergeTemplates(remote, latest.templates) : remote;
+      const preferred =
+        typeof saved?.activeId === 'string' && list.some((item) => item.id === saved.activeId)
+          ? saved.activeId
+          : null;
+      const activeTemplateId =
+        preferred ??
+        (list.some((item) => item.id === latest.activeTemplateId)
+          ? latest.activeTemplateId
+          : list[0].id);
+      set({ templates: list, activeTemplateId });
+      clearFlag();
+      saveTemplates({ templates: list, activeTemplateId });
+      get().notify('info', `已从网关恢复 ${list.length} 个下单模板`);
+      return true;
+    } catch {
+      // 网关离线或旧版网关没有这个方法：保留标记，下次连上再试
+      return false;
+    }
+  },
   setSettingsSection: (settingsSection) => set({ settingsSection }),
   openSettings: (section) => {
     const current = get().page;

@@ -518,3 +518,61 @@ def test_错过机会K线的异常处理(monkeypatch):
         copy_rates_range=boom,
     ))
     assert w2._missed_bars("EURUSD", 1, 2) == []
+
+
+def test_界面模板副本读写(monkeypatch):
+    w = make_worker(monkeypatch)
+    assert w._dispatch("ui.templates.get", {}) == {"activeId": "", "list": []}
+
+    saved = w._dispatch(
+        "ui.templates.set",
+        {"activeId": "t1", "list": [{"id": "t1", "name": "1%1R"}, "junk"]},
+    )
+    assert saved == {"activeId": "t1", "count": 1}
+    assert w._dispatch("ui.templates.get", {}) == {
+        "activeId": "t1",
+        "list": [{"id": "t1", "name": "1%1R"}],
+    }
+
+
+def test_界面快照只收mytrade字符串键(monkeypatch):
+    w = make_worker(monkeypatch)
+    out = w._dispatch(
+        "ui.snapshot.set",
+        {"snapshot": {"mytrade.templates": "{}", "other": "x", "mytrade.theme": 3}},
+    )
+
+    assert out == {"keys": 1}
+    assert w._dispatch("ui.snapshot.get", {}) == {"mytrade.templates": "{}"}
+
+
+def test_空界面快照不覆盖网关副本(monkeypatch):
+    w = make_worker(monkeypatch)
+    w._dispatch("ui.snapshot.set", {"snapshot": {"mytrade.templates": "{}"}})
+
+    out = w._dispatch("ui.snapshot.set", {"snapshot": {"mytrade.theme": '"dark"'}})
+
+    assert out == {"keys": 0, "skipped": True}
+    assert w._dispatch("ui.snapshot.get", {}) == {"mytrade.templates": "{}"}
+
+
+def test_界面快照格式错误(monkeypatch):
+    w = make_worker(monkeypatch)
+    with pytest.raises(GatewayError):
+        w._dispatch("ui.snapshot.set", {"snapshot": []})
+
+
+def test_自动备份带上界面快照(monkeypatch):
+    seen = []
+    w = make_worker(monkeypatch)
+    w.store.set_state("ui.snapshot", {"mytrade.templates": "{}"})
+    monkeypatch.setattr(mt5_worker.exporter, "list_backups", lambda base: [])
+    monkeypatch.setattr(mt5_worker.exporter, "prune_auto_backups", lambda base, keep: [])
+    w._create_backup = lambda settings=None, auto=False: seen.append((settings, auto)) or {
+        "name": "a.zip",
+        "bytes": 5,
+    }
+
+    w._auto_backup_once()
+
+    assert seen == [({"mytrade.templates": "{}"}, True)]

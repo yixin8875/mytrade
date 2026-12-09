@@ -100,7 +100,7 @@ def test_自动备份跳过与执行(monkeypatch):
         ),
     )
     w = make_worker(monkeypatch)
-    w._create_backup = lambda auto=False: {"name": "a.zip", "bytes": 5}
+    w._create_backup = lambda settings=None, auto=False: {"name": "a.zip", "bytes": 5}
 
     # 24 小时内已有自动备份：跳过
     backups[:] = [{"createdAt": mt5_worker.time.time(), "auto": True}]

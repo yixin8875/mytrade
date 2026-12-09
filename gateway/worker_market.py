@@ -78,6 +78,65 @@ class WorkerMarket:
         self.store.set_state("watchlist", names, self._login())
         return {"symbols": names}
 
+    # ---------- 界面设置（模板 / localStorage 快照）----------
+    # 模板和界面偏好只存在 WebView2 的 localStorage，浏览器存储被重建时会
+    # 整份丢失。这里在网关留一份应用级副本（login=0），前端启动时缺了就回填。
+
+    UI_TEMPLATE_LIMIT = 50
+    UI_SNAPSHOT_KEY_LIMIT = 300
+    UI_SNAPSHOT_VALUE_LIMIT = 300_000
+    UI_SNAPSHOT_TOTAL_LIMIT = 4_000_000
+
+    def _ui_templates(self, _p: dict) -> dict:
+        saved = self.store.get_state("ui.templates")
+        if not isinstance(saved, dict):
+            return {"activeId": "", "list": []}
+        items = saved.get("list")
+        return {
+            "activeId": str(saved.get("activeId") or ""),
+            "list": items if isinstance(items, list) else [],
+        }
+
+    def _ui_templates_set(self, p: dict) -> dict:
+        items = p.get("list")
+        if not isinstance(items, list):
+            raise GatewayError("BAD_TEMPLATES", "模板列表格式不正确")
+        payload = {
+            "activeId": str(p.get("activeId") or ""),
+            "list": [item for item in items if isinstance(item, dict)][
+                : self.UI_TEMPLATE_LIMIT
+            ],
+        }
+        self.store.set_state("ui.templates", payload)
+        return {"activeId": payload["activeId"], "count": len(payload["list"])}
+
+    def _ui_snapshot(self, _p: dict) -> dict:
+        saved = self.store.get_state("ui.snapshot")
+        return saved if isinstance(saved, dict) else {}
+
+    def _ui_snapshot_set(self, p: dict) -> dict:
+        snapshot = p.get("snapshot")
+        if not isinstance(snapshot, dict):
+            raise GatewayError("BAD_SNAPSHOT", "界面快照格式不正确")
+        clean: dict[str, str] = {}
+        total = 0
+        for key, value in snapshot.items():
+            if not isinstance(key, str) or not key.startswith("mytrade."):
+                continue
+            if not isinstance(value, str):
+                continue
+            value = value[: self.UI_SNAPSHOT_VALUE_LIMIT]
+            total += len(key) + len(value)
+            if len(clean) >= self.UI_SNAPSHOT_KEY_LIMIT or total > self.UI_SNAPSHOT_TOTAL_LIMIT:
+                break
+            clean[key] = value
+        # 没有模板键说明 localStorage 刚被清空、前端拿到的是默认值；
+        # 不能拿它覆盖网关里已有的好副本。
+        if "mytrade.templates" not in clean:
+            return {"keys": 0, "skipped": True}
+        self.store.set_state("ui.snapshot", clean)
+        return {"keys": len(clean)}
+
     def _day_open(self, symbol: str) -> float:
         cached = self._watch_day.get(symbol)
         now = time.time()
