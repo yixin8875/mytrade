@@ -31,7 +31,11 @@ import { modKey } from './lib/platform';
 import { beep, desktopNotify } from './lib/alert';
 import { mountBootProgress } from './lib/boot';
 import { privacyMasked } from './lib/privacy';
-import { startUiSnapshotSync } from './lib/uiSnapshot';
+import {
+  claimUiRestoreReload,
+  restoreMissingUiSnapshot,
+  startUiSnapshotSync,
+} from './lib/uiSnapshot';
 import {
   createPositionEventGate,
   tradeEventText,
@@ -347,11 +351,29 @@ export default function App() {
   const symbol = useApp((s) => s.symbol);
   const conn = useApp((s) => s.conn);
 
-  // 连上网关后：回填/镜像下单模板，并开始把界面设置存一份到网关
+  // 连上网关后：先确认本地存储是不是完整（快速重启时可能读到空的 WebView2 存储），
+  // 缺指标组合就从网关副本补齐并刷新一次；之后才回填模板、开始推送界面设置，
+  // 避免降级快照把网关里的好副本覆盖掉。
   useEffect(() => {
     if (conn !== 'open') return;
-    void useApp.getState().syncTemplatesWithGateway();
-    return startUiSnapshotSync();
+    let stopped: (() => void) | undefined;
+    let cancelled = false;
+    void (async () => {
+      const recovery = await restoreMissingUiSnapshot();
+      if (cancelled) return;
+      if (recovery.restored > 0 && claimUiRestoreReload()) {
+        window.location.reload();
+        return;
+      }
+      void useApp.getState().syncTemplatesWithGateway();
+      stopped = startUiSnapshotSync(60_000, {
+        protectChartStates: recovery.remoteHadChartStates,
+      });
+    })();
+    return () => {
+      cancelled = true;
+      stopped?.();
+    };
   }, [conn]);
   const watchColumnOpen = useApp((s) => s.watchColumnOpen);
   const setWatchColumnOpen = useApp((s) => s.setWatchColumnOpen);
