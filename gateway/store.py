@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import json
+import logging
+import shutil
 import sqlite3
+import tempfile
 import threading
 import time
 import uuid
@@ -9,6 +12,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+
+log = logging.getLogger("mytrade.store")
 
 _KEEP = object()
 
@@ -135,6 +140,90 @@ def _login_list_filter(
     return f"{column} IN ({marks})", unique
 
 
+def _schema_state(db_path: Path) -> str:
+    """只读探测数据库能否解析 sqlite_master：ok / broken / busy。
+
+    坏 WAL 会让第一次查询直接抛 malformed；这里用短超时，遇到别的进程
+    持锁则返回 busy，调用方不应动文件。
+    """
+    try:
+        con = sqlite3.connect(db_path, timeout=1)
+    except sqlite3.Error:
+        return "broken"
+    try:
+        con.execute("SELECT count(*) FROM sqlite_master").fetchone()
+        return "ok"
+    except sqlite3.OperationalError as exc:
+        text = str(exc).lower()
+        if "locked" in text or "busy" in text:
+            return "busy"
+        return "broken"
+    except sqlite3.DatabaseError:
+        return "broken"
+    finally:
+        con.close()
+
+
+def _probe_pair(db_path: Path, with_wal: bool) -> str:
+    """在临时副本上探测数据库状态，绝不打开真实文件。
+
+    SQLite 在关闭最后一个连接时会 checkpoint：如果直接拿真实文件试读，
+    坏 WAL 里的垃圾页会被写回主库，反而把还能救的数据毁掉。
+    """
+    with tempfile.TemporaryDirectory(prefix="mytrade-wal-probe-") as tmp:
+        tmp_db = Path(tmp) / "probe.db"
+        shutil.copy2(db_path, tmp_db)
+        if with_wal:
+            for suffix in ("-wal", "-shm"):
+                src = db_path.with_name(db_path.name + suffix)
+                if src.exists():
+                    shutil.copy2(src, tmp_db.with_name(tmp_db.name + suffix))
+        return _schema_state(tmp_db)
+
+
+def _quarantine_broken_wal(db_path: Path) -> Path | None:
+    """启动前隔离不属于当前主库的 WAL。
+
+    异常退出或升级换库后可能留下旧库的 ``-wal``：校验和自洽，但重放到
+    新主库上会让 SQLite 报 "database disk image is malformed"，网关随后
+    整体不可用。这里先在副本上确认「带上 WAL 读不了、只读主库没问题」，
+    再把 WAL/SHM 改名留档（不删除），返回留档路径；主库自身也坏或文件
+    被占用时保持原样，交给现有的备份恢复流程。
+    """
+    wal = db_path.with_name(db_path.name + "-wal")
+    shm = db_path.with_name(db_path.name + "-shm")
+    if not db_path.exists() or not wal.exists():
+        return None
+    # 主库连文件头都不对时不要动它，保持现场供备份恢复/人工排查。
+    try:
+        if db_path.read_bytes()[:16] != b"SQLite format 3\x00":
+            return None
+    except OSError:
+        return None
+
+    if _probe_pair(db_path, with_wal=False) != "ok":
+        return None
+    if _probe_pair(db_path, with_wal=True) != "broken":
+        return None
+
+    stamp = int(time.time() * 1000)
+    parked_wal = wal.with_name(f"{wal.name}.corrupt-{stamp}")
+    parked_shm = shm.with_name(f"{shm.name}.corrupt-{stamp}") if shm.exists() else None
+    try:
+        wal.rename(parked_wal)
+        if parked_shm is not None:
+            shm.rename(parked_shm)
+    except OSError:
+        # 文件被占用等情况：不要留下半隔离状态
+        if parked_wal.exists() and not wal.exists():
+            try:
+                parked_wal.rename(wal)
+            except OSError:
+                pass
+        return None
+    return parked_wal
+
+
 class Store:
     """订单意图 + 审计日志。只允许 MT5 工作线程调用。"""
 
@@ -142,7 +231,11 @@ class Store:
         self.base_dir = base_dir
         (base_dir / "data").mkdir(parents=True, exist_ok=True)
         (base_dir / "audit").mkdir(parents=True, exist_ok=True)
-        self._db = sqlite3.connect(base_dir / "data" / "mytrade.db", check_same_thread=False)
+        db_path = base_dir / "data" / "mytrade.db"
+        self.wal_quarantined = _quarantine_broken_wal(db_path)
+        if self.wal_quarantined is not None:
+            log.warning("检测到损坏/过期 WAL，已隔离到 %s", self.wal_quarantined)
+        self._db = sqlite3.connect(db_path, check_same_thread=False)
         self._db.row_factory = sqlite3.Row
         self._lock = threading.Lock()
         with self._lock:
@@ -603,6 +696,14 @@ class Store:
                 """
             )
             self._migrate()
+        if self.wal_quarantined is not None:
+            try:
+                self.audit(
+                    "database.wal_quarantined",
+                    {"file": self.wal_quarantined.name, "at": int(time.time())},
+                )
+            except OSError:
+                log.exception("写入 WAL 隔离审计记录失败")
 
     def _columns(self, table: str) -> set[str]:
         return {row["name"] for row in self._db.execute(f"PRAGMA table_info({table})")}
