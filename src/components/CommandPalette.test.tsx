@@ -12,6 +12,8 @@ function resetApp() {
     page: 'overview',
     conn: 'closed',
     paletteOpen: false,
+    accountAddOpen: false,
+    accountSwitchRequest: null,
     exportDays: 30,
     settingsSection: 'appearance',
     settingsReturn: null,
@@ -97,6 +99,53 @@ describe('CommandPalette', () => {
 
     fireEvent.keyDown(input, { key: 'Escape' });
 
+    expect(useApp.getState().paletteOpen).toBe(false);
+  });
+
+  it('账户命令：列出其他账户并可请求切换', async () => {
+    const user = userEvent.setup();
+    useApp.setState({
+      health: {
+        connected: true,
+        accounts: [
+          {
+            id: 'a',
+            label: '主账户',
+            login: 1001,
+            server: 'S1',
+            active: true,
+            connected: true,
+            hasPassword: true,
+          },
+          {
+            id: 'b',
+            label: '模拟 B',
+            login: 1002,
+            server: 'S1',
+            active: false,
+            connected: false,
+            hasPassword: false,
+          },
+        ],
+        activeAccountId: 'a',
+      } as never,
+    });
+    openPalette();
+
+    expect(screen.queryByText('切换到账户：主账户 (1001)')).not.toBeInTheDocument();
+    await user.click(screen.getByText('切换到账户：模拟 B (1002)'));
+
+    expect(useApp.getState().accountSwitchRequest).toBe('b');
+    expect(useApp.getState().paletteOpen).toBe(false);
+  });
+
+  it('账户命令：添加 MT5 账户打开添加弹窗状态', async () => {
+    const user = userEvent.setup();
+    openPalette();
+
+    await user.click(screen.getByText('添加 MT5 账户'));
+
+    expect(useApp.getState().accountAddOpen).toBe(true);
     expect(useApp.getState().paletteOpen).toBe(false);
   });
 });

@@ -1,11 +1,4 @@
-import {
-  cloneElement,
-  isValidElement,
-  useEffect,
-  useId,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { clsx } from 'clsx';
 import {
   KeyRound,
@@ -18,6 +11,14 @@ import {
   X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import {
+  AlertDialog,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogPopup,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import {
   Card as CossCard,
@@ -25,11 +26,15 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Field as FieldRoot, FieldDescription, FieldLabel } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
 import { GatewayRequestError, gateway } from '../gateway/client';
 import { useApp } from '../store/useApp';
+import {
+  AccountFields,
+  accountMutationParams,
+  newAccountDraft,
+  validateAccountDraft,
+  type AccountDraft,
+} from './AccountForm';
 import type {
   AccountMutationResult,
   AccountOption,
@@ -37,58 +42,6 @@ import type {
   JournalBackfillProgress,
   SwitchAccountResult,
 } from '../gateway/types';
-
-type Draft = {
-  id?: string;
-  label: string;
-  login: string;
-  server: string;
-  terminalPath: string;
-  password: string;
-  clearPassword: boolean;
-};
-
-function newDraft(active: AccountOption | null): Draft {
-  return {
-    label: '',
-    login: '',
-    server: active?.server ?? '',
-    terminalPath: active?.terminalPath ?? '',
-    password: '',
-    clearPassword: false,
-  };
-}
-
-function Field({
-  label,
-  hint,
-  children,
-}: {
-  label: string;
-  hint?: string;
-  children: ReactNode;
-}) {
-  const id = useId();
-  const control = isValidElement<{ id?: string }>(children)
-    ? cloneElement(children, { id })
-    : children;
-  return (
-    <FieldRoot className="block">
-      <FieldLabel
-        htmlFor={id}
-        className="mb-1.5 text-[11px] font-normal text-foreground/82"
-      >
-        {label}
-      </FieldLabel>
-      {control}
-      {hint && (
-        <FieldDescription className="mt-1.5 text-[11px] leading-relaxed">
-          {hint}
-        </FieldDescription>
-      )}
-    </FieldRoot>
-  );
-}
 
 function Section({
   title,
@@ -133,9 +86,25 @@ export function AccountManager() {
   const health = useApp((s) => s.health);
   const positions = useApp((s) => s.positions);
   const notify = useApp((s) => s.notify);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<AccountDraft | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [backfill, setBackfill] = useState<JournalBackfillProgress | null>(null);
+  const [confirm, setConfirm] = useState<{
+    title: string;
+    lines: string[];
+    resolve: (ok: boolean) => void;
+  } | null>(null);
+
+  const askConfirm = (title: string, lines: string[]) =>
+    new Promise<boolean>((resolve) => {
+      setConfirm({ title, lines, resolve });
+    });
+
+  const settleConfirm = (ok: boolean) => {
+    const current = confirm;
+    setConfirm(null);
+    current?.resolve(ok);
+  };
 
   const accounts = health?.accounts ?? [];
   const currentLogin = health?.account?.login ?? 0;
@@ -216,35 +185,15 @@ export function AccountManager() {
 
   const save = async () => {
     if (!draft) return;
-    const login = Number(draft.login);
-    if (!Number.isInteger(login) || login <= 0) {
-      notify('error', '请输入有效的 MT5 登录号');
-      return;
-    }
-    if (!draft.label.trim()) {
-      notify('error', '请输入账户名称');
-      return;
-    }
-    if (!draft.server.trim()) {
-      notify('error', '请输入服务器名');
-      return;
-    }
-    if (!draft.terminalPath.trim()) {
-      notify('error', '请输入 MT5 终端路径');
+    const problem = validateAccountDraft(draft);
+    if (problem) {
+      notify('error', problem);
       return;
     }
 
     setBusy('save');
     try {
-      const params: Record<string, unknown> = {
-        label: draft.label.trim(),
-        login,
-        server: draft.server.trim(),
-        terminalPath: draft.terminalPath.trim(),
-      };
-      if (draft.password) params.password = draft.password;
-      if (draft.clearPassword) params.clearPassword = true;
-
+      const params = accountMutationParams(draft);
       const result = draft.id
         ? await gateway.call<AccountMutationResult>(
             'accounts.update',
@@ -273,11 +222,17 @@ export function AccountManager() {
 
   const switchTo = async (item: AccountOption) => {
     if (item.id === activeId) return;
+    const warnings: string[] = [];
+    if (!item.hasPassword) {
+      warnings.push('该账户没有保存密码，切换后需要先在 MT5 终端手动登录该账户。');
+    }
     if (positions.length > 0) {
-      const ok = window.confirm(
-        `当前账户还有 ${positions.length} 个持仓。切换后移动止损和自动保本将停止管理这些仓位，` +
-          '持仓仍会留在 MT5。继续切换？',
+      warnings.push(
+        `当前账户还有 ${positions.length} 个持仓。切换后移动止损和自动保本将停止管理这些仓位，持仓仍会留在 MT5。`,
       );
+    }
+    if (warnings.length > 0) {
+      const ok = await askConfirm(`切换到「${item.label}」？`, warnings);
       if (!ok) return;
     }
     setBusy(`switch:${item.id}`);
@@ -291,7 +246,10 @@ export function AccountManager() {
       state.resetForAccountSwitch();
       applyHealth(result.health);
       if (result.account) state.setAccount(result.account);
-      notify('success', `已切换到 ${item.label}${item.login ? ` (${item.login})` : ''}`);
+      notify(
+        'success',
+        `已切换到 ${item.label}${item.login ? ` (${item.login})` : ''}；已切到只读模式，需要重新开启交易`,
+      );
     } catch (error) {
       const failure = error as GatewayRequestError;
       await refresh();
@@ -343,7 +301,7 @@ export function AccountManager() {
             </Button>
             <Button
               size="sm"
-              onClick={() => setDraft(newDraft(active))}
+              onClick={() => setDraft(newAccountDraft(active))}
               disabled={!gatewayOnline}
               className="text-[13px]"
             >
@@ -384,86 +342,13 @@ export function AccountManager() {
               </Button>
             </div>
 
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <Field label="账户名称" hint="只用于界面显示，例如「主账户」「模拟 B」">
-                <Input
-                  autoFocus
-                  maxLength={40}
-                  value={draft.label}
-                  placeholder="主账户"
-                  onChange={(event) => setDraft({ ...draft, label: event.target.value })}
-                  className="text-[13px]"
-                />
-              </Field>
-              <Field label="MT5 登录号">
-                <Input
-                  type="number"
-                  min={1}
-                  value={draft.login}
-                  placeholder="10000001"
-                  onChange={(event) => setDraft({ ...draft, login: event.target.value })}
-                  className="font-mono text-[13px]"
-                />
-              </Field>
-              <Field label="服务器" hint="必须与 MT5 登录窗口里的服务器名一致">
-                <Input
-                  value={draft.server}
-                  placeholder="Broker-Demo"
-                  onChange={(event) => setDraft({ ...draft, server: event.target.value })}
-                  className="text-[13px]"
-                />
-              </Field>
-              <Field label="终端路径" hint="通常以 terminal64.exe 结尾">
-                <Input
-                  value={draft.terminalPath}
-                  placeholder="C:\\Program Files\\MetaTrader 5\\terminal64.exe"
-                  onChange={(event) => setDraft({ ...draft, terminalPath: event.target.value })}
-                  className="font-mono text-[11px]"
-                />
-              </Field>
-            </div>
-
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <Field
-                label={draft.id ? '密码（留空不修改）' : '密码（留空则使用终端已登录账户）'}
-                hint={
-                  draft.id && editing?.hasPassword
-                    ? '本机已保存密码，输入新密码可覆盖'
-                    : '密码经 Windows DPAPI 加密保存，不会写入 config.json'
-                }
-              >
-                <Input
-                  type="password"
-                  autoComplete="new-password"
-                  value={draft.password}
-                  disabled={draft.clearPassword}
-                  placeholder={editing?.hasPassword ? '••••••••' : 'MT5 登录密码'}
-                  onChange={(event) => setDraft({ ...draft, password: event.target.value })}
-                  className={cn('text-[13px]', draft.clearPassword && 'opacity-40')}
-                />
-              </Field>
-              <div className="flex items-end pb-1">
-                {draft.id && editing?.hasPassword ? (
-                  <label className="flex items-center gap-2 text-[11px] text-muted-foreground">
-                    <Checkbox
-                      checked={draft.clearPassword}
-                      onCheckedChange={(checked) =>
-                        setDraft({
-                          ...draft,
-                          clearPassword: checked,
-                          password: checked ? '' : draft.password,
-                        })
-                      }
-                      aria-label="清除已保存的密码"
-                    />
-                    清除已保存的密码
-                  </label>
-                ) : (
-                  <span className="text-[11px] leading-relaxed text-muted-foreground">
-                    同一终端可以配置多个登录号；切换时 MT5 会退出当前账户并登录目标账户。
-                  </span>
-                )}
-              </div>
+            <div className="mt-3">
+              <AccountFields
+                draft={draft}
+                onChange={setDraft}
+                editing={editing}
+                active={active}
+              />
             </div>
 
             <div className="mt-4 flex items-center gap-2">
@@ -643,6 +528,44 @@ export function AccountManager() {
           <li>· 连续 3 次自动登录失败后网关会暂停重试，避免反复试错；修改密码后会重新尝试。</li>
         </ul>
       </Section>
+
+      {confirm && (
+        <AlertDialog
+          open
+          onOpenChange={(next) => {
+            if (!next) settleConfirm(false);
+          }}
+        >
+          <AlertDialogPopup data-confirm="account-switch" className="max-w-[420px]">
+            <AlertDialogHeader className="pb-2">
+              <AlertDialogTitle className="text-[14px] font-medium">
+                {confirm.title}
+              </AlertDialogTitle>
+              <AlertDialogDescription className="sr-only">
+                切换账户前确认
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <div className="mx-6 space-y-2 text-[13px] leading-relaxed text-muted-foreground">
+              {confirm.lines.map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+            </div>
+            <AlertDialogFooter variant="bare">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => settleConfirm(false)}
+                className="text-[13px]"
+              >
+                取消
+              </Button>
+              <Button size="sm" onClick={() => settleConfirm(true)} className="text-[13px]">
+                继续切换
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogPopup>
+        </AlertDialog>
+      )}
     </>
   );
 }

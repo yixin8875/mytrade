@@ -221,6 +221,10 @@ interface AppStore {
   calendarOverlay: boolean;
   /** Ctrl+K 命令面板 */
   paletteOpen: boolean;
+  /** 顶部「添加账户」弹窗是否打开 */
+  accountAddOpen: boolean;
+  /** 命令面板请求切换到的账户 id，由 AccountSwitcher 消费后清空 */
+  accountSwitchRequest: string | null;
   /** 应用窗口是否处于前台；失焦时侧栏/设置选中态降为中性灰 */
   windowActive: boolean;
   /** 全部下单模板（风险 %、止盈 R、分批止盈阶段），存 localStorage */
@@ -326,6 +330,9 @@ interface AppStore {
   setAiOpen: (open: boolean) => void;
   setCalendarOverlay: (enabled: boolean) => void;
   setPaletteOpen: (open: boolean) => void;
+  setAccountAddOpen: (open: boolean) => void;
+  requestAccountSwitch: (id: string) => void;
+  clearAccountSwitchRequest: () => void;
   setWindowActive: (active: boolean) => void;
   setActiveTemplate: (id: string) => void;
   /** 修改指定模板；id / name 之外走同一套清洗规则 */
@@ -821,6 +828,8 @@ export const useApp = create<AppStore>((set, get) => ({
   aiOpen: false,
   calendarOverlay: loadCalendarOverlay(),
   paletteOpen: false,
+  accountAddOpen: false,
+  accountSwitchRequest: null,
   windowActive: true,
   templates: bootTemplates.templates,
   activeTemplateId: bootTemplates.activeTemplateId,
@@ -973,6 +982,9 @@ export const useApp = create<AppStore>((set, get) => ({
     set({ calendarOverlay });
   },
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
+  setAccountAddOpen: (accountAddOpen) => set({ accountAddOpen }),
+  requestAccountSwitch: (accountSwitchRequest) => set({ accountSwitchRequest }),
+  clearAccountSwitchRequest: () => set({ accountSwitchRequest: null }),
   setWindowActive: (windowActive) => set({ windowActive }),
   setActiveTemplate: (id) =>
     set((state) => {

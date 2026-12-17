@@ -51,6 +51,9 @@ interface Action {
 export function CommandPalette() {
   const open = useApp((s) => s.paletteOpen);
   const setOpen = useApp((s) => s.setPaletteOpen);
+  const health = useApp((s) => s.health);
+  const setAccountAddOpen = useApp((s) => s.setAccountAddOpen);
+  const requestAccountSwitch = useApp((s) => s.requestAccountSwitch);
   const setPage = useApp((s) => s.setPage);
   const setTheme = useApp((s) => s.setTheme);
   const openSettings = useApp((s) => s.openSettings);
@@ -164,8 +167,39 @@ export function CommandPalette() {
         run: () => openSettings(section.id),
       });
     }
+    const accounts = health?.accounts ?? [];
+    const activeAccountId = health?.activeAccountId ?? '';
+    for (const account of accounts) {
+      if (account.id === activeAccountId) continue;
+      const suffix = account.login ? ` (${account.login})` : '';
+      items.push({
+        id: `account-switch-${account.id}`,
+        label: `切换到账户：${account.label}${suffix}`,
+        hint: '账户',
+        keywords: `account switch 切换账户 ${account.label} ${account.login ?? ''}`,
+        run: () => requestAccountSwitch(account.id),
+      });
+    }
+    items.push({
+      id: 'account-add',
+      label: '添加 MT5 账户',
+      hint: '账户',
+      keywords: 'account add 新增账户',
+      run: () => setAccountAddOpen(true),
+    });
     return items;
-  }, [exportDays, notify, openSettings, sessions, setCalendarOpen, setPage, setTheme]);
+  }, [
+    exportDays,
+    health,
+    notify,
+    openSettings,
+    requestAccountSwitch,
+    sessions,
+    setAccountAddOpen,
+    setCalendarOpen,
+    setPage,
+    setTheme,
+  ]);
 
   const items = useMemo(() => {
     const text = query.trim().toLowerCase();
