@@ -14,6 +14,8 @@ from mt5_worker import GatewayError, Mt5Worker
 LIMITS = {
     "max_lot": 1.0,
     "max_risk_pct": 1.0,
+    "size_cut_factor": 0.5,
+    "size_cut_days": 3,
     "max_positions": 3,
     "daily_loss_mode": "percent",
     "daily_loss_pct": 2.0,
@@ -1255,6 +1257,8 @@ def test_无法确认日初余额时禁止切换上限计算方式(worker):
     [
         {"max_lot": 3.0},
         {"max_risk_pct": 2.0},
+        {"size_cut_factor": 0.8},
+        {"size_cut_days": 1},
         {"max_positions": 5},
         {"daily_flatten_pct": 100.0},
         {"max_trades_per_day": 10},
@@ -1316,6 +1320,89 @@ def test_全局配置亏损日禁止放宽最大持仓(worker):
     worker._compute_risk = lambda: {"dataOk": True, "dailyLoss": 50.0}
 
     assert code_for(lambda: worker._set_config({"max_positions": 5})) == "RISK_LOCKED"
+
+
+def _throttle_state(worker, *, pending: bool = False, factor: float = 0.5) -> dict:
+    day = worker._day_start()
+    start = day + 86400 if pending else day
+    return {
+        "factor": factor,
+        "startDayStart": start,
+        "untilDayStart": start + 3 * 86400,
+        "days": 3,
+        "reason": "daily_loss",
+        "triggerDayStart": start - 86400,
+        "at": int(time.time()),
+    }
+
+
+def test_亏损降档期禁止放宽降档相关字段(worker):
+    worker.store.state["risk.sizeThrottle"] = _throttle_state(worker)
+    worker._compute_risk = lambda: {"dataOk": True, "dailyLoss": 0.0, "dayHadLoss": False}
+
+    for patch in (
+        {"max_lot": 3.0},
+        {"max_risk_pct": 2.0},
+        {"size_cut_factor": 0.8},
+        {"size_cut_days": 1},
+    ):
+        assert code_for(
+            lambda patch=patch: worker._set_account_risk({"id": "a", "risk": patch})
+        ) == "RISK_LOCKED"
+
+
+def test_亏损降档期允许收紧降档相关字段(worker):
+    worker.store.state["risk.sizeThrottle"] = _throttle_state(worker)
+    worker._compute_risk = lambda: {"dataOk": True, "dailyLoss": 0.0, "dayHadLoss": False}
+
+    worker._set_account_risk(
+        {
+            "id": "a",
+            "risk": {
+                "max_lot": 1.0,
+                "max_risk_pct": 0.5,
+                "size_cut_factor": 0.3,
+                "size_cut_days": 5,
+            },
+        }
+    )
+
+    risk = worker.cfg.account_risk("a")
+    assert risk["max_lot"] == 1.0
+    assert risk["max_risk_pct"] == 0.5
+    assert risk["size_cut_factor"] == 0.3
+    assert risk["size_cut_days"] == 5
+
+
+def test_触发降档待生效期间同样禁止放宽(worker):
+    worker.store.state["risk.sizeThrottle"] = _throttle_state(worker, pending=True)
+    worker._compute_risk = lambda: {"dataOk": True, "dailyLoss": 0.0, "dayHadLoss": False}
+
+    assert code_for(
+        lambda: worker._set_account_risk({"id": "a", "risk": {"size_cut_factor": 0.9}})
+    ) == "RISK_LOCKED"
+    assert code_for(
+        lambda: worker._set_config({"size_cut_days": 0})
+    ) == "RISK_LOCKED"
+
+
+def test_降档状态异常时禁止放宽降档字段(worker):
+    worker.store.state["risk.sizeThrottle"] = {"factor": 0.5}
+    worker._compute_risk = lambda: {"dataOk": True, "dailyLoss": 0.0, "dayHadLoss": False}
+
+    with pytest.raises(GatewayError) as exc:
+        worker._set_account_risk({"id": "a", "risk": {"size_cut_days": 1}})
+    assert exc.value.code == "RISK_LOCKED"
+    assert "无法确认亏损降档状态" in exc.value.message
+
+
+def test_亏损降档期允许调整其他未锁定风控字段(worker):
+    worker.store.state["risk.sizeThrottle"] = _throttle_state(worker)
+    worker._compute_risk = lambda: {"dataOk": True, "dailyLoss": 0.0, "dayHadLoss": False}
+
+    worker._set_account_risk({"id": "a", "risk": {"max_trades_per_day": 12}})
+
+    assert worker.cfg.account_risk("a")["max_trades_per_day"] == 12
 
 
 @pytest.mark.parametrize("allow", [1, "true", None, "yes"])

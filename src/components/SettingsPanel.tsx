@@ -69,6 +69,7 @@ import {
   type ThemeMode,
 } from '../store/useApp';
 import { fmtNum, templateRiskLabel, templateStepsSummary } from '../lib/template';
+import { fmtServerDay } from '../lib/format';
 import { AccountManager } from './AccountManager';
 import { AlertChannelsCard } from './AlertChannelsCard';
 import { TemplateEditor } from './TemplateEditor';
@@ -142,6 +143,8 @@ const FRAMES: [string, string][] = SUPPORTED_RESOLUTIONS.map((value) => [
 type RiskNumericKey =
   | 'max_lot'
   | 'max_risk_pct'
+  | 'size_cut_factor'
+  | 'size_cut_days'
   | 'max_positions'
   | 'daily_loss_pct'
   | 'daily_loss_amount'
@@ -197,6 +200,24 @@ const RISK_FIELDS: {
     min: 0.01,
     max: 100,
     suffix: '%',
+  },
+  {
+    key: 'size_cut_factor',
+    label: '亏损降档系数',
+    hint: '大亏后单笔手数与单笔风险上限乘以该系数；1 = 关闭',
+    step: 0.05,
+    min: 0.1,
+    max: 1,
+    suffix: '倍',
+  },
+  {
+    key: 'size_cut_days',
+    label: '亏损降档天数',
+    hint: '触发日亏上限或熔断后，从下一服务器日起连续降档的天数；0 = 关闭',
+    step: 1,
+    min: 0,
+    max: 30,
+    suffix: '天',
   },
   {
     key: 'max_positions',
@@ -284,6 +305,8 @@ function pickRisk(config: RiskLimits): RiskForm {
   return {
     max_lot: config.max_lot,
     max_risk_pct: config.max_risk_pct,
+    size_cut_factor: config.size_cut_factor ?? 0.5,
+    size_cut_days: config.size_cut_days ?? 3,
     max_positions: config.max_positions,
     daily_loss_mode: config.daily_loss_mode === 'amount' ? 'amount' : 'percent',
     daily_loss_pct: config.daily_loss_pct,
@@ -307,6 +330,7 @@ function validateRisk(form: RiskForm): string | null {
     if (!Number.isFinite(value)) return `${field.label}必须是数字`;
     if (
       field.key === 'max_positions' ||
+      field.key === 'size_cut_days' ||
       field.key === 'max_trades_per_day' ||
       field.key === 'max_consecutive_losses' ||
       field.key === 'cooldown_minutes' ||
@@ -1935,6 +1959,24 @@ function RiskSection() {
           </Row>
         ))}
 
+        {health?.risk && (health.risk.sizeCutActive || health.risk.sizeCutPending) && (
+          <div className="mt-4 flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2.5 text-[11px] leading-relaxed text-foreground/82">
+            <Info size={14} strokeWidth={1.5} className="mt-0.5 shrink-0 text-warning-foreground" />
+            <span>
+              {health.risk.sizeCutActive
+                ? `亏损降档中：单笔上限 ${
+                    health.risk.effectiveMaxLot?.toFixed(2) ?? base.max_lot
+                  } 手 / 风险 ${
+                    health.risk.effectiveMaxRiskPct?.toFixed(2) ?? base.max_risk_pct
+                  }%，${fmtServerDay(health.risk.sizeCutUntil)} 自动恢复。`
+                : `已触发大额亏损：${fmtServerDay(health.risk.sizeCutStart)} 起仓位降档，单笔上限 ×${
+                    health.risk.sizeCutFactor ?? base.size_cut_factor
+                  }，至 ${fmtServerDay(health.risk.sizeCutUntil)} 自动恢复。`}
+              降档期间「单笔最大手数」「单笔最大风险」「亏损降档系数」「亏损降档天数」仅允许收紧。
+            </span>
+          </div>
+        )}
+
         {health?.risk && (health.risk.dailyLoss > 0 || health.risk.dayHadLoss) && (
           <div className="mt-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-[11px] leading-relaxed text-foreground/82">
             <Info size={14} strokeWidth={1.5} className="mt-0.5 shrink-0 text-destructive-foreground" />
@@ -1950,8 +1992,15 @@ function RiskSection() {
         <div className="mt-4 flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2.5 text-[11px] leading-relaxed text-foreground/82">
           <Info size={14} strokeWidth={1.5} className="mt-0.5 shrink-0 text-warning-foreground" />
           <span>
-            当前生效：单笔上限 {base.max_lot} 手、单笔风险 {base.max_risk_pct}%。这些是 Tally
-            的风控值，不是券商限制；自动手数会被截到上限，手动超过会被网关拒绝。
+            当前生效：单笔上限{' '}
+            {health?.risk?.sizeCutActive
+              ? (health.risk.effectiveMaxLot?.toFixed(2) ?? base.max_lot)
+              : base.max_lot}{' '}
+            手、单笔风险{' '}
+            {health?.risk?.sizeCutActive
+              ? (health.risk.effectiveMaxRiskPct?.toFixed(2) ?? base.max_risk_pct)
+              : base.max_risk_pct}
+            %。这些是 Tally 的风控值，不是券商限制；自动手数会被截到上限，手动超过会被网关拒绝。
           </span>
         </div>
       </Card>

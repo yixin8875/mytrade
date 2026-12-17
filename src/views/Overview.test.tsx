@@ -163,6 +163,8 @@ const SCORE: ProcessScore = {
 const CONFIG: GatewayConfig = {
   max_lot: 1,
   max_risk_pct: 2,
+  size_cut_factor: 0.5,
+  size_cut_days: 3,
   max_spread_points: 30,
   max_positions: 3,
   daily_loss_mode: 'percent',
@@ -368,6 +370,26 @@ describe('Overview · TodayBoard', () => {
       'journal.stats',
       expect.objectContaining({ days: 1, since: expect.any(Number) }),
     );
+  });
+
+  it('亏损降档期在今日风控卡展示有效上限与恢复日', async () => {
+    mockGateway();
+    useApp.setState({
+      riskStatus: {
+        ...RISK,
+        sizeCutActive: true,
+        sizeCutFactor: 0.5,
+        sizeCutStart: 1_767_225_600,
+        sizeCutUntil: 1_767_484_800,
+        effectiveMaxLot: 0.25,
+        effectiveMaxRiskPct: 0.5,
+      },
+    });
+    render(<Overview onNavigate={navigate} />);
+
+    expect(
+      await screen.findByText(/亏损降档中：单笔上限 0\.25 手 \/ 风险 0\.50%，1\/4 恢复/),
+    ).toBeInTheDocument();
   });
 
   it('继续复盘卡列出未结束会话并跳到 replay 子路由', async () => {

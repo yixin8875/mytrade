@@ -225,6 +225,69 @@ describe('SettingsPanel', () => {
     expect(screen.getByText(/今日曾出现亏损，所有风控参数仅允许收紧/)).toBeInTheDocument();
   });
 
+  it('亏损降档时展示降档字段、有效上限与恢复提示', () => {
+    mockGateway();
+    useApp.setState({
+      settingsSection: 'risk',
+      health: {
+        ...RISK_HEALTH,
+        risk: {
+          ...RISK_HEALTH.risk,
+          sizeCutActive: true,
+          sizeCutFactor: 0.5,
+          sizeCutStart: 1_767_225_600,
+          sizeCutUntil: 1_767_484_800,
+          effectiveMaxLot: 0.5,
+          effectiveMaxRiskPct: 0.5,
+        } as GatewayHealth['risk'],
+      },
+    });
+    render(<SettingsPanel />);
+
+    expect(screen.getByLabelText('亏损降档系数')).toHaveValue(0.5);
+    expect(screen.getByLabelText('亏损降档天数')).toHaveValue(3);
+    expect(
+      screen.getByText(/亏损降档中：单笔上限 0\.50 手 \/ 风险 0\.50%/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/降档期间/)).toHaveTextContent(/仅允许收紧/);
+    expect(
+      screen.getByText(/当前生效：单笔上限 0\.50 手、单笔风险 0\.50%/),
+    ).toBeInTheDocument();
+  });
+
+  it('可提交亏损降档系数与天数', async () => {
+    const spy = mockGateway();
+    spy.mockImplementation((async (method: string, params?: Record<string, unknown>) => {
+      if (method === 'system.setAccountRisk') {
+        return {
+          config: RISK_HEALTH.config,
+          limits: RISK_HEALTH.limits,
+          accountRisk: params?.risk ?? {},
+        };
+      }
+      return [];
+    }) as unknown as typeof gateway.call);
+    const user = userEvent.setup();
+    useApp.setState({ settingsSection: 'risk', health: RISK_HEALTH });
+    render(<SettingsPanel />);
+
+    const factor = screen.getByLabelText('亏损降档系数');
+    await user.clear(factor);
+    await user.type(factor, '0.3');
+    const days = screen.getByLabelText('亏损降档天数');
+    await user.clear(days);
+    await user.type(days, '5');
+    await user.click(screen.getByRole('button', { name: /保存风控/ }));
+    await user.click(await screen.findByRole('button', { name: '确认保存' }));
+
+    await waitFor(() =>
+      expect(spy).toHaveBeenCalledWith('system.setAccountRisk', {
+        id: 'a',
+        risk: { size_cut_factor: 0.3, size_cut_days: 5 },
+      }),
+    );
+  });
+
   it('日亏上限可切换为固定金额并提交账户覆盖', async () => {
     const spy = mockGateway();
     spy.mockImplementation((async (method: string) => {
@@ -265,6 +328,8 @@ const RISK_HEALTH = {
   config: {
     max_lot: 1,
     max_risk_pct: 1,
+    size_cut_factor: 0.5,
+    size_cut_days: 3,
     max_spread_points: 0,
     max_positions: 3,
     daily_loss_mode: 'percent',
@@ -287,6 +352,8 @@ const RISK_HEALTH = {
   limits: {
     max_lot: 1,
     max_risk_pct: 1,
+    size_cut_factor: 0.5,
+    size_cut_days: 3,
     max_spread_points: 0,
     max_positions: 3,
     daily_loss_mode: 'percent',

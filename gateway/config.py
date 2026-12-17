@@ -17,6 +17,10 @@ class Config:
     EDITABLE_FIELDS = {
         "max_lot": (float, 0.01, 1000.0),
         "max_risk_pct": (float, 0.01, 100.0),
+        # 大亏后仓位降档：单笔上限乘以该系数（1 = 关闭）
+        "size_cut_factor": (float, 0.1, 1.0),
+        # 大亏后降档持续服务器日数（0 = 关闭）
+        "size_cut_days": (int, 0, 30),
         "max_positions": (int, 1, 100),
         "daily_loss_pct": (float, 0.0, 100.0),
         # 当日亏损上限固定金额（账户货币）；daily_loss_mode = "amount" 时生效，0 = 不限制
@@ -52,6 +56,9 @@ class Config:
 
     max_lot: float = 0.50
     max_risk_pct: float = 1.0
+    # 亏损降档：触发日亏上限/熔断后，下一服务器日起连续 N 天缩小单笔上限
+    size_cut_factor: float = 0.5
+    size_cut_days: int = 3
     max_spread_points: int = 0  # 0 = 不限制
     max_positions: int = 3
     # 当日亏损上限计算方式：percent = 日初余额的百分比，amount = 固定金额（账户货币）

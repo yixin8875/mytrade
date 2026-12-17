@@ -9,6 +9,8 @@ COMMISSION_DEAL_TYPES = frozenset({7, 8, 9, 10, 11})
 DAY_BASELINE_KEY = "risk.dayBaseline"
 DAY_HALT_KEY = "risk.dailyHalt"
 DAY_LOSS_KEY = "risk.dayHadLoss"
+SIZE_THROTTLE_KEY = "risk.sizeThrottle"
+DAY_SECONDS = 86400
 
 
 def _deal_net(deal: Any) -> float:
@@ -167,6 +169,213 @@ class WorkerRisk:
         except Exception:  # noqa: BLE001
             pass
 
+    def _size_cut_config(self, limits: dict | None = None) -> tuple[float, int, str]:
+        """亏损降档配置：缺省字段视为关闭，存在但非法时返回错误（由调用方 fail-closed）。"""
+        src = self._limits if limits is None else limits
+        has_factor = "size_cut_factor" in src and src.get("size_cut_factor") is not None
+        has_days = "size_cut_days" in src and src.get("size_cut_days") is not None
+        factor = 1.0
+        days = 0
+        if not has_factor and not has_days:
+            return factor, days, ""
+        if has_factor:
+            try:
+                factor = float(src.get("size_cut_factor"))
+            except (TypeError, ValueError):
+                return 1.0, 0, "亏损降档系数无效"
+            if not (math.isfinite(factor) and 0.1 <= factor <= 1.0):
+                return 1.0, 0, "亏损降档系数必须在 0.1 到 1 之间"
+        if has_days:
+            raw_days = src.get("size_cut_days")
+            if isinstance(raw_days, bool):
+                return 1.0, 0, "亏损降档天数无效"
+            try:
+                numeric_days = float(raw_days)
+            except (TypeError, ValueError):
+                return 1.0, 0, "亏损降档天数无效"
+            if not math.isfinite(numeric_days) or numeric_days != int(numeric_days):
+                return 1.0, 0, "亏损降档天数无效"
+            days = int(numeric_days)
+            if not 0 <= days <= 30:
+                return 1.0, 0, "亏损降档天数必须在 0 到 30 之间"
+        return factor, days, ""
+
+    @staticmethod
+    def _valid_size_throttle_record(record: object) -> dict | None:
+        """解析持久化的降档窗口；字段缺失/非法返回 None，由调用方按不可用处理。"""
+        if not isinstance(record, dict):
+            return None
+        try:
+            factor = float(record.get("factor"))
+            start = int(record.get("startDayStart"))
+            until = int(record.get("untilDayStart"))
+        except (TypeError, ValueError):
+            return None
+        if not (math.isfinite(factor) and 0.0 < factor < 1.0):
+            return None
+        if (
+            start <= 0
+            or until <= start
+            or start % DAY_SECONDS
+            or until % DAY_SECONDS
+        ):
+            return None
+        return {
+            **record,
+            "factor": factor,
+            "startDayStart": start,
+            "untilDayStart": until,
+        }
+
+    def _clear_size_throttle(self, login: int, record: dict) -> None:
+        self._size_throttle_memory = {"login": int(login), "record": None}
+        try:
+            self.store.set_state(SIZE_THROTTLE_KEY, None, login)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            self.store.audit(
+                "risk.size_cut_expired",
+                {
+                    "untilDayStart": int(record.get("untilDayStart") or 0),
+                    "factor": record.get("factor"),
+                },
+            )
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _size_throttle_info(self, day_start: int, login: int) -> dict:
+        """返回当前账户的亏损降档窗口状态：inactive / pending / active / invalid。"""
+        inactive = {
+            "state": "inactive",
+            "factor": 1.0,
+            "startDayStart": 0,
+            "untilDayStart": 0,
+            "reason": "",
+            "record": None,
+        }
+        if not day_start:
+            return {**inactive, "state": "invalid", "error": "服务器日无效"}
+        memory = getattr(self, "_size_throttle_memory", None)
+        record: Any = None
+        if (
+            isinstance(memory, dict)
+            and int(memory.get("login") or 0) == int(login)
+            and "record" in memory
+        ):
+            record = memory.get("record")
+        elif login:
+            try:
+                record = self.store.get_state(SIZE_THROTTLE_KEY, login)
+            except Exception as exc:  # noqa: BLE001
+                return {
+                    **inactive,
+                    "state": "invalid",
+                    "error": f"读取亏损降档状态失败：{exc}",
+                }
+        else:
+            return inactive
+        if record is None:
+            return inactive
+        valid = self._valid_size_throttle_record(record)
+        if valid is None:
+            return {**inactive, "state": "invalid", "error": "亏损降档状态无效"}
+        if int(valid["untilDayStart"]) <= int(day_start):
+            self._clear_size_throttle(login, valid)
+            return inactive
+        state = "pending" if int(day_start) < int(valid["startDayStart"]) else "active"
+        return {
+            "state": state,
+            "factor": float(valid["factor"]),
+            "startDayStart": int(valid["startDayStart"]),
+            "untilDayStart": int(valid["untilDayStart"]),
+            "reason": str(valid.get("reason") or ""),
+            "record": valid,
+        }
+
+    def _maybe_schedule_size_throttle(
+        self,
+        day_start: int,
+        login: int,
+        daily_loss: float,
+        limit: float,
+        flatten_limit: float,
+        data_ok: bool,
+        daily_halt: dict | None,
+    ) -> None:
+        """触及日亏上限/熔断线时落盘降档窗口，次日开始执行；重复触发只延窗不叠乘。"""
+        if not (data_ok and login and day_start):
+            return
+        factor, days, cfg_error = self._size_cut_config()
+        if cfg_error or factor >= 1.0 or days <= 0:
+            return
+        hit_limit = limit > 0 and daily_loss >= limit
+        hit_flatten = flatten_limit > 0 and daily_loss >= flatten_limit
+        if not (hit_limit or hit_flatten or daily_halt is not None):
+            return
+        info = self._size_throttle_info(day_start, login)
+        if info["state"] == "invalid":
+            return
+        new_start = int(day_start) + DAY_SECONDS
+        new_until = new_start + days * DAY_SECONDS
+        existing = info.get("record") if info["state"] in ("active", "pending") else None
+        if existing is not None:
+            ex_start = int(existing["startDayStart"])
+            ex_until = int(existing["untilDayStart"])
+            ex_factor = float(existing["factor"])
+            start = min(ex_start, new_start)
+            until = max(ex_until, new_until)
+            applied_factor = min(ex_factor, factor)
+            if start == ex_start and until == ex_until and applied_factor >= ex_factor - 1e-9:
+                return
+        else:
+            start = new_start
+            until = new_until
+            applied_factor = factor
+        reason = (
+            "daily_flatten"
+            if daily_halt is not None or (hit_flatten and not hit_limit)
+            else "daily_loss"
+        )
+        record = {
+            "factor": round(float(applied_factor), 6),
+            "startDayStart": int(start),
+            "untilDayStart": int(until),
+            "days": int(days),
+            "reason": reason,
+            "triggerDayStart": int(day_start),
+            "triggerDailyLoss": round(float(daily_loss), 2),
+            "at": int(time.time()),
+        }
+        try:
+            self.store.set_state(SIZE_THROTTLE_KEY, record, login)
+        except Exception:  # noqa: BLE001 - 内存兜底仍能阻止降档窗口丢失
+            pass
+        self._size_throttle_memory = {"login": int(login), "record": record}
+        try:
+            self.store.audit("risk.size_cut_triggered", record)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _effective_risk_limits(self) -> dict:
+        """当前账户实际生效的单笔上限（降档中会按系数缩小）；状态异常时拒绝放行。"""
+        limits = dict(self._limits)
+        factor, _days, cfg_error = self._size_cut_config(limits)
+        if cfg_error:
+            raise GatewayError("RISK_UNAVAILABLE", f"风控数据不可用：{cfg_error}")
+        info = self._size_throttle_info(self._day_start(), self._login())
+        if info["state"] == "invalid":
+            raise GatewayError("RISK_UNAVAILABLE", "风控数据不可用：亏损降档状态异常")
+        if info["state"] == "active":
+            applied = float(info["factor"])
+            if factor < 1.0:
+                applied = min(applied, factor)
+            if not (math.isfinite(applied) and 0.0 < applied < 1.0):
+                raise GatewayError("RISK_UNAVAILABLE", "风控数据不可用：亏损降档系数异常")
+            limits["max_lot"] = float(limits.get("max_lot") or 0.0) * applied
+            limits["max_risk_pct"] = float(limits.get("max_risk_pct") or 0.0) * applied
+        return limits
+
     def _compute_risk(self) -> dict:
         """当日盈亏、开仓次数、连亏、冷却和停机状态，全部按券商服务器时间算。"""
         account = self._account or {}
@@ -227,6 +436,32 @@ class WorkerRisk:
         if daily_loss > 0:
             self._mark_day_had_loss(day_start, login, daily_loss)
         day_had_loss = daily_loss > 0 or self._day_had_loss(day_start, login)
+        data_ok = history_ok and not baseline_bad
+        self._maybe_schedule_size_throttle(
+            day_start, login, daily_loss, limit, flatten_limit, data_ok, daily_halt
+        )
+        cut_factor_cfg, _cut_days_cfg, cut_cfg_error = self._size_cut_config(limits)
+        throttle = self._size_throttle_info(day_start, login)
+        throttle_bad = bool(cut_cfg_error) or throttle["state"] == "invalid"
+        throttle_error = cut_cfg_error or str(throttle.get("error") or "亏损降档状态异常")
+        throttle_state = "inactive" if throttle_bad else throttle["state"]
+        record_factor = float(throttle.get("factor") or 1.0)
+        applied_factor = 1.0
+        if throttle_state == "active":
+            applied_factor = record_factor
+            if cut_factor_cfg < 1.0:
+                applied_factor = min(applied_factor, cut_factor_cfg)
+        raw_max_lot = float(limits.get("max_lot") or 0.0)
+        raw_max_risk_pct = float(limits.get("max_risk_pct") or 0.0)
+        effective_max_lot = raw_max_lot * applied_factor
+        effective_max_risk_pct = raw_max_risk_pct * applied_factor
+        cut_factor_display = (
+            applied_factor
+            if throttle_state == "active"
+            else record_factor
+            if throttle_state == "pending"
+            else 1.0
+        )
         naked_positions = sum(
             1 for item in self._positions or [] if _is_naked_exposure(item)
         )
@@ -317,6 +552,9 @@ class WorkerRisk:
         elif baseline_bad:
             block_code = "data_unavailable"
             block_reason = "风控数据不可用：日初余额无效，已暂停开仓"
+        elif throttle_bad:
+            block_code = "data_unavailable"
+            block_reason = f"风控数据不可用：{throttle_error}，已暂停开仓"
         elif limit > 0 and daily_loss >= limit:
             block_code = "daily_loss"
             block_reason = f"今日亏损 {daily_loss:.2f} 已达上限 {limit:.2f}"
@@ -345,12 +583,26 @@ class WorkerRisk:
             "dailyFlattenLimit": round(flatten_limit, 2),
             "dailyHalt": daily_halt is not None,
             "dayHadLoss": day_had_loss,
+            "sizeCutActive": throttle_state == "active",
+            "sizeCutPending": throttle_state == "pending",
+            "sizeCutFactor": round(cut_factor_display, 6),
+            "sizeCutStart": int(throttle.get("startDayStart") or 0)
+            if throttle_state in ("active", "pending")
+            else 0,
+            "sizeCutUntil": int(throttle.get("untilDayStart") or 0)
+            if throttle_state in ("active", "pending")
+            else 0,
+            "sizeCutReason": str(throttle.get("reason") or "")
+            if throttle_state in ("active", "pending")
+            else "",
+            "effectiveMaxLot": round(effective_max_lot, 8),
+            "effectiveMaxRiskPct": round(effective_max_risk_pct, 8),
             "nakedPositions": naked_positions,
             "nakedOrders": naked_orders,
             "remaining": round(remaining, 2),
             "externalFlow": round(external_flow, 2),
             "baselineSource": baseline_source,
-            "dataOk": history_ok and not baseline_bad,
+            "dataOk": data_ok,
             "serverDayStart": int(day_start),
             "tradesToday": len(entries),
             "maxTrades": int(limits["max_trades_per_day"] or 0),
@@ -423,6 +675,14 @@ class WorkerRisk:
             "dailyFlattenLimit": 0.0,
             "dailyHalt": False,
             "dayHadLoss": False,
+            "sizeCutActive": False,
+            "sizeCutPending": False,
+            "sizeCutFactor": 1.0,
+            "sizeCutStart": 0,
+            "sizeCutUntil": 0,
+            "sizeCutReason": "",
+            "effectiveMaxLot": float(limits.get("max_lot") or 0.0),
+            "effectiveMaxRiskPct": float(limits.get("max_risk_pct") or 0.0),
             "nakedPositions": 0,
             "nakedOrders": 0,
             "remaining": 0.0,
@@ -558,10 +818,11 @@ class WorkerRisk:
         return str(risk.get("blockReason") or "")
 
     def _default_risk_amount(self) -> float:
-        """没有止损时按单笔最大风险估算一档占用。"""
+        """没有止损时按单笔最大风险估算一档占用（含亏损降档后的有效上限）。"""
         account = self._account or {}
         equity = float(account.get("equity") or 0) or float(account.get("balance") or 0)
-        pct = float(self._limits.get("max_risk_pct") or 0)
+        limits = self._effective_risk_limits()
+        pct = float(limits.get("max_risk_pct") or 0)
         return max(0.0, equity * pct / 100.0)
 
     def _loss_at_price(

@@ -64,6 +64,8 @@ EXECUTION_HEADER = [
 CONFIG_FIELDS = (
     "max_lot",
     "max_risk_pct",
+    "size_cut_factor",
+    "size_cut_days",
     "max_positions",
     "daily_loss_mode",
     "daily_loss_pct",

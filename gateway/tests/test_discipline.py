@@ -455,6 +455,7 @@ def place_worker(tmp_path, monkeypatch, *, mode="block"):
     worker._trade_mode = "demo"
     worker._positions = []
     worker._orders = []
+    worker._server_offset = 0
     worker._limits = {
         "max_lot": 1000.0,
         "max_risk_pct": 100.0,

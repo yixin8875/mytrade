@@ -46,6 +46,16 @@ export function fmtClock(ts: number | null | undefined): string {
   return date.toLocaleTimeString('zh-CN', { hour12: false });
 }
 
+/** 服务器日时间戳按 UTC 展示（网关的 serverDayStart 是天对齐的服务器日序号） */
+export function fmtServerDay(ts: number | null | undefined): string {
+  if (!ts) return '—';
+  return new Date(ts * 1000).toLocaleDateString('zh-CN', {
+    timeZone: 'UTC',
+    month: 'numeric',
+    day: 'numeric',
+  });
+}
+
 export function spreadPoints(bid: number, ask: number, point: number): number {
   if (!point) return 0;
   return (ask - bid) / point;

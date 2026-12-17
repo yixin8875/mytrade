@@ -169,17 +169,25 @@ class WorkerTrading:
         risk = self._risk or self._compute_risk()
         if risk.get("blockReason"):
             warnings.append(f"当前禁止开仓：{risk['blockReason']}")
+        try:
+            limits = self._effective_risk_limits()
+        except GatewayError as exc:
+            limits = dict(self._limits)
+            warnings.append(str(exc.message))
         if not a["sl"]:
             warnings.append("未设置止损")
         if a["riskAmount"] is not None and a["equity"] > 0:
             risk_pct = a["riskAmount"] / a["equity"] * 100
-            if risk_pct > self._limits["max_risk_pct"]:
-                warnings.append(f"风险 {risk_pct:.2f}% 超过上限 {self._limits['max_risk_pct']}%")
-        if (
-            self._limits["max_spread_points"]
-            and a["spreadPoints"] > self._limits["max_spread_points"]
-        ):
-            warnings.append(f"点差 {a['spreadPoints']:.0f} 点超过上限 {self._limits['max_spread_points']}")
+            if risk_pct > limits["max_risk_pct"]:
+                warnings.append(f"风险 {risk_pct:.2f}% 超过上限 {limits['max_risk_pct']}%")
+        if limits["max_spread_points"] and a["spreadPoints"] > limits["max_spread_points"]:
+            warnings.append(f"点差 {a['spreadPoints']:.0f} 点超过上限 {limits['max_spread_points']}")
+        if a["volume"] > limits["max_lot"]:
+            warnings.append(f"手数 {a['volume']} 超过上限 {limits['max_lot']:.2f}")
+        if risk.get("sizeCutActive"):
+            warnings.append(
+                f"亏损降档中：单笔上限 {limits['max_lot']:.2f} 手 / 风险 {limits['max_risk_pct']:.2f}%"
+            )
         if a["freeMargin"] and a["margin"] > a["freeMargin"] * 0.9:
             warnings.append("保证金占用接近可用保证金的 90%")
         return {
@@ -242,9 +250,26 @@ class WorkerTrading:
         if target <= 0:
             raise GatewayError("BAD_RISK", "目标风险金额必须大于 0")
 
+        effective = self._effective_risk_limits()
+        throttle_active = (
+            float(effective["max_lot"]) < float(self._limits["max_lot"]) - 1e-12
+            or float(effective["max_risk_pct"]) < float(self._limits["max_risk_pct"]) - 1e-12
+        )
+        risk_capped = False
+        if throttle_active and basis > 0:
+            risk_cap = basis * float(effective["max_risk_pct"]) / 100.0
+            if risk_cap > 0 and target > risk_cap:
+                target = risk_cap
+                risk_capped = True
+
         step = float(info.volume_step or 0.01)
         vmin = float(info.volume_min)
-        vmax = min(float(info.volume_max), float(self._limits["max_lot"]))
+        vmax = min(float(info.volume_max), float(effective["max_lot"]))
+        if throttle_active and vmax + 1e-12 < vmin:
+            raise GatewayError(
+                "MAX_LOT",
+                f"亏损降档后单笔上限 {vmax:.2f} 低于该品种最小手数 {vmin:.2f}",
+            )
         volume = round_volume(target / risk_per_lot, step)
         capped: list[str] = []
         if volume < vmin:
@@ -265,13 +290,22 @@ class WorkerTrading:
                 reward = abs(float(pl))
 
         warnings: list[str] = []
+        if risk_capped:
+            warnings.append(
+                f"目标风险已按亏损降档上限 {float(effective['max_risk_pct']):.2f}% 截断"
+            )
         if "min" in capped:
             warnings.append(f"按最小手数 {vmin} 计算，实际风险 {risk:.2f}" if risk else "已按最小手数")
         if "max" in capped:
-            warnings.append(f"手数已到上限 {vmax}，未达到目标风险")
-        if risk is not None and equity > 0 and risk / equity * 100 > self._limits["max_risk_pct"]:
+            label = "亏损降档上限" if throttle_active else "上限"
+            warnings.append(f"手数已到{label} {vmax}，未达到目标风险")
+        if (
+            risk is not None
+            and equity > 0
+            and risk / equity * 100 > effective["max_risk_pct"]
+        ):
             warnings.append(
-                f"风险 {risk / equity * 100:.2f}% 超过上限 {self._limits['max_risk_pct']}%"
+                f"风险 {risk / equity * 100:.2f}% 超过上限 {effective['max_risk_pct']}%"
             )
 
         return {
@@ -301,23 +335,30 @@ class WorkerTrading:
         login = self._login()
         a = self._analyze(p)
         client_id = str(p.get("clientOrderId") or f"mt-{int(time.time() * 1000)}")[:31]
+        effective = self._effective_risk_limits()
+        throttle_active = (
+            float(effective["max_lot"]) < float(self._limits["max_lot"]) - 1e-12
+            or float(effective["max_risk_pct"]) < float(self._limits["max_risk_pct"]) - 1e-12
+        )
 
-        if a["volume"] > self._limits["max_lot"]:
+        if a["volume"] > effective["max_lot"]:
+            suffix = "（亏损降档中）" if throttle_active else ""
             raise GatewayError(
-                "MAX_LOT", f"单笔手数 {a['volume']} 超过上限 {self._limits['max_lot']}"
+                "MAX_LOT",
+                f"单笔手数 {a['volume']} 超过上限 {effective['max_lot']}{suffix}",
             )
         if (
-            self._limits["max_spread_points"]
-            and a["spreadPoints"] > self._limits["max_spread_points"]
+            effective["max_spread_points"]
+            and a["spreadPoints"] > effective["max_spread_points"]
         ):
             raise GatewayError("SPREAD_LIMIT", f"点差 {a['spreadPoints']:.0f} 点超过上限")
         # 不用轮询缓存：开仓前刷新券商侧持仓/挂单，挂单也占一个持仓名额
         self._refresh_exposure_before_order()
         exposure = len(self._positions) + len(self._orders)
-        if exposure >= self._limits["max_positions"]:
+        if exposure >= effective["max_positions"]:
             raise GatewayError(
                 "MAX_POSITIONS",
-                f"持仓与挂单合计 {exposure} 已达上限 {self._limits['max_positions']}",
+                f"持仓与挂单合计 {exposure} 已达上限 {effective['max_positions']}",
             )
         risk_amount = a.get("riskAmount")
         if a.get("sl"):
@@ -333,10 +374,11 @@ class WorkerTrading:
                 raise GatewayError("RISK_CALC", "无法计算本单止损风险，已拒绝下单")
         if risk_amount is not None and a["equity"] > 0:
             risk_pct = risk_amount / a["equity"] * 100
-            if risk_pct > self._limits["max_risk_pct"]:
+            if risk_pct > effective["max_risk_pct"]:
+                suffix = "（亏损降档中）" if throttle_active else ""
                 raise GatewayError(
                     "RISK_LIMIT",
-                    f"本单风险 {risk_pct:.2f}% 超过上限 {self._limits['max_risk_pct']}%",
+                    f"本单风险 {risk_pct:.2f}% 超过上限 {effective['max_risk_pct']}%{suffix}",
                 )
         # 开仓前实时算一次：风控轮询每 2 秒才刷新，不能用缓存放行
         try:

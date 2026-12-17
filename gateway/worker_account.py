@@ -539,6 +539,8 @@ class WorkerAccount:
     _LOCKED_RISK_FIELDS = (
         ("max_lot", "单笔最大手数", "up"),
         ("max_risk_pct", "单笔最大风险", "up"),
+        ("size_cut_factor", "亏损降档系数", "up"),
+        ("size_cut_days", "亏损降档天数", "down"),
         ("max_positions", "最大持仓数", "up"),
         ("daily_flatten_pct", "熔断全平比例", "zero_unlimited"),
         ("max_trades_per_day", "当日最多开仓", "zero_unlimited"),
@@ -547,6 +549,20 @@ class WorkerAccount:
         ("ignore_loss_under", "小额亏损豁免", "up"),
         ("max_spread_points", "最大点差", "zero_unlimited"),
     )
+    _THROTTLE_LOCKED_FIELDS = frozenset(
+        {"max_lot", "max_risk_pct", "size_cut_factor", "size_cut_days"}
+    )
+
+    def _throttle_lock_state(self, account_id: str) -> tuple[bool, bool, int]:
+        """返回 (是否处于降档锁定, 降档状态是否异常, 恢复日)；仅当前已连接账户可判断。"""
+        if account_id != self._account_id or not self._connected or self._account is None:
+            return False, False, 0
+        info = self._size_throttle_info(self._day_start(), self._login())
+        if info["state"] == "invalid":
+            return True, True, 0
+        if info["state"] in ("active", "pending"):
+            return True, False, int(info.get("untilDayStart") or 0)
+        return False, False, 0
 
     @classmethod
     def _risk_field_loosened(
@@ -640,6 +656,25 @@ class WorkerAccount:
                 f"无法确认今日盈亏，暂不允许放宽{names}（只允许收紧）",
             )
         if loss <= 0 and not had_loss:
+            throttle_locked, throttle_invalid, _until = self._throttle_lock_state(account_id)
+            if throttle_locked:
+                throttle_names = [
+                    label
+                    for key, label, direction in self._LOCKED_RISK_FIELDS
+                    if key in self._THROTTLE_LOCKED_FIELDS
+                    and self._risk_field_loosened(key, direction, old, new)
+                ]
+                if throttle_names:
+                    tnames = "、".join(f"「{label}」" for label in throttle_names)
+                    if throttle_invalid:
+                        raise GatewayError(
+                            "RISK_LOCKED",
+                            f"无法确认亏损降档状态，暂不允许放宽{tnames}（只允许收紧）",
+                        )
+                    raise GatewayError(
+                        "RISK_LOCKED",
+                        f"亏损降档中，禁止放宽{tnames}（只允许收紧），到期自动恢复",
+                    )
             return
         if loss > 0:
             detail = f"今日已有亏损 {loss:.2f}"

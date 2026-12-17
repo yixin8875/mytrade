@@ -17,6 +17,8 @@ from mt5_worker import Mt5Worker
 LIMITS = {
     "max_lot": 1.0,
     "max_risk_pct": 1.0,
+    "size_cut_factor": 0.5,
+    "size_cut_days": 3,
     "max_positions": 3,
     "daily_loss_mode": "percent",
     "daily_loss_pct": 2.0,

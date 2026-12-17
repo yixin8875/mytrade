@@ -134,6 +134,60 @@ describe('riskNotices', () => {
       }),
     ]);
   });
+
+  it('亏损降档触发、生效、延长与恢复各提醒一次', () => {
+    const start = 1_767_225_600;
+    const until = 1_767_484_800;
+    const pending = risk({
+      sizeCutPending: true,
+      sizeCutFactor: 0.5,
+      sizeCutStart: start,
+      sizeCutUntil: until,
+    });
+    const active = risk({
+      sizeCutActive: true,
+      sizeCutFactor: 0.5,
+      sizeCutStart: start,
+      sizeCutUntil: until,
+    });
+
+    const triggered = riskNotices(risk(), pending);
+    expect(triggered).toEqual([
+      expect.objectContaining({
+        kind: 'warning',
+        desktop: true,
+        text: expect.stringContaining('已触发大额亏损'),
+      }),
+    ]);
+    expect(triggered[0].text).toContain('仓位降档');
+    expect(triggered[0].text).toContain('至 1/4 恢复');
+
+    expect(riskNotices(pending, active)).toEqual([
+      expect.objectContaining({
+        kind: 'warning',
+        text: expect.stringContaining('亏损降档已生效'),
+      }),
+    ]);
+    expect(riskNotices(risk(), active)).toEqual([
+      expect.objectContaining({
+        kind: 'warning',
+        desktop: true,
+        text: '亏损降档中：单笔上限 ×0.5，至 1/4 恢复',
+      }),
+    ]);
+
+    const extended = risk({ ...active, sizeCutUntil: until + 86_400 });
+    expect(riskNotices(active, extended)).toEqual([
+      expect.objectContaining({
+        kind: 'warning',
+        desktop: true,
+        text: '再次触发大额亏损，亏损降档延长至 1/5',
+      }),
+    ]);
+    expect(riskNotices(extended, risk())).toEqual([
+      expect.objectContaining({ kind: 'success', text: '亏损降档已结束，仓位上限恢复' }),
+    ]);
+  });
 });
 
 describe('challengeNotice', () => {

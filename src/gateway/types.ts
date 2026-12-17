@@ -200,6 +200,10 @@ export type DailyLossMode = 'percent' | 'amount';
 export interface RiskLimits {
   max_lot: number;
   max_risk_pct: number;
+  /** 大亏后仓位降档系数：降档期单笔上限乘以该系数；1 = 关闭 */
+  size_cut_factor: number;
+  /** 大亏后降档持续服务器日数；0 = 关闭 */
+  size_cut_days: number;
   max_spread_points: number;
   max_positions: number;
   /** 当日亏损上限计算方式；percent = 按日初余额百分比，amount = 固定金额 */
@@ -364,6 +368,22 @@ export interface RiskStatus {
   dailyHalt?: boolean;
   /** 当日是否曾出现亏损；即使浮亏回到 0，也锁定风控放宽到次日 */
   dayHadLoss?: boolean;
+  /** 是否处于大亏后的仓位降档期 */
+  sizeCutActive?: boolean;
+  /** 是否已触发降档但尚未到生效服务器日 */
+  sizeCutPending?: boolean;
+  /** 降档系数；未降档时为 1 */
+  sizeCutFactor?: number;
+  /** 降档开始服务器日（Unix 秒） */
+  sizeCutStart?: number;
+  /** 降档到期服务器日（Unix 秒，该日起恢复） */
+  sizeCutUntil?: number;
+  /** 触发降档的原因：daily_loss / daily_flatten */
+  sizeCutReason?: string;
+  /** 当前实际生效的单笔手数上限 */
+  effectiveMaxLot?: number;
+  /** 当前实际生效的单笔风险上限（净值百分比） */
+  effectiveMaxRiskPct?: number;
   /** 未设置止损的持仓数量；> 0 时禁止开新仓 */
   nakedPositions?: number;
   /** 未设置止损的挂单数量；> 0 时禁止开新仓 */

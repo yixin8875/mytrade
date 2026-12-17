@@ -33,7 +33,7 @@ import {
   useApp,
   type Page,
 } from '../store/useApp';
-import { fmtMoney, fmtSigned, fmtVolume, signedClass } from '../lib/format';
+import { fmtMoney, fmtServerDay, fmtSigned, fmtVolume, signedClass } from '../lib/format';
 import { usePrivacyMask } from '../lib/privacy';
 import { scoreTone, scoreWords } from '../lib/score';
 import { fmtLocalTime, rowOffset, serverDayStart } from '../lib/time';
@@ -316,6 +316,18 @@ export function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
                   }`}
                 />
               </div>
+
+              {(risk?.sizeCutActive || risk?.sizeCutPending) && (
+                <div className="mt-3 rounded-lg bg-warning/10 px-3 py-2 text-[12px] leading-relaxed text-warning-foreground">
+                  {risk.sizeCutActive
+                    ? `亏损降档中：单笔上限 ${risk.effectiveMaxLot?.toFixed(2) ?? '—'} 手 / 风险 ${
+                        risk.effectiveMaxRiskPct?.toFixed(2) ?? '—'
+                      }%，${fmtServerDay(risk.sizeCutUntil)} 恢复`
+                    : `已触发大额亏损：${fmtServerDay(risk.sizeCutStart)} 起单笔上限 ×${
+                        risk.sizeCutFactor ?? 1
+                      }，至 ${fmtServerDay(risk.sizeCutUntil)} 恢复`}
+                </div>
+              )}
 
               {risk?.blockReason && !risk.halted && (
                 <div className="mt-3 rounded-lg bg-warning/10 px-3 py-2 text-[13px] text-warning-foreground">

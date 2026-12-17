@@ -595,6 +595,40 @@ def test_daily_loss_mode_and_amount_validate(isolated_config):
             isolated_config.update(bad)
 
 
+def test_size_cut_fields_validate_and_default(isolated_config):
+    assert isolated_config.size_cut_factor == 0.5
+    assert isolated_config.size_cut_days == 3
+    assert isolated_config.risk_limits()["size_cut_factor"] == 0.5
+    assert isolated_config.risk_limits()["size_cut_days"] == 3
+
+    isolated_config.update({"size_cut_factor": 0.3, "size_cut_days": 5})
+    assert isolated_config.size_cut_factor == 0.3
+    assert isolated_config.size_cut_days == 5
+
+    for bad in (
+        {"size_cut_factor": 0.05},
+        {"size_cut_factor": 1.1},
+        {"size_cut_factor": True},
+        {"size_cut_days": -1},
+        {"size_cut_days": 31},
+        {"size_cut_days": 1.5},
+        {"size_cut_days": True},
+    ):
+        with pytest.raises(ValueError):
+            isolated_config.update(bad)
+
+
+def test_account_size_cut_override(isolated_config):
+    assert isolated_config._clean_risk({"size_cut_factor": 0.2, "size_cut_days": 7}) == {
+        "size_cut_factor": 0.2,
+        "size_cut_days": 7,
+    }
+    assert isolated_config._clean_risk(
+        {"size_cut_factor": 0.05, "size_cut_days": 31}
+    ) == {}
+    assert isolated_config._clean_risk({"size_cut_factor": True, "size_cut_days": 1.5}) == {}
+
+
 def test_account_daily_loss_mode_override(isolated_config):
     isolated_config.accounts = [{"id": "a", "label": "A", "login": 1}]
     isolated_config.active_account = "a"

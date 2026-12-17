@@ -1648,6 +1648,304 @@ def test_最小手数导致实际风险超过上限时提示(monkeypatch):
     assert "风险 2.00% 超过上限 1.0%" in result["warnings"]
 
 
+# ---------- 大亏后的仓位降档 ----------
+
+
+def throttle_record(
+    *,
+    factor: float = 0.5,
+    start: int = DAY_START,
+    until: int = DAY_START + 3 * 86400,
+    reason: str = "daily_loss",
+) -> dict:
+    return {
+        "factor": factor,
+        "startDayStart": start,
+        "untilDayStart": until,
+        "days": 3,
+        "reason": reason,
+        "triggerDayStart": start - 86400,
+        "triggerDailyLoss": 250.0,
+        "at": NOW,
+    }
+
+
+def test_触及日亏上限后生成次日降档窗口(monkeypatch):
+    worker, _, _ = make_worker(
+        monkeypatch,
+        deals=[deal(profit=-250, entry=1)],
+        limits={
+            "max_lot": 1.0,
+            "max_risk_pct": 2.0,
+            "size_cut_factor": 0.5,
+            "size_cut_days": 3,
+        },
+    )
+
+    risk = worker._compute_risk()
+
+    assert risk["blockCode"] == "daily_loss"
+    assert risk["sizeCutPending"] is True
+    assert risk["sizeCutActive"] is False
+    assert risk["sizeCutFactor"] == 0.5
+    assert risk["sizeCutStart"] == DAY_START + 86400
+    assert risk["sizeCutUntil"] == DAY_START + 4 * 86400
+    assert risk["effectiveMaxLot"] == pytest.approx(1.0)
+    assert risk["effectiveMaxRiskPct"] == pytest.approx(2.0)
+    saved = worker.store.state["risk.sizeThrottle"]
+    assert saved["triggerDayStart"] == DAY_START
+    assert saved["factor"] == 0.5
+    assert saved["untilDayStart"] == DAY_START + 4 * 86400
+    assert "risk.size_cut_triggered" in worker.store.kinds()
+
+
+def test_触及熔断线但未到日亏上限也生成降档窗口(monkeypatch):
+    worker, _, _ = make_worker(
+        monkeypatch,
+        deals=[deal(profit=-196, entry=1)],
+        limits={
+            "max_lot": 1.0,
+            "max_risk_pct": 1.0,
+            "daily_flatten_pct": 95.0,
+            "size_cut_factor": 0.5,
+            "size_cut_days": 2,
+        },
+    )
+
+    risk = worker._compute_risk()
+
+    assert risk["dailyLoss"] < risk["dailyLossLimit"]
+    assert risk["dailyLoss"] >= risk["dailyFlattenLimit"]
+    assert risk["sizeCutPending"] is True
+    assert risk["sizeCutReason"] == "daily_flatten"
+    assert worker.store.state["risk.sizeThrottle"]["untilDayStart"] == DAY_START + 3 * 86400
+
+
+def test_降档窗口次日生效并在到期日自动恢复(monkeypatch):
+    worker, fake, _ = make_worker(
+        monkeypatch,
+        deals=[deal(profit=-250, entry=1)],
+        limits={
+            "max_lot": 1.0,
+            "max_risk_pct": 2.0,
+            "size_cut_factor": 0.5,
+            "size_cut_days": 3,
+        },
+    )
+    worker._compute_risk()
+
+    tomorrow = DAY_START + 86400
+    fake.history_deals_get = lambda *args, **kwargs: ()
+    worker._server_now = lambda: tomorrow + 60
+    risk = worker._compute_risk()
+
+    assert risk["sizeCutActive"] is True
+    assert risk["sizeCutPending"] is False
+    assert risk["sizeCutFactor"] == 0.5
+    assert risk["effectiveMaxLot"] == pytest.approx(0.5)
+    assert risk["effectiveMaxRiskPct"] == pytest.approx(1.0)
+    assert risk["canTrade"] is True
+
+    expiry = DAY_START + 4 * 86400
+    worker._server_now = lambda: expiry + 60
+    risk = worker._compute_risk()
+
+    assert risk["sizeCutActive"] is False
+    assert risk["sizeCutPending"] is False
+    assert risk["sizeCutFactor"] == 1.0
+    assert risk["effectiveMaxLot"] == pytest.approx(1.0)
+    assert risk["effectiveMaxRiskPct"] == pytest.approx(2.0)
+    assert worker.store.state["risk.sizeThrottle"] is None
+    assert "risk.size_cut_expired" in worker.store.kinds()
+
+
+def test_降档期按系数缩小有效上限并截断目标风险(monkeypatch):
+    worker, _, _ = make_worker(
+        monkeypatch,
+        limits={
+            "max_lot": 100.0,
+            "max_risk_pct": 2.0,
+            "size_cut_factor": 0.5,
+            "size_cut_days": 3,
+        },
+    )
+    worker.store.state["risk.sizeThrottle"] = throttle_record()
+
+    risk = worker._compute_risk()
+    result = worker._size(order(sl=1999.7, riskMode="percent", riskValue=2))
+
+    assert risk["sizeCutActive"] is True
+    assert risk["effectiveMaxLot"] == pytest.approx(50.0)
+    assert risk["effectiveMaxRiskPct"] == pytest.approx(1.0)
+    assert result["targetRisk"] == pytest.approx(100.0)
+    assert result["volume"] == pytest.approx(10.0)
+    assert result["riskAmount"] == pytest.approx(100.0)
+    assert any("目标风险已按亏损降档上限 1.00% 截断" in item for item in result["warnings"])
+
+
+def test_降档上限低于品种最小手数时拒绝算手数(monkeypatch):
+    worker, _, _ = make_worker(
+        monkeypatch,
+        limits={
+            "max_lot": 0.01,
+            "max_risk_pct": 1.0,
+            "size_cut_factor": 0.5,
+            "size_cut_days": 3,
+        },
+    )
+    worker.store.state["risk.sizeThrottle"] = throttle_record()
+
+    with pytest.raises(GatewayError) as exc:
+        worker._size(order(sl=1999.7))
+
+    assert exc.value.code == "MAX_LOT"
+    assert "低于该品种最小手数" in exc.value.message
+
+
+def test_降档期预览与下单都使用有效上限(monkeypatch):
+    worker, _, _ = make_worker(
+        monkeypatch,
+        limits={
+            "max_lot": 1.0,
+            "max_risk_pct": 1.0,
+            "size_cut_factor": 0.5,
+            "size_cut_days": 3,
+        },
+    )
+    worker.store.state["risk.sizeThrottle"] = throttle_record()
+
+    preview = worker._preview(order(volume=1.0, sl=1999.7))
+
+    assert any("手数 1.0 超过上限 0.50" in item for item in preview["warnings"])
+    assert any("亏损降档中" in item for item in preview["warnings"])
+    assert worker._default_risk_amount() == pytest.approx(50.0)
+
+    worker, _, sent, _ = place_setup(monkeypatch, volume=1.0)
+    worker._limits.update(
+        {
+            "max_lot": 1.0,
+            "max_risk_pct": 1.0,
+            "size_cut_factor": 0.5,
+            "size_cut_days": 3,
+        }
+    )
+    worker.store.state["risk.sizeThrottle"] = throttle_record()
+
+    assert place_error(worker, order()) == "MAX_LOT"
+    assert sent == []
+
+
+def test_降档期下单风险超过降档风险上限时拒绝(monkeypatch):
+    worker, _, sent, _ = place_setup(
+        monkeypatch, volume=0.25, riskAmount=60.0, equity=10000.0
+    )
+    worker._limits.update(
+        {
+            "max_lot": 1.0,
+            "max_risk_pct": 1.0,
+            "size_cut_factor": 0.5,
+            "size_cut_days": 3,
+        }
+    )
+    worker.store.state["risk.sizeThrottle"] = throttle_record()
+
+    assert place_error(worker, order()) == "RISK_LIMIT"
+    assert sent == []
+
+
+def test_降档状态损坏时禁止开仓与算手数(monkeypatch):
+    worker, _, _ = make_worker(
+        monkeypatch,
+        limits={
+            "max_lot": 1.0,
+            "max_risk_pct": 1.0,
+            "size_cut_factor": 0.5,
+            "size_cut_days": 3,
+        },
+    )
+    worker.store.state["risk.sizeThrottle"] = {"factor": 0.5}
+
+    risk = worker._compute_risk()
+
+    assert risk["canTrade"] is False
+    assert risk["blockCode"] == "data_unavailable"
+    assert "亏损降档状态" in risk["blockReason"]
+    with pytest.raises(GatewayError) as exc:
+        worker._size(order(sl=1999.7))
+    assert exc.value.code == "RISK_UNAVAILABLE"
+
+
+def test_降档配置非法时禁止开仓(monkeypatch):
+    worker, _, _ = make_worker(
+        monkeypatch,
+        limits={"size_cut_factor": 0.0, "size_cut_days": 3},
+    )
+
+    risk = worker._compute_risk()
+
+    assert risk["canTrade"] is False
+    assert risk["blockCode"] == "data_unavailable"
+    assert "亏损降档系数" in risk["blockReason"]
+    with pytest.raises(GatewayError) as exc:
+        worker._size(order(sl=1999.7))
+    assert exc.value.code == "RISK_UNAVAILABLE"
+
+
+def test_降档期内再次大亏延长窗口且不叠乘系数(monkeypatch):
+    worker, fake, _ = make_worker(
+        monkeypatch,
+        deals=[deal(profit=-250, entry=1)],
+        limits={
+            "max_lot": 1.0,
+            "max_risk_pct": 1.0,
+            "size_cut_factor": 0.5,
+            "size_cut_days": 3,
+        },
+    )
+    worker._compute_risk()
+
+    next_day = DAY_START + 86400
+    worker._server_now = lambda: next_day + 60
+    fake.history_deals_get = lambda *args, **kwargs: (
+        deal(ts=next_day + 10, profit=-250, entry=1),
+    )
+    risk = worker._compute_risk()
+
+    assert risk["sizeCutActive"] is True
+    saved = worker.store.state["risk.sizeThrottle"]
+    assert saved["factor"] == 0.5
+    assert saved["startDayStart"] == next_day
+    assert saved["untilDayStart"] == next_day + 4 * 86400
+
+
+def test_降档状态跨重启仍按持久化窗口生效(monkeypatch):
+    worker, _, _ = make_worker(
+        monkeypatch,
+        limits={
+            "max_lot": 1.0,
+            "max_risk_pct": 1.0,
+            "size_cut_factor": 0.5,
+            "size_cut_days": 3,
+        },
+    )
+    worker.store.state["risk.sizeThrottle"] = throttle_record()
+
+    restarted, _, _ = make_worker(
+        monkeypatch,
+        limits={
+            "max_lot": 1.0,
+            "max_risk_pct": 1.0,
+            "size_cut_factor": 0.5,
+            "size_cut_days": 3,
+        },
+    )
+    restarted.store = worker.store
+    risk = restarted._compute_risk()
+
+    assert risk["sizeCutActive"] is True
+    assert risk["effectiveMaxLot"] == pytest.approx(0.5)
+
+
 # ---------- 持仓风险 ----------
 
 

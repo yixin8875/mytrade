@@ -13,7 +13,7 @@ import {
 import { cn } from '@/lib/utils';
 import { gateway } from '../gateway/client';
 import { useApp } from '../store/useApp';
-import { fmtMoney, fmtSigned } from '../lib/format';
+import { fmtMoney, fmtServerDay, fmtSigned } from '../lib/format';
 import { modKey } from '../lib/platform';
 import { AccountSwitcher } from './AccountSwitcher';
 import { LayoutPickerButton } from './LayoutPicker';
@@ -33,6 +33,9 @@ function riskTone(risk: RiskStatus): { dot: string; text: string } {
   }
   // 冷却 / 次数用尽不算危险，用琥珀色提示即可
   if (!risk.canTrade) return { dot: 'bg-warning', text: 'text-warning-foreground' };
+  if (risk.sizeCutActive || risk.sizeCutPending) {
+    return { dot: 'bg-warning', text: 'text-warning-foreground' };
+  }
   return { dot: 'bg-success', text: 'text-foreground' };
 }
 
@@ -47,6 +50,15 @@ function riskHint(risk: RiskStatus): string {
   ];
   if (risk.halted) parts.push(`已停机：${risk.haltReason}`);
   else if (risk.blockReason) parts.push(risk.blockReason);
+  if (risk.sizeCutActive) {
+    parts.push(
+      `亏损降档中：单笔上限 ×${risk.sizeCutFactor ?? 1}，至 ${fmtServerDay(risk.sizeCutUntil)} 恢复`,
+    );
+  } else if (risk.sizeCutPending) {
+    parts.push(
+      `已触发大额亏损：${fmtServerDay(risk.sizeCutStart)} 起仓位降档 ×${risk.sizeCutFactor ?? 1}`,
+    );
+  }
   return parts.join('\n');
 }
 
