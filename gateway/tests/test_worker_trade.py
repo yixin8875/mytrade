@@ -813,6 +813,210 @@ def test_开仓拦截读取缓存的风控原因(monkeypatch):
     assert worker._risk_block() == ""
 
 
+# ---------- 当日熔断与开仓额度预占 ----------
+
+
+def test_熔断达到95百分比自动全平并停机到次日(monkeypatch):
+    worker, _, _ = make_worker(
+        monkeypatch,
+        deals=[deal(profit=-195, entry=1)],
+        limits={"daily_flatten_pct": 95.0},
+    )
+    worker._emit = lambda *args: None
+    flattened: list[dict] = []
+    worker._flatten = lambda p: (
+        flattened.append(p)
+        or {"cancelled": [], "closed": [1], "remaining": {"positions": 0, "orders": 0}}
+    )
+
+    risk = worker._poll_risk(force=True)
+
+    assert flattened == [{}]
+    assert risk["dailyHalt"] is True
+    assert risk["canTrade"] is False
+    assert risk["blockCode"] == "daily_loss"
+    assert "熔断线" in risk["blockReason"]
+    assert risk["dailyFlattenLimit"] == pytest.approx(193.7, abs=0.02)
+    saved = worker.store.state["risk.dailyHalt"]
+    assert saved["dayStart"] == DAY_START
+    assert saved["reason"] == "daily_flatten"
+    # 同一日内再次轮询不会重复全平
+    worker._poll_risk(force=True)
+    assert len(flattened) == 1
+
+
+def test_熔断未达到比例不全平(monkeypatch):
+    worker, _, _ = make_worker(
+        monkeypatch,
+        deals=[deal(profit=-150, entry=1)],
+        limits={"daily_flatten_pct": 95.0},
+    )
+    worker._emit = lambda *args: None
+    flattened: list[dict] = []
+    worker._flatten = lambda p: flattened.append(p)
+
+    risk = worker._poll_risk(force=True)
+
+    assert flattened == []
+    assert risk["dailyHalt"] is False
+    assert risk["canTrade"] is True
+
+
+def test_熔断只读模式只停机不全平(monkeypatch):
+    worker, _, _ = make_worker(
+        monkeypatch,
+        deals=[deal(profit=-195, entry=1)],
+        limits={"daily_flatten_pct": 95.0},
+        mode="readonly",
+    )
+    worker._emit = lambda *args: None
+    flattened: list[dict] = []
+    worker._flatten = lambda p: flattened.append(p)
+
+    risk = worker._poll_risk(force=True)
+
+    assert flattened == []
+    assert risk["dailyHalt"] is True
+    assert risk["canTrade"] is False
+
+
+def test_熔断全平失败后3秒重试(monkeypatch):
+    worker, _, _ = make_worker(
+        monkeypatch,
+        deals=[deal(profit=-195, entry=1)],
+        limits={"daily_flatten_pct": 95.0},
+    )
+    worker._emit = lambda *args: None
+    worker._stability = types.SimpleNamespace(record=lambda *args, **kwargs: None)
+    attempts: list[dict] = []
+
+    def boom(p):
+        attempts.append(p)
+        raise RuntimeError("no quote")
+
+    worker._flatten = boom
+    risk = worker._poll_risk(force=True)
+    assert len(attempts) == 1
+    assert risk["canTrade"] is False
+    failed = [
+        payload
+        for kind, payload in worker.store.audits
+        if kind == "risk.daily_flatten"
+    ]
+    assert "no quote" in failed[-1]["error"]
+
+    worker._daily_flatten_next = 0.0
+    worker._flatten = lambda p: (
+        attempts.append(p)
+        or {"cancelled": [], "closed": [], "remaining": {"positions": 0, "orders": 0}}
+    )
+    worker._poll_risk(force=True)
+    assert len(attempts) == 2
+
+
+def test_熔断停机记录跨服务器日自动失效(monkeypatch):
+    worker, _, _ = make_worker(
+        monkeypatch,
+        deals=[deal(profit=-195, entry=1)],
+        limits={"daily_flatten_pct": 95.0},
+    )
+    worker._emit = lambda *args: None
+    worker._flatten = lambda p: {
+        "cancelled": [],
+        "closed": [],
+        "remaining": {"positions": 0, "orders": 0},
+    }
+    worker._poll_risk(force=True)
+    assert worker._compute_risk()["dailyHalt"] is True
+
+    tomorrow = DAY_START + 86400
+    worker._day_start = lambda: tomorrow
+    worker._server_now = lambda: tomorrow + 60
+    risk = worker._compute_risk()
+    assert risk["dailyHalt"] is False
+    assert risk["canTrade"] is True
+
+
+def test_止损已到盈利侧不占日亏额度(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+    assert worker._loss_at_price("buy", "EURUSD", 1.0, 2000.0, 2010.0) == 0.0
+    assert worker._loss_at_price("buy", "EURUSD", 1.0, 2000.0, 1990.0) == pytest.approx(100.0)
+
+
+def test_预占额度包含持仓与无止损仓位(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+    worker._positions = [
+        {
+            "side": "buy",
+            "symbol": "EURUSD",
+            "volume": 1.0,
+            "openPrice": 2000.0,
+            "sl": 1990.0,
+        },
+        {"side": "buy", "symbol": "EURUSD", "volume": 1.0, "openPrice": 2000.0, "sl": None},
+    ]
+    # 有止损 100 + 无止损按 max_risk_pct 1% 占 100
+    assert worker._reserved_daily_risk() == pytest.approx(200.0)
+
+
+def test_开仓剩余额度不足时拒绝下单(monkeypatch):
+    worker, _, sent, _ = place_setup(monkeypatch)
+    worker._compute_risk = lambda: {
+        "blockReason": "",
+        "dailyLossLimit": 100.0,
+        "dailyLoss": 95.0,
+    }
+
+    assert place_error(worker, order()) == "RISK_BUDGET"
+    assert sent == []
+
+
+def test_预占额度把在持风险计入可用额度(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+    worker._positions = [
+        {
+            "side": "buy",
+            "symbol": "EURUSD",
+            "volume": 2.0,
+            "openPrice": 2000.0,
+            "sl": 1990.0,
+        }
+    ]
+    risk = {"dailyLossLimit": 203.9, "dailyLoss": 0.0}
+    analysis = analyze_base(volume=1.0, price=2000.7, sl=1999.7)
+
+    with pytest.raises(GatewayError) as exc:
+        worker._check_daily_budget(risk, analysis)
+    assert exc.value.code == "RISK_BUDGET"
+
+    # 持仓风险降到 50 后剩余 153.9，本单风险 10 可以放行
+    worker._positions = [
+        {
+            "side": "buy",
+            "symbol": "EURUSD",
+            "volume": 0.5,
+            "openPrice": 2000.0,
+            "sl": 1990.0,
+        }
+    ]
+    worker._check_daily_budget(risk, analysis)
+
+
+def test_无止损新单按单笔最大风险占用额度(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+    risk = {"dailyLossLimit": 200.0, "dailyLoss": 150.0}
+    analysis = analyze_base(sl=None)
+
+    with pytest.raises(GatewayError) as exc:
+        worker._check_daily_budget(risk, analysis)
+    assert exc.value.code == "RISK_BUDGET"
+
+
+def test_关闭日亏上限时不预占额度(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+    worker._check_daily_budget({"dailyLossLimit": 0.0, "dailyLoss": 500.0}, analyze_base())
+
+
 # ---------- 交易守卫 ----------
 
 
@@ -1751,6 +1955,13 @@ def test_下单前拒绝超过单笔手数上限(monkeypatch):
     assert sent == []
 
 
+def test_下单前拒绝无止损订单(monkeypatch):
+    worker, _, sent, _ = place_setup(monkeypatch, sl=None)
+
+    assert place_error(worker, order()) == "NO_SL"
+    assert sent == []
+
+
 def test_下单前拒绝点差过大(monkeypatch):
     worker, _, sent, _ = place_setup(monkeypatch, spreadPoints=20.0)
     worker._limits["max_spread_points"] = 10
@@ -2061,7 +2272,7 @@ def test_modify_order_checks_stop_direction(monkeypatch):
     assert "止损" in exc.value.message
 
 
-def test_modify_order_passes_stops_and_supports_clear(monkeypatch):
+def test_modify_order_passes_stops_and_forbids_clear_sl(monkeypatch):
     worker, fake, sent = make_worker(monkeypatch, info=_fx_info())
     pending = types.SimpleNamespace(
         ticket=5, symbol="EURUSD", type=2, price_open=1.06000, sl=1.05000, tp=1.07000
@@ -2073,9 +2284,14 @@ def test_modify_order_passes_stops_and_supports_clear(monkeypatch):
     assert sent[-1]["sl"] == pytest.approx(1.055)
     assert sent[-1]["tp"] == pytest.approx(1.075)
 
-    # 0 表示清除价位，而不是保留旧值
-    worker._modify_order({"ticket": 5, "sl": 0, "tp": 0})
-    assert sent[-1]["sl"] == 0.0
+    # 止损不允许清除；止盈仍可用 0 清除
+    with pytest.raises(GatewayError) as exc:
+        worker._modify_order({"ticket": 5, "sl": 0})
+    assert exc.value.code == "NO_SL"
+    before = len(sent)
+    worker._modify_order({"ticket": 5, "tp": 0})
+    assert len(sent) == before + 1
+    assert sent[-1]["sl"] == pytest.approx(1.05)
     assert sent[-1]["tp"] == 0.0
 
 

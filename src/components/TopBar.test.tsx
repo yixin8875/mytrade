@@ -78,61 +78,87 @@ describe('TopBar 交易模式', () => {
     setup();
   });
 
-  it('只读点一次切到模拟交易并提示', async () => {
-    setup({ tradeMode: 'readonly' });
+  it('模拟账户直接显示模拟交易，不再提供只读切换', () => {
     const call = vi.spyOn(gateway, 'call').mockResolvedValue({} as never);
     render(<TopBar />);
 
-    await userEvent.click(screen.getByRole('button', { name: '只读' }));
-
-    await waitFor(() =>
-      expect(call).toHaveBeenCalledWith('system.setTradeMode', { mode: 'demo' }),
-    );
-    expect(useApp.getState().toast?.text).toBe('已开启模拟交易');
+    expect(screen.getByText('模拟交易')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /只读/ })).not.toBeInTheDocument();
+    expect(call).not.toHaveBeenCalled();
   });
 
-  it('模拟交易点一次切回只读', async () => {
-    const call = vi.spyOn(gateway, 'call').mockResolvedValue({} as never);
-    render(<TopBar />);
-
-    await userEvent.click(screen.getByRole('button', { name: '模拟可交易' }));
-
-    await waitFor(() =>
-      expect(call).toHaveBeenCalledWith('system.setTradeMode', { mode: 'readonly' }),
-    );
-    expect(useApp.getState().toast?.text).toBe('已切到只读模式');
-  });
-
-  it('实盘账户未开 allow_live 时锁在只读，点击不发请求', async () => {
+  it('实盘账户未开 allow_live 时显示实盘未开启且不可点', async () => {
     const real = { ...ACCOUNT, accountType: 'real' } as Account;
     setup(
-      { tradeMode: 'readonly', accountType: 'real', account: real } as Partial<GatewayHealth>,
+      { tradeMode: 'readonly', account: real, config: { allow_live: false } as never },
       real,
     );
     const call = vi.spyOn(gateway, 'call').mockResolvedValue({} as never);
     render(<TopBar />);
 
-    const button = screen.getByRole('button', { name: '只读' });
+    const button = screen.getByRole('button', { name: '实盘未开启' });
     expect(button).toBeDisabled();
     await userEvent.click(button);
     expect(call).not.toHaveBeenCalled();
   });
 
+  it('实盘开启需二次确认，确认按钮使用清晰的白字', async () => {
+    const real = { ...ACCOUNT, accountType: 'real' } as Account;
+    setup(
+      { tradeMode: 'readonly', account: real, config: { allow_live: true } as never },
+      real,
+    );
+    const call = vi.spyOn(gateway, 'call').mockResolvedValue({} as never);
+    render(<TopBar />);
+
+    await userEvent.click(screen.getByRole('button', { name: '开启实盘' }));
+    const confirm = screen.getByRole('button', { name: '确认实盘？' });
+    expect(confirm.className).toContain('text-white');
+    expect(call).not.toHaveBeenCalled();
+
+    await userEvent.click(confirm);
+    await waitFor(() =>
+      expect(call).toHaveBeenCalledWith('system.setTradeMode', { mode: 'live' }),
+    );
+    expect(useApp.getState().toast?.text).toBe('已开启实盘交易');
+  });
+
+  it('实盘交易中点击一次即可关闭实盘', async () => {
+    const real = { ...ACCOUNT, accountType: 'real' } as Account;
+    setup(
+      { tradeMode: 'live', account: real, config: { allow_live: true } as never },
+      real,
+    );
+    const call = vi.spyOn(gateway, 'call').mockResolvedValue({} as never);
+    render(<TopBar />);
+
+    await userEvent.click(screen.getByRole('button', { name: '实盘交易' }));
+
+    await waitFor(() =>
+      expect(call).toHaveBeenCalledWith('system.setTradeMode', { mode: 'readonly' }),
+    );
+    expect(useApp.getState().toast?.text).toBe('已关闭实盘交易');
+  });
+
   it('切换期间按钮显示切换中且禁用', async () => {
-    setup({ tradeMode: 'readonly' });
+    const real = { ...ACCOUNT, accountType: 'real' } as Account;
+    setup(
+      { tradeMode: 'live', account: real, config: { allow_live: true } as never },
+      real,
+    );
     let resolve: (value: unknown) => void = () => {};
     vi.spyOn(gateway, 'call').mockImplementation(
       (() => new Promise((done) => (resolve = done))) as never,
     );
     render(<TopBar />);
 
-    await userEvent.click(screen.getByRole('button', { name: '只读' }));
+    await userEvent.click(screen.getByRole('button', { name: '实盘交易' }));
 
     const busy = await screen.findByRole('button', { name: '切换中…' });
     expect(busy).toBeDisabled();
 
     resolve({});
-    await waitFor(() => expect(screen.getByRole('button', { name: '只读' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: '实盘交易' })).toBeEnabled());
   });
 });
 

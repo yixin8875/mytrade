@@ -217,7 +217,7 @@ describe('AccountSwitcher 账户菜单', () => {
       expect(call).toHaveBeenCalledWith('account.switch', { id: 'c', force: true }, 90_000),
     );
     expect(useApp.getState().toast?.text).toContain('已切换到 模拟 C');
-    expect(useApp.getState().toast?.text).toContain('只读模式');
+    expect(useApp.getState().toast?.text).toContain('模拟账户可直接交易');
   });
 
   it('仅保存不发起切换并关闭弹窗', async () => {
@@ -269,6 +269,6 @@ describe('AccountSwitcher 账户菜单', () => {
     await waitFor(() =>
       expect(useApp.getState().toast?.text).toContain('已切换到 模拟 B'),
     );
-    expect(useApp.getState().toast?.text).toContain('只读模式');
+    expect(useApp.getState().toast?.text).toContain('模拟账户可直接交易');
   });
 });

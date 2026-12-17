@@ -75,14 +75,15 @@ export function TopBar() {
 
   const online = conn === 'open';
   const terminal = online && !!health?.connected;
-  const mode = health?.tradeMode ?? 'readonly';
   const realAccount = account?.accountType === 'real';
+  const mode = health?.tradeMode ?? (realAccount ? 'readonly' : 'demo');
   const allowLive = health?.config?.allow_live ?? false;
-  // 实盘账户默认锁在只读，只有配置文件显式开启 allow_live 才允许切换
+  // 模拟账户自动可交易；实盘账户需在顶部确认后才进入实盘
   const modeLocked = realAccount && !allowLive;
   const info = symbols.find((item) => item.name === symbol);
 
   const toggleMode = async () => {
+    if (!realAccount) return;
     if (!terminal) {
       notify('error', 'MT5 终端未连接');
       return;
@@ -95,8 +96,7 @@ export function TopBar() {
       notify('error', '请在 MT5 工具栏打开 Algo Trading（自动交易）');
       return;
     }
-    // 实盘账户切到 live，其它账户切到 demo
-    const next: TradeMode = mode === 'readonly' ? (realAccount ? 'live' : 'demo') : 'readonly';
+    const next: TradeMode = mode === 'live' ? 'readonly' : 'live';
     if (next === 'live' && !confirmLive) {
       setConfirmLive(true);
       window.setTimeout(() => setConfirmLive(false), 4000);
@@ -106,7 +106,7 @@ export function TopBar() {
     setBusy('mode');
     try {
       await gateway.call('system.setTradeMode', { mode: next });
-      notify('success', next === 'readonly' ? '已切到只读模式' : `已开启${next === 'live' ? '实盘' : '模拟'}交易`);
+      notify('success', next === 'live' ? '已开启实盘交易' : '已关闭实盘交易');
     } catch (error) {
       notify('error', (error as Error).message);
     } finally {
@@ -349,46 +349,58 @@ export function TopBar() {
           {busy === 'kill' ? '处理中…' : halted ? '恢复交易' : confirmKill ? '确认平仓？' : '急停'}
         </Button>
 
-        <Button
-          variant={confirmLive ? 'destructive' : 'ghost'}
-          size="sm"
-          onClick={() => void toggleMode()}
-          disabled={!terminal || modeLocked || busy === 'mode'}
-          title={
-            modeLocked
-              ? '实盘账户：请先在「设置 → 交易与风控」打开实盘开关'
-              : realAccount
-                ? '切换只读 / 实盘交易（真实资金）'
-                : '切换只读 / 模拟可交易'
-          }
-          className={cn(
-            'gap-1.5 px-2.5 text-[13px] text-muted-foreground',
-            !confirmLive && 'hover:text-foreground',
-            (!terminal || modeLocked || busy === 'mode') &&
-              'cursor-not-allowed border-border bg-muted text-muted-foreground hover:bg-muted hover:text-muted-foreground',
-          )}
-        >
-          {!confirmLive && (
-            <span
-              aria-hidden="true"
-              className={cn(
-                'size-1.5 shrink-0 rounded-full',
-                mode === 'readonly' && 'bg-muted-foreground/60',
-                mode === 'demo' && 'bg-success',
-                mode === 'live' && 'bg-destructive',
-              )}
-            />
-          )}
-          {busy === 'mode'
-            ? '切换中…'
-            : confirmLive
-              ? '确认实盘？'
-              : mode === 'readonly'
-                ? '只读'
-                : mode === 'demo'
-                  ? '模拟可交易'
-                  : '实盘交易'}
-        </Button>
+        {realAccount ? (
+          <Button
+            variant={confirmLive ? 'destructive' : 'ghost'}
+            size="sm"
+            onClick={() => void toggleMode()}
+            disabled={!terminal || modeLocked || busy === 'mode'}
+            title={
+              modeLocked
+                ? '实盘账户：请先在「设置 → 交易与风控」打开实盘开关'
+                : mode === 'live'
+                  ? '实盘交易中（真实资金），点击关闭'
+                  : confirmLive
+                    ? '再次点击确认开启实盘交易'
+                    : '开启实盘交易（真实资金，需确认）'
+            }
+            className={cn(
+              'shrink-0 gap-1.5 px-2.5 text-[13px]',
+              confirmLive
+                ? 'border-destructive-solid bg-destructive-solid font-medium text-white hover:bg-destructive-solid-hover'
+                : 'text-muted-foreground hover:text-foreground',
+              (!terminal || modeLocked || busy === 'mode') &&
+                'cursor-not-allowed border-border bg-muted text-muted-foreground hover:bg-muted hover:text-muted-foreground',
+            )}
+          >
+            {!confirmLive && (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'size-1.5 shrink-0 rounded-full',
+                  mode === 'live' ? 'bg-destructive' : 'bg-muted-foreground/60',
+                )}
+              />
+            )}
+            {busy === 'mode'
+              ? '切换中…'
+              : confirmLive
+                ? '确认实盘？'
+                : mode === 'live'
+                  ? '实盘交易'
+                  : modeLocked
+                    ? '实盘未开启'
+                    : '开启实盘'}
+          </Button>
+        ) : (
+          <span
+            className="flex shrink-0 items-center gap-1.5 px-2.5 text-[13px] text-muted-foreground"
+            title="模拟账户可直接交易"
+          >
+            <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-success" />
+            模拟交易
+          </span>
+        )}
       </div>
     </header>
   );

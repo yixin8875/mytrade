@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { gateway } from '../gateway/client';
-import type { AiProfile, AiStatus } from '../gateway/types';
+import type { AiProfile, AiStatus, GatewayHealth } from '../gateway/types';
 import { useApp } from '../store/useApp';
 import { SettingsPanel } from './SettingsPanel';
 
@@ -172,7 +172,106 @@ describe('SettingsPanel', () => {
       ),
     );
   });
+
+  it('风控页展示熔断全平比例、亏损锁定提示并提交修改', async () => {
+    const spy = mockGateway();
+    spy.mockImplementation((async (method: string) => {
+      if (method === 'system.setAccountRisk') {
+        return {
+          config: RISK_HEALTH.config,
+          limits: { ...RISK_HEALTH.limits!, daily_flatten_pct: 90 },
+          accountRisk: { daily_flatten_pct: 90 },
+        };
+      }
+      return [];
+    }) as unknown as typeof gateway.call);
+    const user = userEvent.setup();
+    useApp.setState({ settingsSection: 'risk', health: RISK_HEALTH });
+    render(<SettingsPanel />);
+
+    expect(screen.getByText(/今日已有亏损 12\.50/)).toBeInTheDocument();
+    const input = screen.getByLabelText('熔断全平比例');
+    expect(input).toHaveValue(95);
+
+    await user.clear(input);
+    await user.type(input, '90');
+    await user.click(screen.getByRole('button', { name: /保存风控/ }));
+    await user.click(await screen.findByRole('button', { name: '确认保存' }));
+
+    await waitFor(() =>
+      expect(spy).toHaveBeenCalledWith('system.setAccountRisk', {
+        id: 'a',
+        risk: { daily_flatten_pct: 90 },
+      }),
+    );
+  });
 });
+
+const RISK_HEALTH = {
+  config: {
+    max_lot: 1,
+    max_risk_pct: 1,
+    max_spread_points: 0,
+    max_positions: 3,
+    daily_loss_pct: 2,
+    daily_flatten_pct: 95,
+    max_trades_per_day: 8,
+    max_consecutive_losses: 3,
+    cooldown_minutes: 30,
+    ignore_loss_under: 5,
+    trade_mode: 'demo',
+    allow_live: false,
+    deviation_points: 20,
+    trailing_step_points: 5,
+    magic: 1,
+    discipline_mode: 'off',
+    discipline_playbook: '',
+    discipline_require_reason: false,
+  },
+  limits: {
+    max_lot: 1,
+    max_risk_pct: 1,
+    max_spread_points: 0,
+    max_positions: 3,
+    daily_loss_pct: 2,
+    daily_flatten_pct: 95,
+    max_trades_per_day: 8,
+    max_consecutive_losses: 3,
+    cooldown_minutes: 30,
+    ignore_loss_under: 5,
+  },
+  accountRisk: {},
+  activeAccountId: 'a',
+  accounts: [
+    {
+      id: 'a',
+      label: '主账户',
+      login: 1,
+      server: 'Demo',
+      terminal_path: 'C:/a.exe',
+      risk: {},
+      discipline: {},
+    },
+  ],
+  risk: {
+    dayStartBalance: 10000,
+    dayPnl: -12.5,
+    dailyLoss: 12.5,
+    dailyLossLimit: 200,
+    remaining: 187.5,
+    tradesToday: 1,
+    maxTrades: 8,
+    consecutiveLosses: 1,
+    maxConsecutiveLosses: 3,
+    cooldownUntil: 0,
+    cooldownRemainingSec: 0,
+    halted: false,
+    haltReason: '',
+    canTrade: true,
+    blockReason: '',
+  },
+  tradeMode: 'demo',
+} as unknown as GatewayHealth;
 
 const AI_STATUS: AiStatus = {
   version: 4,

@@ -166,6 +166,7 @@ const CONFIG: GatewayConfig = {
   max_spread_points: 30,
   max_positions: 3,
   daily_loss_pct: 5,
+  daily_flatten_pct: 95,
   max_trades_per_day: 10,
   max_consecutive_losses: 3,
   cooldown_minutes: 30,

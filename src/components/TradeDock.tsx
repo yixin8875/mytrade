@@ -129,7 +129,6 @@ export function TradeDock() {
   const [confirmPartial, setConfirmPartial] = useState<number | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
   const [confirmFlatten, setConfirmFlatten] = useState(false);
-  const [confirmClearStops, setConfirmClearStops] = useState<number | null>(null);
   const [confirmClearPlan, setConfirmClearPlan] = useState<number | null>(null);
   const [stopsEdited, setStopsEdited] = useState(false);
   const [detailFor, setDetailFor] = useState<number | null>(null);
@@ -167,7 +166,6 @@ export function TradeDock() {
       ),
     );
     setStopsEdited(false);
-    setConfirmClearStops(null);
     setPartialPercent('50');
     setPartialMoveBe(false);
     setConfirmPartial(null);
@@ -442,21 +440,11 @@ export function TradeDock() {
       notify('error', '止损/止盈价格格式不对');
       return;
     }
-    // 两个都清空且原本有值：先要一次确认，避免空输入把止损止盈直接清掉
-    if (
-      sl === 0 &&
-      tp === 0 &&
-      (position.sl != null || position.tp != null) &&
-      confirmClearStops !== position.ticket
-    ) {
-      setConfirmClearStops(position.ticket);
-      window.setTimeout(
-        () => setConfirmClearStops((current) => (current === position.ticket ? null : current)),
-        4000,
-      );
+    // 止损必须保留，不允许事后清掉
+    if (sl <= 0) {
+      notify('error', '不允许清除止损，持仓必须保留止损');
       return;
     }
-    setConfirmClearStops(null);
     const ref =
       quote?.symbol === position.symbol
         ? position.side === 'buy'
@@ -475,7 +463,7 @@ export function TradeDock() {
     try {
       await gateway.call('position.modify', { ticket: position.ticket, sl, tp });
       setStopsEdited(false);
-      notify('success', sl || tp ? '止损/止盈已更新' : '已清除止损和止盈');
+      notify('success', tp ? '止损/止盈已更新' : '止损已更新，止盈已清除');
     } catch (error) {
       notify('error', (error as Error).message);
     } finally {
@@ -1096,7 +1084,6 @@ export function TradeDock() {
                                   onChange={(event) => {
                                     setSlInput(event.target.value);
                                     setStopsEdited(true);
-                                    setConfirmClearStops(null);
                                   }}
                                   onKeyDown={(event) => {
                                     if (event.key === 'Enter') void saveStops(position);
@@ -1115,7 +1102,6 @@ export function TradeDock() {
                                   onChange={(event) => {
                                     setTpInput(event.target.value);
                                     setStopsEdited(true);
-                                    setConfirmClearStops(null);
                                   }}
                                   onKeyDown={(event) => {
                                     if (event.key === 'Enter') void saveStops(position);
@@ -1126,17 +1112,13 @@ export function TradeDock() {
                                 />
                               </label>
                               <Button
-                                variant={
-                                  confirmClearStops === position.ticket
-                                    ? 'destructive'
-                                    : 'default'
-                                }
+                                variant="default"
                                 size="xs"
                                 onClick={() => void saveStops(position)}
                                 disabled={busy === position.ticket || !stopsDirty(position)}
                                 className="h-7 px-2 text-[12px]"
                               >
-                                {confirmClearStops === position.ticket ? '确认清除？' : '保存'}
+                                保存
                               </Button>
                             </div>
                           </section>

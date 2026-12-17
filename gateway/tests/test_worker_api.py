@@ -16,6 +16,7 @@ LIMITS = {
     "max_risk_pct": 1.0,
     "max_positions": 3,
     "daily_loss_pct": 2.0,
+    "daily_flatten_pct": 95.0,
     "max_trades_per_day": 8,
     "max_consecutive_losses": 3,
     "cooldown_minutes": 30,
@@ -180,6 +181,31 @@ class FakeConfig:
             else:
                 risk[key] = float(value)
         return {"accounts": self.account_profiles(), **self.public()}
+
+    def preview_update_limits(self, account_id: str | None, patch: dict) -> dict:
+        profile = self._profile(account_id or self.active)
+        overrides = dict(profile.get("risk") or {}) if profile else {}
+        limits = dict(LIMITS)
+        for key in LIMITS:
+            if key in overrides:
+                limits[key] = overrides[key]
+            elif key in patch:
+                limits[key] = patch[key]
+        return limits
+
+    def preview_account_risk(self, account_id: str, patch: dict) -> dict:
+        profile = self._profile(account_id)
+        if profile is None:
+            raise ValueError(f"未知账户: {account_id}")
+        overrides = dict(profile.get("risk") or {})
+        for key, value in patch.items():
+            if value is None:
+                overrides.pop(key, None)
+            else:
+                overrides[key] = value
+        limits = dict(LIMITS)
+        limits.update(overrides)
+        return limits
 
     def set_allow_live(self, allow: bool) -> dict:
         if self.save_error:
@@ -433,7 +459,7 @@ def test_未连接时健康状态没有终端信息(worker):
     assert data["config"] == worker.cfg.public()
     assert data["lastError"] is None
     assert data["serverOffset"] == 0
-    assert data["version"] == "0.9.36"
+    assert data["version"] == mt5_worker.APP_VERSION
     assert isinstance(data["serverTime"], int)
 
 
@@ -1004,6 +1030,31 @@ def test_只读模式始终允许切换(worker):
     assert health["tradeMode"] == "readonly"
 
 
+def test_连接账户时模拟账户自动进入模拟交易(worker):
+    worker._trade_mode = "readonly"
+    worker._sync_trade_mode_to_account({"accountType": "demo"})
+    assert worker._trade_mode == "demo"
+
+    worker._trade_mode = "readonly"
+    worker._sync_trade_mode_to_account({"accountType": "contest"})
+    assert worker._trade_mode == "demo"
+
+
+def test_连接账户时实盘不自动进入实盘交易(worker):
+    worker._trade_mode = "demo"
+    worker._sync_trade_mode_to_account({"accountType": "real"})
+    assert worker._trade_mode == "readonly"
+
+    worker.cfg.allow_live = True
+    worker._trade_mode = "live"
+    worker._sync_trade_mode_to_account({"accountType": "real"})
+    assert worker._trade_mode == "live"
+
+    worker.cfg.allow_live = False
+    worker._sync_trade_mode_to_account({"accountType": "real"})
+    assert worker._trade_mode == "readonly"
+
+
 # ---------- 配置写入 ----------
 
 
@@ -1071,6 +1122,80 @@ def test_账户风控写盘失败(worker):
     assert code_for(
         lambda: worker._set_account_risk({"id": "a", "risk": {"max_lot": 1}})
     ) == "CONFIG_SAVE"
+
+
+def test_当日亏损时禁止放宽日亏上限(worker):
+    worker._compute_risk = lambda: {"dataOk": True, "dailyLoss": 50.0}
+
+    assert code_for(
+        lambda: worker._set_account_risk({"id": "a", "risk": {"daily_loss_pct": 3.0}})
+    ) == "RISK_LOCKED"
+    assert worker.cfg.account_risk("a") == {"max_lot": 2.0}
+
+
+@pytest.mark.parametrize("value", [100.0, 0.0])
+def test_当日亏损时禁止放宽熔断比例(worker, value):
+    worker._compute_risk = lambda: {"dataOk": True, "dailyLoss": 50.0}
+
+    assert code_for(
+        lambda: worker._set_account_risk(
+            {"id": "a", "risk": {"daily_flatten_pct": value}}
+        )
+    ) == "RISK_LOCKED"
+
+
+def test_当日亏损时允许收紧上限与熔断线(worker):
+    worker._compute_risk = lambda: {"dataOk": True, "dailyLoss": 50.0}
+
+    worker._set_account_risk(
+        {"id": "a", "risk": {"daily_loss_pct": 1.0, "daily_flatten_pct": 80.0}}
+    )
+
+    assert worker.cfg.account_risk("a")["daily_loss_pct"] == 1.0
+    assert worker.cfg.account_risk("a")["daily_flatten_pct"] == 80.0
+
+
+def test_今日未亏损时允许放宽上限(worker):
+    worker._compute_risk = lambda: {"dataOk": True, "dailyLoss": 0.0}
+
+    worker._set_account_risk({"id": "a", "risk": {"daily_loss_pct": 3.0}})
+
+    assert worker.cfg.account_risk("a")["daily_loss_pct"] == 3.0
+
+
+def test_无法确认盈亏时禁止放宽上限(worker):
+    worker._compute_risk = lambda: {"dataOk": False, "dailyLoss": 0.0}
+
+    assert code_for(
+        lambda: worker._set_account_risk({"id": "a", "risk": {"daily_loss_pct": 3.0}})
+    ) == "RISK_LOCKED"
+
+
+def test_恢复全局更松时也被锁定(worker):
+    worker.cfg.profiles[0]["risk"]["daily_loss_pct"] = 1.0
+    worker._compute_risk = lambda: {"dataOk": True, "dailyLoss": 20.0}
+
+    assert code_for(
+        lambda: worker._set_account_risk({"id": "a", "risk": {"daily_loss_pct": None}})
+    ) == "RISK_LOCKED"
+
+
+def test_非活动账户无法确认盈亏时禁止放宽(worker):
+    worker._compute_risk = lambda: {"dataOk": True, "dailyLoss": 0.0}
+
+    assert code_for(
+        lambda: worker._set_account_risk({"id": "b", "risk": {"daily_loss_pct": 3.0}})
+    ) == "RISK_LOCKED"
+
+
+def test_全局配置同样受亏损日锁定(worker):
+    worker._compute_risk = lambda: {"dataOk": True, "dailyLoss": 50.0}
+
+    assert code_for(lambda: worker._set_config({"daily_loss_pct": 3.0})) == "RISK_LOCKED"
+    assert worker.cfg.updates == []
+
+    worker._set_config({"daily_loss_pct": 1.0})
+    assert worker.cfg.updates == [{"daily_loss_pct": 1.0}]
 
 
 @pytest.mark.parametrize("allow", [1, "true", None, "yes"])

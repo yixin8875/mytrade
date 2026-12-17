@@ -561,3 +561,46 @@ def test_ensure_channel_ids_does_not_rewrite_when_complete(memory_config, monkey
     cfg.ensure_channel_ids()
 
     assert writes == []
+
+
+def test_daily_flatten_pct_defaults_and_validates(isolated_config):
+    assert Config().trade_mode == "demo"
+    assert Config().daily_flatten_pct == 95.0
+    isolated_config.update({"daily_flatten_pct": 90})
+    assert isolated_config.daily_flatten_pct == 90.0
+
+    for bad in ({"daily_flatten_pct": 101}, {"daily_flatten_pct": -1}):
+        with pytest.raises(ValueError):
+            isolated_config.update(bad)
+
+
+def test_preview_update_limits_respects_account_override(isolated_config):
+    isolated_config.accounts = [
+        {"id": "a", "label": "A", "login": 1, "risk": {"daily_loss_pct": 1.0}},
+        {"id": "b", "label": "B", "login": 2},
+    ]
+    isolated_config.active_account = "a"
+
+    assert isolated_config.preview_update_limits("a", {"daily_loss_pct": 5.0})[
+        "daily_loss_pct"
+    ] == 1.0
+    assert isolated_config.preview_update_limits("b", {"daily_loss_pct": 5.0})[
+        "daily_loss_pct"
+    ] == 5.0
+    # preview 不落盘
+    assert isolated_config.daily_loss_pct == 2.0
+
+
+def test_preview_account_risk_restores_global_on_none(isolated_config):
+    isolated_config.accounts = [
+        {"id": "a", "label": "A", "login": 1, "risk": {"daily_loss_pct": 1.0}}
+    ]
+    isolated_config.active_account = "a"
+
+    assert isolated_config.preview_account_risk("a", {"daily_loss_pct": None})[
+        "daily_loss_pct"
+    ] == 2.0
+    assert isolated_config.preview_account_risk("a", {"daily_loss_pct": 3.0})[
+        "daily_loss_pct"
+    ] == 3.0
+    assert isolated_config.account_risk("a") == {"daily_loss_pct": 1.0}

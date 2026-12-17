@@ -19,6 +19,7 @@ LIMITS = {
     "max_risk_pct": 1.0,
     "max_positions": 3,
     "daily_loss_pct": 2.0,
+    "daily_flatten_pct": 95.0,
     "max_trades_per_day": 8,
     "max_consecutive_losses": 3,
     "cooldown_minutes": 30,
@@ -106,6 +107,31 @@ class FakeConfig:
         if self._profile(account_id) is None:
             raise ValueError(f"未知账户: {account_id}")
         return {"accounts": self.account_profiles(), **self.public()}
+
+    def preview_update_limits(self, account_id: str | None, patch: dict) -> dict:
+        profile = self._profile(account_id or self.active)
+        overrides = dict(profile.get("risk") or {}) if profile else {}
+        limits = dict(LIMITS)
+        for key in LIMITS:
+            if key in overrides:
+                limits[key] = overrides[key]
+            elif key in patch:
+                limits[key] = patch[key]
+        return limits
+
+    def preview_account_risk(self, account_id: str, patch: dict) -> dict:
+        profile = self._profile(account_id)
+        if profile is None:
+            raise ValueError(f"未知账户: {account_id}")
+        overrides = dict(profile.get("risk") or {})
+        for key, value in patch.items():
+            if value is None:
+                overrides.pop(key, None)
+            else:
+                overrides[key] = value
+        limits = dict(LIMITS)
+        limits.update(overrides)
+        return limits
 
     def set_allow_live(self, allow: bool) -> dict:
         self.allow_live = allow

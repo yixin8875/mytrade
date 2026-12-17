@@ -268,23 +268,44 @@ def test_pending_order_records_plan(monkeypatch):
     assert worker.store.payload("order.template_plan.pending")["ticket"] == 41
 
 
-def test_pending_order_without_stop_loss_is_skipped(monkeypatch):
+def test_pending_order_without_stop_loss_is_rejected(monkeypatch):
+    import pytest
+    from mt5_worker import GatewayError
+
     worker, _, _ = make_worker(monkeypatch)
     worker._analyze = lambda p: analyze_payload(5, type="limit", price=1.09, sl=None)
 
-    worker._place(
-        {
-            "symbol": "EURUSD",
-            "side": "buy",
-            "type": "limit",
-            "volume": 0.1,
-            "price": 1.09,
-            "plan": {"steps": plan_steps()},
-        }
+    with pytest.raises(GatewayError) as exc:
+        worker._place(
+            {
+                "symbol": "EURUSD",
+                "side": "buy",
+                "type": "limit",
+                "volume": 0.1,
+                "price": 1.09,
+                "plan": {"steps": plan_steps()},
+            }
+        )
+
+    assert exc.value.code == "NO_SL"
+    assert worker._pending_plans == {}
+
+
+def test_legacy_pending_plan_without_stop_loss_is_skipped(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+
+    worker._remember_pending_plan(
+        42,
+        "mt-legacy",
+        {"symbol": "EURUSD", "side": "buy", "sl": None},
+        plan_steps(),
+        {"templateId": "t1"},
     )
 
     assert worker._pending_plans == {}
-    assert worker.store.payload("order.template_plan.skipped")["reason"] == "no-sl"
+    payload = worker.store.payload("order.template_plan.skipped")
+    assert payload["reason"] == "no-sl"
+    assert payload["ticket"] == 42
 
 
 def test_adopt_registers_plan_when_order_still_working(monkeypatch):

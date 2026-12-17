@@ -143,6 +143,7 @@ type RiskKey =
   | 'max_risk_pct'
   | 'max_positions'
   | 'daily_loss_pct'
+  | 'daily_flatten_pct'
   | 'max_trades_per_day'
   | 'max_consecutive_losses'
   | 'cooldown_minutes'
@@ -192,6 +193,15 @@ const RISK_FIELDS: {
     label: '当日亏损上限',
     hint: '已实现 + 浮动亏损，0 = 不限制',
     step: 0.1,
+    min: 0,
+    max: 100,
+    suffix: '%',
+  },
+  {
+    key: 'daily_flatten_pct',
+    label: '熔断全平比例',
+    hint: '当日亏损达到上限的该百分比时自动全平并停机到次日，0 = 关闭自动全平',
+    step: 1,
     min: 0,
     max: 100,
     suffix: '%',
@@ -248,6 +258,7 @@ function pickRisk(config: RiskLimits): RiskForm {
     max_risk_pct: config.max_risk_pct,
     max_positions: config.max_positions,
     daily_loss_pct: config.daily_loss_pct,
+    daily_flatten_pct: config.daily_flatten_pct,
     max_trades_per_day: config.max_trades_per_day,
     max_consecutive_losses: config.max_consecutive_losses,
     cooldown_minutes: config.cooldown_minutes,
@@ -1271,7 +1282,7 @@ function TemplateSection() {
           <li>· 挂单同样可以带模板：成交后自动登记阶段计划；撤单或过期则不再登记。</li>
           <li>
             · 成交后网关每 0.4 秒检查一次浮盈：到阶段触发价按比例平仓；比例留空的阶段不平仓，
-            只把止损移到开仓价；计划持久化，重启后仍然保留；只读或急停期间暂停执行，恢复后继续。
+            只把止损移到开仓价；计划持久化，重启后仍然保留；交易未开启或急停期间暂停执行，恢复后继续。
           </li>
           <li>· 参数存在本机 mytrade.templates，不上传；网关风控上限仍会照常拦截超限订单。</li>
         </ul>
@@ -1812,6 +1823,15 @@ function RiskSection() {
           </Row>
         ))}
 
+        {health?.risk && health.risk.dailyLoss > 0 && (
+          <div className="mt-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-[11px] leading-relaxed text-foreground/82">
+            <Info size={14} strokeWidth={1.5} className="mt-0.5 shrink-0 text-destructive-foreground" />
+            <span>
+              今日已有亏损 {health.risk.dailyLoss.toFixed(2)}，当日亏损上限与熔断全平比例仅允许收紧，次日自动恢复。
+            </span>
+          </div>
+        )}
+
         <div className="mt-4 flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2.5 text-[11px] leading-relaxed text-foreground/82">
           <Info size={14} strokeWidth={1.5} className="mt-0.5 shrink-0 text-warning-foreground" />
           <span>
@@ -1853,18 +1873,18 @@ function RiskSection() {
 
       <Card
         title="运行模式"
-        description="交易模式由顶部按钮切换；实盘开关打开后，实盘/美分账户才能从只读切到实盘交易。"
+        description="模拟账户无需切换、可直接开仓；实盘账户需在顶部点击「开启实盘」并二次确认，实盘开关是前提。"
       >
         <Row label="当前模式">
           <span className="text-[13px] text-foreground">
             {health?.tradeMode === 'readonly'
-              ? '只读'
+              ? '实盘未开启'
               : health?.tradeMode === 'demo'
-                ? '模拟可交易'
+                ? '模拟交易'
                 : '实盘交易'}
           </span>
         </Row>
-        <Row label="实盘开关" hint="只影响实盘账户，模拟账户仍走「模拟可交易」；打开后下单使用真实资金。">
+        <Row label="实盘开关" hint="只影响实盘账户，模拟账户始终可直接交易；打开后仍需在顶部确认开启实盘，下单使用真实资金。">
           <div className="flex items-center gap-2">
             <span
               className={clsx(
@@ -1937,7 +1957,7 @@ function RiskSection() {
           <DialogHeader>
             <DialogTitle className="text-[14px] font-medium">打开实盘交易开关？</DialogTitle>
             <DialogDescription className="text-[13px] leading-relaxed">
-              打开后，顶部可以把实盘（含美分）账户从「只读」切到「实盘交易」，下单将使用真实资金。
+              打开后，实盘（含美分）账户可在顶部点击「开启实盘」并再次确认，下单将使用真实资金。
               风控上限、日亏限制和急停仍然生效。
             </DialogDescription>
           </DialogHeader>
@@ -2822,9 +2842,9 @@ function AboutSection() {
         <Row label="交易模式">
           <span className="text-[13px] text-foreground">
             {health?.tradeMode === 'readonly'
-              ? '只读'
+              ? '实盘未开启'
               : health?.tradeMode === 'demo'
-                ? '模拟可交易'
+                ? '模拟交易'
                 : '实盘交易'}
           </span>
         </Row>

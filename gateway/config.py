@@ -17,6 +17,8 @@ class Config:
         "max_risk_pct": (float, 0.01, 100.0),
         "max_positions": (int, 1, 100),
         "daily_loss_pct": (float, 0.0, 100.0),
+        # 当日亏损达到"日亏上限"的该百分比时自动全平并停机；0 = 关闭自动全平
+        "daily_flatten_pct": (float, 0.0, 100.0),
         "max_trades_per_day": (int, 0, 10_000),
         "max_consecutive_losses": (int, 0, 1_000),
         "cooldown_minutes": (int, 0, 10_080),
@@ -40,16 +42,18 @@ class Config:
     # 上次选中的账户 id；空 = 使用 accounts 里的第一个。
     active_account: str = ""
 
-    # 交易模式：readonly 只读 / demo 允许模拟账户交易 / live 允许实盘
-    trade_mode: str = "readonly"
+    # 交易模式：模拟/竞赛账户连接后自动进入 demo；实盘需用户确认后进入 live
+    trade_mode: str = "demo"
     allow_live: bool = False
 
     max_lot: float = 0.50
     max_risk_pct: float = 1.0
     max_spread_points: int = 0  # 0 = 不限制
     max_positions: int = 3
-    # 当日亏损（已实现 + 浮动）达到起始余额的该比例后禁止开新仓
+    # 当日亏损（已实现 + 浮动）达到日初余额的该比例后禁止开新仓
     daily_loss_pct: float = 2.0
+    # 当日亏损达到日亏上限的该百分比时自动全平、撤单并停机到次日；0 = 关闭
+    daily_flatten_pct: float = 95.0
     # 当日最多开仓次数，0 = 不限制
     max_trades_per_day: int = 8
     # 连续亏损达到该次数后进入冷却，0 = 不启用
@@ -262,8 +266,7 @@ class Config:
         self.active_account = profile["id"]
         return profile
 
-    def update(self, patch: dict) -> dict:
-        """校验并保存设置页可改的风控与纪律字段，保留 config.json 里的其他字段。"""
+    def _clean_global_patch(self, patch: dict) -> dict[str, object]:
         clean: dict[str, object] = {}
         for key, value in patch.items():
             if key in ("discipline_mode", "discipline_playbook", "discipline_require_reason"):
@@ -281,16 +284,34 @@ class Config:
             if not low <= number <= high:
                 raise ValueError(f"{key} 必须在 {low} 到 {high} 之间")
             clean[key] = number
-
         if not clean:
             raise ValueError("没有需要保存的字段")
+        return clean
 
+    def update(self, patch: dict) -> dict:
+        """校验并保存设置页可改的风控与纪律字段，保留 config.json 里的其他字段。"""
+        clean = self._clean_global_patch(patch)
         raw = self._read_raw() or asdict(self)
         raw.update(clean)
         self._write_raw(raw)
         for key, value in clean.items():
             setattr(self, key, value)
         return self.public()
+
+    def preview_update_limits(self, account_id: str | None, patch: dict) -> dict:
+        """不落盘：全局 patch 保存后该账户真正生效的风控（校验规则与 update 一致）。"""
+        clean = self._clean_global_patch(patch)
+        account = account_id or self.active_profile()["id"]
+        overrides = self.account_risk(account)
+        limits: dict[str, float | int] = {}
+        for key in self.EDITABLE_FIELDS:
+            if key in overrides:
+                limits[key] = overrides[key]
+            elif key in clean:
+                limits[key] = clean[key]
+            else:
+                limits[key] = getattr(self, key)
+        return limits
 
     @staticmethod
     def _clean_discipline(key: str, value: object) -> object:
@@ -323,18 +344,25 @@ class Config:
         limits.update(self.account_risk(account_id or self.active_profile()["id"]))
         return limits
 
-    def set_account_risk(self, account_id: str, patch: dict) -> dict:
-        """保存账户级风控覆盖；值为 None 表示删掉该覆盖、恢复跟随全局。"""
+    def preview_account_risk(self, account_id: str, patch: dict) -> dict:
+        """不落盘：账户级 patch 保存后该账户真正生效的风控。"""
         profiles = self.account_profiles()
         if not any(item["id"] == account_id for item in profiles):
             raise ValueError(f"未知账户: {account_id}")
+        current = self._apply_account_risk_patch(self.account_risk(account_id), patch)
+        limits: dict[str, float | int] = {
+            key: getattr(self, key) for key in self.EDITABLE_FIELDS
+        }
+        limits.update(current)
+        return limits
 
-        current = self.account_risk(account_id)
+    def _apply_account_risk_patch(self, current: dict, patch: dict) -> dict:
+        updated = dict(current)
         for key, value in patch.items():
             if key not in self.EDITABLE_FIELDS:
                 raise ValueError(f"字段 {key} 不支持按账户设置")
             if value is None:
-                current.pop(key, None)
+                updated.pop(key, None)
                 continue
             kind, low, high = self.EDITABLE_FIELDS[key]
             if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -344,7 +372,16 @@ class Config:
             number = kind(value)
             if not low <= number <= high:
                 raise ValueError(f"{key} 必须在 {low} 到 {high} 之间")
-            current[key] = number
+            updated[key] = number
+        return updated
+
+    def set_account_risk(self, account_id: str, patch: dict) -> dict:
+        """保存账户级风控覆盖；值为 None 表示删掉该覆盖、恢复跟随全局。"""
+        profiles = self.account_profiles()
+        if not any(item["id"] == account_id for item in profiles):
+            raise ValueError(f"未知账户: {account_id}")
+
+        current = self._apply_account_risk_patch(self.account_risk(account_id), patch)
 
         accounts = []
         for profile in profiles:

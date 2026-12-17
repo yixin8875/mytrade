@@ -41,6 +41,7 @@ export function OrderTicket() {
   const risk = useApp((s) => s.risk);
   const patchRisk = useApp((s) => s.patchRisk);
   const orderTag = useApp((s) => s.orderTag);
+  const account = useApp((s) => s.account);
   const breakevenOffset = useApp((s) => s.breakevenOffset);
   const setOrderTag = useApp((s) => s.setOrderTag);
   const template = useApp(activeTemplate);
@@ -70,7 +71,9 @@ export function OrderTicket() {
   const tick = info?.tickSize || info?.point || 0;
   const step = info?.volumeStep ?? 0.01;
   const ready = conn === 'open' && !!health?.connected;
-  const mode = health?.tradeMode ?? 'readonly';
+  const mode = health?.tradeMode ?? 'demo';
+  const isReal =
+    account?.accountType === 'real' || health?.account?.accountType === 'real';
   const disciplineMode = health?.config.discipline_mode ?? 'off';
   const disciplineEnabled = disciplineMode !== 'off';
   const disciplineRequireReason = health?.config.discipline_require_reason ?? false;
@@ -356,20 +359,29 @@ export function OrderTicket() {
   };
 
   const handlePlace = () => {
-    if (!ready || !info) return;
+    if (!ready || !info || busy) return;
     if (mode === 'readonly') {
-      notify('info', '只读模式：请先在顶部切换到「模拟可交易」');
+      notify('info', '交易未开启：实盘账户请先在顶部确认开启实盘交易');
+      return;
+    }
+    if (!(draft.sl != null && draft.sl > 0)) {
+      notify('info', '必须先设置止损才能开单');
       return;
     }
     if (draft.type !== 'market' && !pendingInfo.type) {
       notify('error', pendingInfo.warning ?? '请设置有效的委托价格');
       return;
     }
+    // 模拟账户直接开仓；实盘账户或启用开仓纪律时仍需确认
+    if (!isReal && !disciplineEnabled) {
+      void send();
+      return;
+    }
     setConfirm(true);
   };
 
   const send = async (override?: Partial<DraftOrder>) => {
-    if (!info) return;
+    if (!info || busy) return;
     const order = { ...draft, ...override };
     const clientOrderId = gateClientId ?? crypto.randomUUID();
     setBusy(true);
@@ -421,7 +433,8 @@ export function OrderTicket() {
   // 风险计算表格：手数由「风险金额 + 止损」反算，没填止损就没有可下的单
   const riskMode = entryMode === 'risk';
   const slSet = draft.sl != null && draft.sl > 0;
-  const riskNeedsSl = riskMode && !slSet;
+  const slMissing = !slSet;
+  const riskNeedsSl = riskMode && slMissing;
   const riskStep = risk.mode === 'percent' ? 0.1 : 10;
   const riskPctShown = sizing?.riskPct ?? preview?.riskPct ?? null;
   const rrShown = sizing?.rr ?? preview?.rr ?? null;
@@ -439,11 +452,13 @@ export function OrderTicket() {
     : !info
       ? '无可用品种'
       : mode === 'readonly'
-        ? '只读模式 · 不会下单'
+        ? '交易未开启'
         : pendingBlocked
           ? '委托价无效'
-          : riskNeedsSl
-            ? '设定止损与风险值'
+          : slMissing
+            ? riskMode
+              ? '设定止损与风险值'
+              : '请先设置止损'
             : `${draft.side === 'buy' ? '买入' : '卖出'} ${fmtVolume(draft.volume, step)}`;
 
   const entryModeLabel = entryMode === 'risk' ? '风险计算表格' : '常规模式';
@@ -515,7 +530,7 @@ export function OrderTicket() {
             >
               {(
                 [
-                  ['regular', '常规模式', '每次下单都弹出确认窗，最稳妥'],
+                  ['regular', '常规模式', '实盘下单弹出确认窗，模拟直接下单'],
                   ['risk', '风险计算表格', '按风险金额与止损自动算手数'],
                 ] as const
               ).map(([value, label, hint]) => (
@@ -730,11 +745,17 @@ export function OrderTicket() {
       <div className="shrink-0 border-t border-border bg-card px-3 pb-3 pt-2.5">
         <button
           onClick={handlePlace}
-          disabled={!ready || !info || pendingBlocked || riskNeedsSl}
-          title={riskNeedsSl ? '先填写止损价，手数会按风险金额自动算' : undefined}
+          disabled={!ready || !info || pendingBlocked || slMissing || busy}
+          title={
+            slMissing
+              ? riskNeedsSl
+                ? '先填写止损价，手数会按风险金额自动算'
+                : '必须先设置止损才能开单'
+              : undefined
+          }
           className={clsx(
             'h-10 w-full rounded-lg text-[13px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background',
-            !ready || !info || pendingBlocked || riskNeedsSl
+            !ready || !info || pendingBlocked || slMissing || busy
               ? 'cursor-not-allowed border border-border bg-muted text-muted-foreground'
               : draft.side === 'buy'
                 ? 'bg-success-solid text-white hover:bg-success-solid-hover'
@@ -745,7 +766,11 @@ export function OrderTicket() {
         </button>
 
         <div className="mt-1.5 text-center text-[10px] leading-relaxed text-muted-foreground">
-          {mode === 'readonly' ? '只读模式不会发送任何订单' : '订单发送到本机 MT5，确认后成交'}
+          {mode === 'readonly'
+            ? '交易未开启：实盘账户请先在顶部确认开启'
+            : isReal
+              ? '实盘订单需二次确认后发送到本机 MT5'
+              : '模拟账户直接下单，发送到本机 MT5'}
           <span className="px-1">·</span>
           <Kbd>B</Kbd>
           <span>/</span>
@@ -760,6 +785,7 @@ export function OrderTicket() {
       {confirm && (
         <ConfirmDialog
           symbol={symbol}
+          live={isReal}
           draft={draft}
           pendingLabel={pendingInfo.label ?? ''}
           digits={digits}

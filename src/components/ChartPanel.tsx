@@ -966,11 +966,6 @@ export function ChartPanel({
           moveTo(slKey, position.sl, price, (value) =>
             gateway.call('position.modify', { ticket: position.ticket, sl: value }),
           ),
-        onRemove: () => {
-          gateway
-            .call('position.modify', { ticket: position.ticket, sl: 0 })
-            .catch((err: Error) => notify('error', err.message));
-        },
       });
     }
     if (position.tp) {

@@ -201,6 +201,8 @@ export interface RiskLimits {
   max_positions: number;
   /** 当日亏损（已实现 + 浮动）上限，占起始余额的百分比；0 = 不限制 */
   daily_loss_pct: number;
+  /** 当日亏损达到日亏上限的该百分比时自动全平并停机到次日；0 = 关闭自动全平 */
+  daily_flatten_pct: number;
   /** 当日最多开仓次数；0 = 不限制 */
   max_trades_per_day: number;
   /** 连续亏损达到该次数后进入冷却；0 = 不启用 */
@@ -349,6 +351,10 @@ export interface RiskStatus {
   dayPnl: number;
   dailyLoss: number;
   dailyLossLimit: number;
+  /** 当日亏损熔断线金额（日亏上限 × 熔断比例）；0 = 未启用 */
+  dailyFlattenLimit?: number;
+  /** 当日是否已触发熔断自动停机（次日自动解除） */
+  dailyHalt?: boolean;
   /** 今日还能亏多少 */
   remaining: number;
   tradesToday: number;

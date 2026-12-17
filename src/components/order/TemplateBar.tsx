@@ -212,7 +212,7 @@ export function TemplateBar({
           {pending && <div className="mt-0.5 text-muted-foreground">挂单成交后自动登记阶段计划</div>}
           {paused && (
             <div className="mt-0.5 text-warning-foreground">
-              阶段已暂停：{readonly ? '只读模式' : '风控急停'}，恢复可交易后继续
+              阶段已暂停：{readonly ? '交易未开启' : '风控急停'}，恢复可交易后继续
             </div>
           )}
           {riskDeviated && (

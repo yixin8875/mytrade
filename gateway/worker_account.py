@@ -160,6 +160,7 @@ class WorkerAccount:
             # 新一轮连接：持仓基线重新对齐，避免把已有持仓当成刚成交补播
             self._positions_primed = False
             self._account = self._account_payload(account)
+            self._sync_trade_mode_to_account(self._account)
             self._remember_account(self._account, profile, force=True)
             self._sync_server_time()
             if not self._state_loaded:
@@ -202,6 +203,19 @@ class WorkerAccount:
     def _refresh_limits(self) -> None:
         """重新计算当前账户的生效风控（全局默认被账户覆盖改写）。"""
         self._limits = self.cfg.risk_limits(self._account_id)
+
+    def _sync_trade_mode_to_account(self, account: dict) -> None:
+        """模拟/竞赛账户自动可交易；实盘账户需用户确认，不自动进入 live。"""
+        kind = str(account.get("accountType") or "")
+        if kind in ("demo", "contest"):
+            self._trade_mode = "demo"
+        elif kind == "real":
+            if self._trade_mode == "demo":
+                self._trade_mode = "readonly"
+            if self._trade_mode == "live" and not self.cfg.allow_live:
+                self._trade_mode = "readonly"
+        elif self._trade_mode != "live":
+            self._trade_mode = "readonly"
 
     def _reset_for_switch(self) -> None:
         """断开当前终端并清空账户相关内容，随后由 _try_connect 重新连到目标终端。"""
@@ -508,8 +522,60 @@ class WorkerAccount:
         self._emit("gateway", self.health())
         return self._accounts_result()
 
+    @staticmethod
+    def _daily_limit_rank(value: object) -> float:
+        """0 表示不限制/关闭熔断，视为最松；其余数值越大越松。"""
+        try:
+            number = float(value or 0)
+        except (TypeError, ValueError):
+            number = 0.0
+        return float("inf") if number <= 0 else number
+
+    def _assert_daily_not_loosened(self, account_id: str, old: dict, new: dict) -> None:
+        """当日已有亏损（或无法确认盈亏）时，禁止放宽日亏上限与熔断比例。"""
+        labels = {
+            "daily_loss_pct": "当日亏损上限",
+            "daily_flatten_pct": "熔断全平比例",
+        }
+        loosened = [
+            label
+            for key, label in labels.items()
+            if self._daily_limit_rank(new.get(key))
+            > self._daily_limit_rank(old.get(key)) + 1e-9
+        ]
+        if not loosened:
+            return
+        loss: float | None = None
+        if account_id == self._account_id and self._connected and self._account is not None:
+            try:
+                risk = self._compute_risk()
+                if risk.get("dataOk"):
+                    loss = float(risk.get("dailyLoss") or 0)
+            except Exception:  # noqa: BLE001 - 算不出来按未知处理，禁止放宽
+                loss = None
+        names = "、".join(f"「{label}」" for label in loosened)
+        if loss is None:
+            raise GatewayError(
+                "RISK_LOCKED",
+                f"无法确认今日盈亏，暂不允许放宽{names}（只允许收紧）",
+            )
+        if loss <= 0:
+            return
+        raise GatewayError(
+            "RISK_LOCKED",
+            f"今日已有亏损 {loss:.2f}，禁止放宽{names}（只允许收紧），次日自动恢复",
+        )
+
     def _set_config(self, p: dict) -> dict:
         """设置页保存风控字段；立即生效并写回 config.json。"""
+        account_id = self._account_id
+        try:
+            new_limits = self.cfg.preview_update_limits(account_id, p)
+        except ValueError as exc:
+            raise GatewayError("BAD_CONFIG", str(exc)) from exc
+        self._assert_daily_not_loosened(
+            account_id, self.cfg.risk_limits(account_id), new_limits
+        )
         try:
             updated = self.cfg.update(p)
         except ValueError as exc:
@@ -529,6 +595,12 @@ class WorkerAccount:
         patch = p.get("risk")
         if not isinstance(patch, dict) or not patch:
             raise GatewayError("BAD_CONFIG", "risk 必须是非空对象，值为 null 表示恢复全局")
+        old_limits = self.cfg.risk_limits(account_id)
+        try:
+            new_limits = self.cfg.preview_account_risk(account_id, patch)
+        except ValueError as exc:
+            raise GatewayError("BAD_CONFIG", str(exc)) from exc
+        self._assert_daily_not_loosened(account_id, old_limits, new_limits)
         try:
             updated = self.cfg.set_account_risk(account_id, patch)
         except ValueError as exc:

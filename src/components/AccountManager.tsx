@@ -248,7 +248,9 @@ export function AccountManager() {
       if (result.account) state.setAccount(result.account);
       notify(
         'success',
-        `已切换到 ${item.label}${item.login ? ` (${item.login})` : ''}；已切到只读模式，需要重新开启交易`,
+        `已切换到 ${item.label}${item.login ? ` (${item.login})` : ''}；${
+          result.account?.accountType === 'real' ? '实盘账户需在顶部确认开启' : '模拟账户可直接交易'
+        }`,
       );
     } catch (error) {
       const failure = error as GatewayRequestError;

@@ -66,6 +66,7 @@ CONFIG_FIELDS = (
     "max_risk_pct",
     "max_positions",
     "daily_loss_pct",
+    "daily_flatten_pct",
     "max_trades_per_day",
     "max_consecutive_losses",
     "cooldown_minutes",
@@ -251,7 +252,7 @@ def _settings_payload(cfg: Any, settings: dict | None) -> dict:
     config = {name: getattr(cfg, name, None) for name in CONFIG_FIELDS}
     config.update(
         {
-            "trade_mode": getattr(cfg, "trade_mode", "readonly"),
+            "trade_mode": getattr(cfg, "trade_mode", "demo"),
             "allow_live": bool(getattr(cfg, "allow_live", False)),
             "deviation_points": getattr(cfg, "deviation_points", 20),
             "trailing_step_points": getattr(cfg, "trailing_step_points", 5),

@@ -584,7 +584,7 @@ describe('TradeDock', () => {
     expect(sl).toHaveValue('1985');
   });
 
-  it('保存只在输入变化后可用，清空止损止盈要二次确认', async () => {
+  it('保存只在输入变化后可用，不允许清空止损但可清空止盈', async () => {
     useApp.setState({ positions: [POSITION] });
     const call = vi.spyOn(gateway, 'call').mockResolvedValue({});
     const user = userEvent.setup();
@@ -596,18 +596,20 @@ describe('TradeDock', () => {
     expect(save).toBeDisabled();
 
     await user.clear(screen.getByLabelText('XAUUSD 止损价'));
-    await user.clear(screen.getByLabelText('XAUUSD 止盈价'));
     expect(save).toBeEnabled();
 
     await user.click(save);
-    expect(screen.getByRole('button', { name: '确认清除？' })).toBeInTheDocument();
+    expect(useApp.getState().toast?.text).toBe('不允许清除止损，持仓必须保留止损');
     expect(call.mock.calls.some(([method]) => method === 'position.modify')).toBe(false);
 
-    await user.click(screen.getByRole('button', { name: '确认清除？' }));
+    // 恢复止损、只清空止盈即可保存
+    await user.type(screen.getByLabelText('XAUUSD 止损价'), '1990');
+    await user.clear(screen.getByLabelText('XAUUSD 止盈价'));
+    await user.click(save);
 
     const modifies = call.mock.calls.filter(([method]) => method === 'position.modify');
     expect(modifies).toHaveLength(1);
-    expect(modifies[0][1]).toEqual({ ticket: 1, sl: 0, tp: 0 });
+    expect(modifies[0][1]).toEqual({ ticket: 1, sl: 1990, tp: 0 });
   });
 
   it('清空分批计划要二次确认', async () => {

@@ -7,6 +7,7 @@ from worker_base import _num  # noqa: F401
 EXTERNAL_FLOW_TYPES = frozenset({2, 3, 4, 5, 6})
 COMMISSION_DEAL_TYPES = frozenset({7, 8, 9, 10, 11})
 DAY_BASELINE_KEY = "risk.dayBaseline"
+DAY_HALT_KEY = "risk.dailyHalt"
 
 
 def _deal_net(deal: Any) -> float:
@@ -52,8 +53,13 @@ class WorkerRisk:
 
     def _guard_trade(self) -> dict:
         account = self._require_account()
+        # 当日亏损熔断属于保护性平仓：不受只读/模拟模式限制，只要求账户允许交易
+        if getattr(self, "_risk_flatten_bypass", False):
+            if not account["tradeAllowed"]:
+                raise GatewayError("TRADE_DISABLED", "MT5 账户未允许交易")
+            return account
         if self._trade_mode == "readonly":
-            raise GatewayError("READ_ONLY", "只读模式：请先在顶部切换到模拟交易")
+            raise GatewayError("READ_ONLY", "交易未开启：实盘账户请先在顶部确认开启实盘交易")
         if not self._auto_trading_on():
             raise GatewayError("TRADE_DISABLED", "请在 MT5 工具栏打开 Algo Trading（自动交易）")
         if not account["tradeAllowed"]:
@@ -64,12 +70,32 @@ class WorkerRisk:
             raise GatewayError("NOT_REAL", "非实盘账户不允许实盘模式下单")
         return account
 
+    def _daily_halt_state(self, day_start: int, login: int) -> dict | None:
+        """当日熔断停机记录；按 login 持久化，跨服务器日自动失效。"""
+        local = getattr(self, "_daily_halt_memory", None)
+        if (
+            isinstance(local, dict)
+            and int(local.get("login") or 0) == int(login)
+            and int(local.get("dayStart") or 0) == int(day_start)
+        ):
+            return local
+        if not login:
+            return None
+        try:
+            cached = self.store.get_state(DAY_HALT_KEY, login)
+        except Exception:  # noqa: BLE001 - 状态读取失败不能影响风控
+            cached = None
+        if isinstance(cached, dict) and int(cached.get("dayStart") or 0) == int(day_start):
+            return cached
+        return None
+
     def _compute_risk(self) -> dict:
         """当日盈亏、开仓次数、连亏、冷却和停机状态，全部按券商服务器时间算。"""
         account = self._account or {}
         limits = self._limits
         day_start = self._day_start()
         login = self._login()
+        daily_halt = self._daily_halt_state(day_start, login)
 
         history_ok = True
         raw: Any = ()
@@ -103,6 +129,10 @@ class WorkerRisk:
             max(0.0, day_start_balance * limits["daily_loss_pct"] / 100.0)
             if limits["daily_loss_pct"] > 0
             else 0.0
+        )
+        flatten_pct = float(limits.get("daily_flatten_pct") or 0.0)
+        flatten_limit = (
+            limit * flatten_pct / 100.0 if limit > 0 and flatten_pct > 0 else 0.0
         )
         daily_loss = max(0.0, -day_pnl)
         remaining = max(0.0, limit - daily_loss) if limit > 0 else 0.0
@@ -179,6 +209,11 @@ class WorkerRisk:
         if halted:
             block_code = "halted"
             block_reason = "已停机：" + str((self._halted or {}).get("reason") or "手动停止")
+        elif daily_halt is not None:
+            block_code = "daily_loss"
+            block_reason = (
+                f"今日亏损已达熔断线 {flatten_limit:.2f}，已自动全平并停止交易至次日"
+            )
         elif not history_ok:
             block_code = "data_unavailable"
             block_reason = "风控数据不可用：无法读取当日成交，已暂停开仓"
@@ -199,6 +234,8 @@ class WorkerRisk:
             "dayPnl": round(day_pnl, 2),
             "dailyLoss": round(daily_loss, 2),
             "dailyLossLimit": round(limit, 2),
+            "dailyFlattenLimit": round(flatten_limit, 2),
+            "dailyHalt": daily_halt is not None,
             "remaining": round(remaining, 2),
             "externalFlow": round(external_flow, 2),
             "baselineSource": baseline_source,
@@ -266,6 +303,8 @@ class WorkerRisk:
             "dayPnl": 0.0,
             "dailyLoss": 0.0,
             "dailyLossLimit": 0.0,
+            "dailyFlattenLimit": 0.0,
+            "dailyHalt": False,
             "remaining": 0.0,
             "tradesToday": 0,
             "maxTrades": int(limits["max_trades_per_day"] or 0),
@@ -284,6 +323,94 @@ class WorkerRisk:
             "serverDayStart": int(self._day_start()),
         }
 
+    def _apply_daily_guard(self, risk: dict) -> dict:
+        """触达熔断线时落盘当日停机，并在可交易模式下自动全平（失败每 3 秒重试）。"""
+        flatten_limit = float(risk.get("dailyFlattenLimit") or 0)
+        if flatten_limit <= 0 or not risk.get("dataOk"):
+            return risk
+        daily_loss = float(risk.get("dailyLoss") or 0)
+        if daily_loss < flatten_limit:
+            return risk
+        if getattr(self, "_daily_flattening", False):
+            return risk
+        login = self._login()
+        day_start = int(risk.get("serverDayStart") or 0)
+        if not login or not day_start:
+            return risk
+        record = self._daily_halt_state(day_start, login)
+        if record is None:
+            record = {
+                "dayStart": day_start,
+                "reason": "daily_flatten",
+                "dailyLoss": round(daily_loss, 2),
+                "limit": float(risk.get("dailyLossLimit") or 0),
+                "flattenLimit": round(flatten_limit, 2),
+                "at": int(time.time()),
+            }
+            try:
+                self.store.set_state(DAY_HALT_KEY, record, login)
+            except Exception:  # noqa: BLE001 - 内存兜底仍会阻止当日再开仓
+                pass
+            self._daily_halt_memory = {**record, "login": login}
+            try:
+                self.store.audit("risk.daily_halt", record)
+            except Exception:  # noqa: BLE001
+                pass
+            risk = self._compute_risk()
+        # 只读模式不发任何单：只停机通知，不越权平仓
+        if str(self._trade_mode or "").lower() == "readonly":
+            return risk
+        if getattr(self, "_daily_flatten_done", None) == (login, day_start):
+            return risk
+        now = time.monotonic()
+        if now < float(getattr(self, "_daily_flatten_next", 0.0) or 0.0):
+            return risk
+        self._daily_flattening = True
+        self._risk_flatten_bypass = True
+        left = -1
+        detail: dict = {}
+        try:
+            try:
+                result = self._flatten({})
+                remaining = result.get("remaining") or {}
+                left = int(remaining.get("positions") or 0) + int(
+                    remaining.get("orders") or 0
+                )
+                detail = {"remaining": left}
+            except Exception as exc:  # noqa: BLE001 - 平仓失败必须下轮重试
+                detail = {"error": f"{type(exc).__name__}: {exc}"}
+            if left == 0:
+                self._daily_flatten_done = (login, day_start)
+                self._daily_flatten_next = 0.0
+            else:
+                self._daily_flatten_next = time.monotonic() + 3.0
+            try:
+                self.store.audit(
+                    "risk.daily_flatten",
+                    {
+                        "dayStart": day_start,
+                        "dailyLoss": round(daily_loss, 2),
+                        "flattenLimit": round(flatten_limit, 2),
+                        **detail,
+                    },
+                )
+            except Exception:  # noqa: BLE001
+                pass
+            if left != 0:
+                try:
+                    self._stability_record(
+                        "risk.daily_flatten_failed",
+                        "warn",
+                        login=login,
+                        detail=detail,
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
+        finally:
+            self._risk_flatten_bypass = False
+            self._daily_flattening = False
+        return self._compute_risk()
+
     def _poll_risk(self, force: bool = False) -> dict | None:
         if not self._connected or self._account is None:
             return self._risk
@@ -292,6 +419,7 @@ class WorkerRisk:
         except Exception as exc:  # noqa: BLE001 - 算不出来时必须 fail-closed，不能沿用旧状态
             self._last_error = {"code": -1, "message": f"风控状态计算失败: {exc}"}
             risk = self._risk_unavailable("风控数据不可用：状态计算失败，已暂停开仓")
+        risk = self._apply_daily_guard(risk)
         if force or risk != self._risk:
             self._risk = risk
             if risk.get("blockCode") == "data_unavailable":
@@ -308,6 +436,77 @@ class WorkerRisk:
         """开新仓前的硬风控检查，返回拦截原因；空串表示可以开仓。"""
         risk = self._risk or self._compute_risk()
         return str(risk.get("blockReason") or "")
+
+    def _default_risk_amount(self) -> float:
+        """没有止损时按单笔最大风险估算一档占用。"""
+        account = self._account or {}
+        equity = float(account.get("equity") or 0) or float(account.get("balance") or 0)
+        pct = float(self._limits.get("max_risk_pct") or 0)
+        return max(0.0, equity * pct / 100.0)
+
+    def _loss_at_price(
+        self, side: object, symbol: object, volume: float, entry: float, sl: float
+    ) -> float | None:
+        """按止损价折算最大亏损；止损已在盈利侧时算 0，算不出返回 None。"""
+        if not (volume > 0 and entry > 0 and sl > 0) or not symbol:
+            return None
+        base = mt5.ORDER_TYPE_BUY if str(side) == "buy" else mt5.ORDER_TYPE_SELL
+        try:
+            value = mt5.order_calc_profit(base, str(symbol), volume, entry, sl)
+        except Exception:  # noqa: BLE001
+            return None
+        if value is None:
+            return None
+        loss = -float(value)
+        return loss if loss > 0 else 0.0
+
+    def _reserved_daily_risk(self) -> float:
+        """现有持仓 + 活动挂单按止损折算的潜在亏损，无止损按单笔最大风险占一档。"""
+        fallback = self._default_risk_amount()
+        total = 0.0
+        for pos in self._positions or []:
+            risk = self._loss_at_price(
+                pos.get("side"),
+                pos.get("symbol"),
+                float(pos.get("volume") or 0),
+                float(pos.get("openPrice") or 0),
+                float(pos.get("sl") or 0),
+            )
+            total += fallback if risk is None else risk
+        for order in self._orders or []:
+            risk = self._loss_at_price(
+                order.get("side"),
+                order.get("symbol"),
+                float(order.get("volume") or 0),
+                float(order.get("price") or 0),
+                float(order.get("sl") or 0),
+            )
+            total += fallback if risk is None else risk
+        return total
+
+    def _check_daily_budget(self, risk: dict, a: dict) -> None:
+        """开仓前预占当日亏损额度：已亏 + 持仓/挂单风险 + 本单风险不得超过上限。"""
+        limit = float(risk.get("dailyLossLimit") or 0)
+        if limit <= 0:
+            return
+        daily_loss = float(risk.get("dailyLoss") or 0)
+        reserved = self._reserved_daily_risk()
+        order_risk = self._loss_at_price(
+            a.get("side"),
+            a.get("symbol"),
+            float(a.get("volume") or 0),
+            float(a.get("price") or 0),
+            float(a.get("sl") or 0),
+        )
+        if order_risk is None:
+            order_risk = self._default_risk_amount()
+        available = limit - daily_loss - reserved
+        if available <= 0 or order_risk > available + 1e-6:
+            raise GatewayError(
+                "RISK_BUDGET",
+                f"今日剩余亏损额度不足：可用 {max(0.0, available):.2f}，"
+                f"本单风险 {order_risk:.2f}",
+            )
 
     def _halt(self, p: dict) -> dict:
         reason = str(p.get("reason") or "手动停机")

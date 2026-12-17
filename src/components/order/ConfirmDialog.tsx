@@ -26,6 +26,7 @@ import { ConfirmRow, RuleButton, inputClass } from './primitives';
 /** 下单确认弹窗：订单摘要 + 开仓清单门禁 */
 export function ConfirmDialog({
   symbol,
+  live = false,
   draft,
   pendingLabel,
   digits,
@@ -61,6 +62,8 @@ export function ConfirmDialog({
   onSend,
 }: {
   symbol: string;
+  /** 实盘下单：标题明确提示真实资金 */
+  live?: boolean;
   draft: DraftOrder;
   pendingLabel: string;
   digits: number;
@@ -109,7 +112,7 @@ export function ConfirmDialog({
     >
       <AlertDialogPopup data-confirm="order" className="w-[420px] max-w-[92vw]">
         <AlertDialogHeader className="pb-2">
-          <AlertDialogTitle>确认下单</AlertDialogTitle>
+          <AlertDialogTitle>{live ? '确认实盘下单' : '确认下单'}</AlertDialogTitle>
           <AlertDialogDescription className="num font-mono text-[11px]">
             {symbol}
           </AlertDialogDescription>

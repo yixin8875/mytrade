@@ -336,6 +336,9 @@ class WorkerTrading:
                 },
             )
             raise GatewayError("RISK_BLOCK", str(risk["blockReason"]))
+        # 所有开仓单（市价/限价/停损）必须带止损，避免裸单无限敞口
+        if not a["sl"]:
+            raise GatewayError("NO_SL", "开仓必须设置止损")
         if a["freeMargin"] and a["margin"] > a["freeMargin"] * 0.9:
             raise GatewayError("NO_MARGIN", "保证金占用过高，拒绝下单")
         if self.store.recent_duplicate(a["symbol"], a["side"], a["price"], login=login):
@@ -348,6 +351,9 @@ class WorkerTrading:
                 "state": existing["state"],
                 "ticket": existing["ticket"],
             }
+
+        # 预占当日亏损额度：已亏 + 持仓/挂单 + 本单止损风险不能超过日亏上限
+        self._check_daily_budget(risk, a)
 
         # 开仓纪律门禁：放在只读/风控/重复单检查之后，避免被拒绝时先弹清单；
         # 平仓、改单、保本、移动止损等方法不会走到这里。
@@ -661,8 +667,13 @@ class WorkerTrading:
         order = found[0]
         info = self._ensure_symbol(order.symbol)
         price = align_price(_num(p.get("price"), float(order.price_open)), info)
-        # 传 0 = 清除该价位；不传才保留原值
-        sl = align_price(_num(p.get("sl")), info) if p.get("sl") is not None else float(order.sl)
+        # 不允许清除止损；不传才保留原值
+        if p.get("sl") is not None:
+            sl = align_price(_num(p.get("sl")), info)
+            if sl <= 0:
+                raise GatewayError("NO_SL", "不允许清除止损，挂单必须保留止损")
+        else:
+            sl = float(order.sl)
         tp = align_price(_num(p.get("tp")), info) if p.get("tp") is not None else float(order.tp)
         side = "buy" if int(order.type) % 2 == 0 else "sell"
         _check_stops(side, float(order.price_open), sl, tp, info, "挂单")
@@ -708,7 +719,12 @@ class WorkerTrading:
             raise GatewayError("NO_POSITION", f"找不到持仓 {ticket}")
         position = found[0]
         info = self._ensure_symbol(position.symbol)
-        sl = align_price(_num(p.get("sl")), info) if p.get("sl") is not None else float(position.sl)
+        if p.get("sl") is not None:
+            sl = align_price(_num(p.get("sl")), info)
+            if sl <= 0:
+                raise GatewayError("NO_SL", "不允许清除止损，持仓必须保留止损")
+        else:
+            sl = float(position.sl)
         tp = align_price(_num(p.get("tp")), info) if p.get("tp") is not None else float(position.tp)
         side = "buy" if int(position.type) == 0 else "sell"
         # 方向校验用当前可平仓价：买单按 bid、卖单按 ask；拿不到报价时退回开仓价

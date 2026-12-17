@@ -99,8 +99,8 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
   const replayRoute = useReplayRoute();
   const replaySession = useReplaySession(routeSessionId(replayRoute));
 
-  const mode = health?.tradeMode ?? 'readonly';
-  const modeLabel = mode === 'readonly' ? '只读' : mode === 'demo' ? '模拟' : '实盘';
+  const mode = health?.tradeMode ?? 'demo';
+  const modeLabel = mode === 'live' ? '实盘' : mode === 'readonly' ? '未开启' : '模拟';
   const marginLevel =
     account?.marginLevel != null && Number.isFinite(account.marginLevel)
       ? `${account.marginLevel.toFixed(1)}%`

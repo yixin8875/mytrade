@@ -76,9 +76,12 @@ export function AccountSwitcher() {
       state.resetForAccountSwitch();
       if (result.health) state.setHealth(result.health);
       if (result.account) state.setAccount(result.account);
+      const real = result.account?.accountType === 'real';
       state.notify(
         'success',
-        `已切换到 ${next.label}${next.login ? ` (${next.login})` : ''}；已切到只读模式，需要重新开启交易`,
+        `已切换到 ${next.label}${next.login ? ` (${next.login})` : ''}；${
+          real ? '实盘账户需在顶部确认开启' : '模拟账户可直接交易'
+        }`,
       );
       return 'switched';
     } catch (error) {

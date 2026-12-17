@@ -414,6 +414,23 @@ def test_改单被拒绝时抛错(make):
     assert state["sent"] == []
 
 
+def test_改单不允许清除止损(make):
+    worker, _, state = make(orders=[pending_order(sl=1998.0)])
+
+    assert code_for(lambda: worker._modify_order({"ticket": 5, "sl": 0})) == "NO_SL"
+    assert state["sent"] == []
+
+
+def test_改单只改止盈保留原止损(make):
+    worker, _, state = make(orders=[pending_order(sl=1998.0, tp=2002.0)])
+
+    worker._modify_order({"ticket": 5, "tp": 2005.0})
+
+    request = state["sent"][0]
+    assert request["sl"] == pytest.approx(1998.0)
+    assert request["tp"] == pytest.approx(2005.0)
+
+
 # ---------- 撤单 ----------
 
 
@@ -539,6 +556,23 @@ def test_空头补止损记录卖出方向(make):
     worker._modify_position({"ticket": 1, "sl": 2010.0})
 
     assert worker.store.risks_rows[0]["side"] == "sell"
+
+
+def test_改持仓不允许清除止损(make):
+    worker, _, state = make(positions=[position(sl=1990.0)])
+
+    assert code_for(lambda: worker._modify_position({"ticket": 1, "sl": 0})) == "NO_SL"
+    assert state["sent"] == []
+
+
+def test_改持仓只改止盈保留原止损(make):
+    worker, _, state = make(positions=[position(sl=1990.0, tp=2010.0)])
+
+    worker._modify_position({"ticket": 1, "tp": 2015.0})
+
+    request = state["sent"][0]
+    assert request["sl"] == pytest.approx(1990.0)
+    assert request["tp"] == pytest.approx(2015.0)
 
 
 # ---------- 保本 ----------

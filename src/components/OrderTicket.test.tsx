@@ -1,6 +1,7 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { gateway } from '../gateway/client';
 import type { GatewayHealth, Quote, SymbolInfo } from '../gateway/types';
 import { useApp } from '../store/useApp';
 import { GOLD_INFO } from '../replay/testUtils';
@@ -23,11 +24,19 @@ const HEALTH = {
   config: { discipline_mode: 'off' },
 } as unknown as GatewayHealth;
 
-function reset(tradeMode: 'readonly' | 'demo' = 'demo') {
+function reset(
+  tradeMode: 'readonly' | 'demo' | 'live' = 'demo',
+  accountType: 'demo' | 'real' = 'demo',
+) {
   window.localStorage.clear();
   useApp.setState({
     conn: 'open',
-    health: { ...HEALTH, tradeMode } as GatewayHealth,
+    health: {
+      ...HEALTH,
+      tradeMode,
+      account: { ...HEALTH.account, accountType },
+    } as GatewayHealth,
+    account: { accountType } as never,
     symbols: [SYMBOL],
     symbol: 'XAUUSD',
     quote: QUOTE,
@@ -51,7 +60,10 @@ function reset(tradeMode: 'readonly' | 'demo' = 'demo') {
 }
 
 describe('OrderTicket 下单模式', () => {
-  beforeEach(() => reset());
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    reset();
+  });
 
   it('默认常规模式，菜单只提供常规与风险计算表格', async () => {
     const user = userEvent.setup();
@@ -139,21 +151,55 @@ describe('OrderTicket 下单模式', () => {
     expect(screen.getByRole('button', { name: '买入 0.01' })).toBeEnabled();
   });
 
-  it('提交市价单先弹确认窗，取消后不发送订单', async () => {
+  it('无止损时禁止开单', async () => {
     const user = userEvent.setup();
     render(<OrderTicket />);
 
     await user.click(screen.getByTitle('以市价买入'));
+
+    const submit = screen.getByRole('button', { name: '请先设置止损' });
+    expect(submit).toBeDisabled();
+    expect(submit).toHaveAttribute('title', '必须先设置止损才能开单');
+    expect(document.querySelector('[data-confirm="order"]')).toBeNull();
+  });
+
+  it('模拟账户直接下单，不弹确认窗', async () => {
+    const call = vi.spyOn(gateway, 'call').mockResolvedValue({} as never);
+    const user = userEvent.setup();
+    render(<OrderTicket />);
+
+    await user.click(screen.getByTitle('以市价买入'));
+    await user.click(screen.getByRole('button', { name: '100点' }));
+    await user.click(screen.getByRole('button', { name: '买入 0.01' }));
+
+    await waitFor(() =>
+      expect(call).toHaveBeenCalledWith(
+        'order.place',
+        expect.objectContaining({ symbol: 'XAUUSD', side: 'buy', type: 'market' }),
+      ),
+    );
+    expect(document.querySelector('[data-confirm="order"]')).toBeNull();
+  });
+
+  it('实盘下单先弹确认窗，取消后不发送订单', async () => {
+    reset('live', 'real');
+    const call = vi.spyOn(gateway, 'call').mockResolvedValue({} as never);
+    const user = userEvent.setup();
+    render(<OrderTicket />);
+
+    await user.click(screen.getByTitle('以市价买入'));
+    await user.click(screen.getByRole('button', { name: '100点' }));
     await user.click(screen.getByRole('button', { name: '买入 0.01' }));
 
     const dialog = document.querySelector('[data-confirm="order"]');
     expect(dialog).not.toBeNull();
-    expect(dialog).toHaveTextContent('确认下单');
+    expect(dialog).toHaveTextContent('确认实盘下单');
     expect(dialog).toHaveTextContent('市价成交');
     expect(dialog).toHaveTextContent('USD');
 
     await user.click(screen.getByRole('button', { name: '取消' }));
     expect(document.querySelector('[data-confirm="order"]')).toBeNull();
+    expect(call.mock.calls.some(([method]) => method === 'order.place')).toBe(false);
     // 取消只关弹窗，草稿保留，方便改价后再提交
     expect(useApp.getState().draft.active).toBe(true);
   });
