@@ -73,8 +73,8 @@ function toolLabel(type: string): string {
   return TOOL_LABELS[type] ?? type;
 }
 
-/** 样式模板不该带走文字、隐藏状态这些和具体画线绑定的字段 */
-function styleProps(props: Record<string, unknown>): Record<string, unknown> {
+/** 恢复出厂样式时不带 text，避免把默认空文字覆盖掉画线上已有的标注 */
+function withoutText(props: Record<string, unknown>): Record<string, unknown> {
   const { text: _text, ...rest } = props;
   return rest;
 }
@@ -300,7 +300,7 @@ export function DrawingTemplates({
         notify('error', '找不到选中的画线');
         return;
       }
-      const props = styleProps(shape.getProperties() as Record<string, unknown>);
+      const props = shape.getProperties() as Record<string, unknown>;
       const next: TemplateMap = {
         ...templates,
         [selection.name]: {
@@ -336,7 +336,7 @@ export function DrawingTemplates({
       try {
         const shape = chart.getShapeById(id as never);
         if (!shape) continue;
-        shape.setProperties(styleProps(template.props), asDefault);
+        shape.setProperties(template.props, asDefault);
         applied += 1;
       } catch (error) {
         failed.push((error as Error).message);
@@ -376,7 +376,7 @@ export function DrawingTemplates({
             props = await readDefaultProps(chart, shape, type);
             defaults.set(type, props);
           }
-          shape.setProperties(styleProps(props), asDefault);
+          shape.setProperties(withoutText(props), asDefault);
           applied += 1;
         } catch (error) {
           failed.push((error as Error).message);

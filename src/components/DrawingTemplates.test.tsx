@@ -72,7 +72,7 @@ afterEach(() => {
 });
 
 describe('DrawingTemplates', () => {
-  it('从「保存模板为…」进入命名视图，保存时去掉 text 并写入主图槽位', async () => {
+  it('从「保存模板为…」进入命名视图，保存时保留 text 并写入主图槽位', async () => {
     const { chart } = makeChart();
     renderPanel(chart);
 
@@ -86,9 +86,33 @@ describe('DrawingTemplates', () => {
       type: 'trend_line',
       savedAt: expect.any(Number),
     });
-    expect(map.trend_line['红色'].props).toEqual({ color: '#f00', linewidth: 2 });
-    expect(map.trend_line['红色'].props).not.toHaveProperty('text');
+    expect(map.trend_line['红色'].props).toEqual({ color: '#f00', linewidth: 2, text: 'hi' });
     expect(screen.getByRole('menuitem', { name: '红色' })).toBeInTheDocument();
+  });
+
+  it('套用带文字的模板时把 text 一并写回画线', async () => {
+    window.localStorage.setItem(
+      MAIN_KEY,
+      JSON.stringify({
+        trend_line: {
+          带文字: {
+            name: '带文字',
+            type: 'trend_line',
+            props: { color: '#f00', linewidth: 2, text: '支撑位' },
+            savedAt: 1,
+          },
+        },
+      }),
+    );
+
+    const { chart, setProperties } = makeChart();
+    renderPanel(chart);
+
+    await userEvent.click(screen.getByTitle('应用到当前选中的画线'));
+    expect(setProperties).toHaveBeenLastCalledWith(
+      { color: '#f00', linewidth: 2, text: '支撑位' },
+      true,
+    );
   });
 
   it('套用模板把属性写回选中画线，第二参跟随默认样式开关', async () => {
