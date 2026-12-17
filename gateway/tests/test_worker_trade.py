@@ -18,7 +18,9 @@ DEFAULT_LIMITS = {
     "max_lot": 1000.0,
     "max_risk_pct": 1.0,
     "max_positions": 3,
+    "daily_loss_mode": "percent",
     "daily_loss_pct": 2.0,
+    "daily_loss_amount": 0.0,
     "max_trades_per_day": 8,
     "max_consecutive_losses": 3,
     "cooldown_minutes": 30,
@@ -303,6 +305,157 @@ def test_风控无成交时的默认状态(monkeypatch):
     assert risk["consecutiveLosses"] == 0
     assert risk["canTrade"] is True
     assert risk["blockReason"] == ""
+
+
+def test_固定金额日亏上限不受余额影响(monkeypatch):
+    worker, _, _ = make_worker(
+        monkeypatch,
+        deals=[deal(entry=1, profit=-120)],
+        limits={
+            "daily_loss_mode": "amount",
+            "daily_loss_amount": 150.0,
+            "daily_loss_pct": 2.0,
+            "daily_flatten_pct": 95.0,
+        },
+    )
+
+    risk = worker._compute_risk()
+
+    assert risk["dayStartBalance"] == 10120.0
+    assert risk["dailyLossLimit"] == 150.0
+    assert risk["dailyFlattenLimit"] == pytest.approx(142.5)
+    assert risk["dailyLoss"] == 120.0
+    assert risk["remaining"] == 30.0
+    assert risk["canTrade"] is True
+
+
+def test_固定金额上限为0时关闭日亏限制(monkeypatch):
+    worker, _, _ = make_worker(
+        monkeypatch,
+        deals=[deal(entry=1, profit=-500)],
+        limits={
+            "daily_loss_mode": "amount",
+            "daily_loss_amount": 0.0,
+            "daily_loss_pct": 2.0,
+        },
+    )
+
+    risk = worker._compute_risk()
+
+    assert risk["dailyLossLimit"] == 0.0
+    assert risk["dailyFlattenLimit"] == 0.0
+    assert risk["remaining"] == 0.0
+    assert risk["canTrade"] is True
+
+
+def test_固定金额达到上限后禁止开仓(monkeypatch):
+    worker, _, _ = make_worker(
+        monkeypatch,
+        deals=[deal(entry=1, profit=-160)],
+        limits={"daily_loss_mode": "amount", "daily_loss_amount": 150.0},
+    )
+
+    risk = worker._compute_risk()
+
+    assert risk["canTrade"] is False
+    assert risk["blockCode"] == "daily_loss"
+    assert risk["blockReason"] == "今日亏损 160.00 已达上限 150.00"
+
+
+def test_百分比模式日初余额异常时禁止开仓(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch, balance=0.0)
+
+    risk = worker._compute_risk()
+
+    assert risk["dayStartBalance"] == 0.0
+    assert risk["dailyLossLimit"] == 0.0
+    assert risk["dataOk"] is False
+    assert risk["canTrade"] is False
+    assert risk["blockCode"] == "data_unavailable"
+    assert "日初余额无效" in risk["blockReason"]
+
+
+def test_固定金额模式不依赖日初余额(monkeypatch):
+    worker, _, _ = make_worker(
+        monkeypatch,
+        balance=0.0,
+        limits={"daily_loss_mode": "amount", "daily_loss_amount": 150.0},
+    )
+
+    risk = worker._compute_risk()
+
+    assert risk["dailyLossLimit"] == 150.0
+    assert risk["dataOk"] is True
+    assert risk["canTrade"] is True
+
+
+def test_裸持仓与裸挂单禁止开新仓(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+    worker._positions = [
+        {
+            "ticket": 1,
+            "side": "buy",
+            "symbol": "EURUSD",
+            "volume": 1.0,
+            "openPrice": 2000.0,
+            "sl": None,
+        }
+    ]
+    worker._orders = [
+        {
+            "ticket": 2,
+            "side": "sell",
+            "symbol": "EURUSD",
+            "volume": 0.5,
+            "price": 2010.0,
+            "sl": 0,
+        }
+    ]
+
+    risk = worker._compute_risk()
+
+    assert risk["nakedPositions"] == 1
+    assert risk["nakedOrders"] == 1
+    assert risk["canTrade"] is False
+    assert risk["blockCode"] == "naked_stop"
+    assert "持仓 1 个、挂单 1 个" in risk["blockReason"]
+
+
+def test_带止损持仓不被当成裸单(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch)
+    worker._positions = [
+        {
+            "ticket": 1,
+            "side": "buy",
+            "symbol": "EURUSD",
+            "volume": 1.0,
+            "openPrice": 2000.0,
+            "sl": 1990.0,
+        }
+    ]
+
+    risk = worker._compute_risk()
+
+    assert risk["nakedPositions"] == 0
+    assert risk["canTrade"] is True
+
+
+def test_当日曾亏损标记浮亏归零后仍保留到次日(monkeypatch):
+    worker, fake, _ = make_worker(
+        monkeypatch, deals=[deal(entry=1, profit=-50)]
+    )
+
+    first = worker._compute_risk()
+    assert first["dayHadLoss"] is True
+    assert worker.store.state["risk.dayHadLoss"]["dayStart"] == DAY_START
+
+    fake.history_deals_get = lambda *args, **kwargs: ()
+    recovered = worker._compute_risk()
+
+    assert recovered["dailyLoss"] == 0.0
+    assert recovered["dayHadLoss"] is True
+    assert recovered["canTrade"] is True
+    assert worker._day_had_loss(DAY_START + 86400, 1) is False
 
 
 def test_风控把已实现与浮动盈亏都算进当日盈亏(monkeypatch):
@@ -1039,6 +1192,25 @@ def test_守卫拒绝只读模式(monkeypatch):
     assert exc.value.code == "READ_ONLY"
 
 
+def test_保护性守卫允许只读模式(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch, mode="readonly")
+
+    assert worker._guard_protective()["login"] == 1
+
+
+def test_保护性守卫仍要求自动交易与账户允许交易(monkeypatch):
+    worker, _, _ = make_worker(monkeypatch, mode="readonly", terminal_allowed=False)
+    with pytest.raises(GatewayError) as exc:
+        worker._guard_protective()
+    assert exc.value.code == "TRADE_DISABLED"
+
+    worker, _, _ = make_worker(monkeypatch, mode="readonly")
+    worker._account["tradeAllowed"] = False
+    with pytest.raises(GatewayError) as exc:
+        worker._guard_protective()
+    assert exc.value.code == "TRADE_DISABLED"
+
+
 def test_守卫要求终端打开自动交易(monkeypatch):
     worker, _, _ = make_worker(monkeypatch, terminal_allowed=False)
     with pytest.raises(GatewayError) as exc:
@@ -1236,14 +1408,22 @@ def test_保证金算不出来时拒绝下单(monkeypatch):
     assert error_code(worker, order()) == "MARGIN_CALC"
 
 
-def test_券商算不出盈亏时风险收益留空(monkeypatch):
-    worker, _, _ = make_worker(monkeypatch, calc_profit=lambda *args: None)
+def test_券商算不出止损风险时拒绝预检(monkeypatch):
+    for bad in (None, 0.0, float("nan"), float("inf")):
+        worker, _, _ = make_worker(
+            monkeypatch, calc_profit=lambda *args, _bad=bad: _bad
+        )
+        with pytest.raises(GatewayError) as exc:
+            worker._analyze(order(sl=1999.7, tp=2003.7))
+        assert exc.value.code == "RISK_CALC"
 
-    result = worker._analyze(order(sl=1999.7, tp=2003.7))
+    def boom(*args):
+        raise RuntimeError("calc failed")
 
-    assert result["riskAmount"] is None
-    assert result["rewardAmount"] is None
-    assert result["rr"] is None
+    worker, _, _ = make_worker(monkeypatch, calc_profit=boom)
+    with pytest.raises(GatewayError) as exc:
+        worker._analyze(order(sl=1999.7))
+    assert exc.value.code == "RISK_CALC"
 
 
 # ---------- 下单预览 ----------
@@ -1971,11 +2151,57 @@ def test_下单前拒绝点差过大(monkeypatch):
 
 
 def test_下单前拒绝持仓数量超限(monkeypatch):
-    worker, _, sent, _ = place_setup(monkeypatch)
+    worker, fake, sent, _ = place_setup(monkeypatch)
     worker._limits["max_positions"] = 1
-    worker._positions = [{"ticket": 1}]
+    worker._positions = []
+    fake.positions_get = lambda **kwargs: (position(),)
 
     assert place_error(worker, order()) == "MAX_POSITIONS"
+    assert sent == []
+    assert len(worker._positions) == 1
+
+
+def test_下单前挂单也占用最大持仓名额(monkeypatch):
+    worker, fake, sent, _ = place_setup(monkeypatch)
+    worker._limits["max_positions"] = 1
+    pending = types.SimpleNamespace(
+        ticket=41,
+        symbol="EURUSD",
+        type=2,
+        volume_current=0.5,
+        volume_initial=0.5,
+        price_open=2000.0,
+        sl=1990.0,
+        tp=0.0,
+        state=1,
+        comment="",
+        magic=1,
+        time_setup=NOW,
+        time_expiration=0,
+    )
+    fake.orders_get = lambda **kwargs: (pending,)
+
+    assert place_error(worker, order()) == "MAX_POSITIONS"
+    assert sent == []
+    assert len(worker._orders) == 1
+
+
+def test_下单前刷新持仓失败时拒绝开仓(monkeypatch):
+    worker, fake, sent, _ = place_setup(monkeypatch)
+
+    def boom(**kwargs):
+        raise RuntimeError("mt5 down")
+
+    fake.positions_get = boom
+
+    assert place_error(worker, order()) == "RISK_UNAVAILABLE"
+    assert sent == []
+
+
+def test_下单前风险金额为空时拒绝(monkeypatch):
+    worker, _, sent, _ = place_setup(monkeypatch, riskAmount=None)
+
+    assert place_error(worker, order()) == "RISK_CALC"
     assert sent == []
 
 

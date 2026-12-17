@@ -15,7 +15,9 @@ LIMITS = {
     "max_lot": 1.0,
     "max_risk_pct": 1.0,
     "max_positions": 3,
+    "daily_loss_mode": "percent",
     "daily_loss_pct": 2.0,
+    "daily_loss_amount": 0.0,
     "daily_flatten_pct": 95.0,
     "max_trades_per_day": 8,
     "max_consecutive_losses": 3,
@@ -178,6 +180,8 @@ class FakeConfig:
         for key, value in patch.items():
             if value is None:
                 risk.pop(key, None)
+            elif key == "daily_loss_mode":
+                risk[key] = value
             else:
                 risk[key] = float(value)
         return {"accounts": self.account_profiles(), **self.public()}
@@ -1196,6 +1200,122 @@ def test_全局配置同样受亏损日锁定(worker):
 
     worker._set_config({"daily_loss_pct": 1.0})
     assert worker.cfg.updates == [{"daily_loss_pct": 1.0}]
+
+
+def test_当日亏损时固定金额上限同样只允许收紧(worker):
+    worker.cfg.profiles[0]["risk"] = {
+        "daily_loss_mode": "amount",
+        "daily_loss_amount": 100.0,
+    }
+    worker._compute_risk = lambda: {"dataOk": True, "dailyLoss": 50.0}
+
+    assert code_for(
+        lambda: worker._set_account_risk(
+            {"id": "a", "risk": {"daily_loss_amount": 150.0}}
+        )
+    ) == "RISK_LOCKED"
+
+    worker._set_account_risk({"id": "a", "risk": {"daily_loss_amount": 80.0}})
+    assert worker.cfg.account_risk("a")["daily_loss_amount"] == 80.0
+
+
+def test_当日亏损时切换计算方式按实际额度判定(worker):
+    # 日初 10000，旧的 2% = 200；改成 300 属放宽，改成 100 属收紧
+    worker._compute_risk = lambda: {
+        "dataOk": True,
+        "dailyLoss": 50.0,
+        "dayStartBalance": 10000.0,
+    }
+
+    assert code_for(
+        lambda: worker._set_account_risk(
+            {"id": "a", "risk": {"daily_loss_mode": "amount", "daily_loss_amount": 300.0}}
+        )
+    ) == "RISK_LOCKED"
+
+    worker._set_account_risk(
+        {"id": "a", "risk": {"daily_loss_mode": "amount", "daily_loss_amount": 100.0}}
+    )
+    assert worker.cfg.account_risk("a")["daily_loss_mode"] == "amount"
+    assert worker.cfg.account_risk("a")["daily_loss_amount"] == 100.0
+
+
+def test_无法确认日初余额时禁止切换上限计算方式(worker):
+    worker._compute_risk = lambda: {"dataOk": True, "dailyLoss": 50.0}
+
+    assert code_for(
+        lambda: worker._set_account_risk(
+            {"id": "a", "risk": {"daily_loss_mode": "amount", "daily_loss_amount": 100.0}}
+        )
+    ) == "RISK_LOCKED"
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [
+        {"max_lot": 3.0},
+        {"max_risk_pct": 2.0},
+        {"max_positions": 5},
+        {"daily_flatten_pct": 100.0},
+        {"max_trades_per_day": 10},
+        {"max_consecutive_losses": 5},
+        {"cooldown_minutes": 10},
+        {"ignore_loss_under": 10.0},
+    ],
+)
+def test_亏损日禁止放宽任一风控参数(worker, patch):
+    worker.cfg.profiles[0]["risk"] = {}
+    worker._compute_risk = lambda: {"dataOk": True, "dailyLoss": 50.0}
+
+    assert code_for(
+        lambda: worker._set_account_risk({"id": "a", "risk": patch})
+    ) == "RISK_LOCKED"
+
+
+def test_亏损日允许收紧其他风控参数(worker):
+    worker.cfg.profiles[0]["risk"] = {
+        "ignore_loss_under": 5.0,
+        "max_spread_points": 40,
+    }
+    worker._compute_risk = lambda: {"dataOk": True, "dailyLoss": 50.0}
+
+    worker._set_account_risk(
+        {
+            "id": "a",
+            "risk": {
+                "max_lot": 0.5,
+                "max_risk_pct": 0.5,
+                "max_positions": 2,
+                "max_trades_per_day": 5,
+                "max_consecutive_losses": 2,
+                "cooldown_minutes": 60,
+                "ignore_loss_under": 2.0,
+                "max_spread_points": 20,
+            },
+        }
+    )
+
+    risk = worker.cfg.account_risk("a")
+    assert risk["max_lot"] == 0.5
+    assert risk["cooldown_minutes"] == 60
+    assert risk["max_spread_points"] == 20
+
+
+def test_浮亏归零后仍按今日曾亏损锁定(worker):
+    day_start = worker._day_start()
+    worker._mark_day_had_loss(day_start, worker._login(), 20.0)
+    worker._compute_risk = lambda: {"dataOk": True, "dailyLoss": 0.0}
+
+    assert code_for(
+        lambda: worker._set_account_risk({"id": "a", "risk": {"max_lot": 3.0}})
+    ) == "RISK_LOCKED"
+    assert code_for(lambda: worker._set_config({"max_trades_per_day": 10})) == "RISK_LOCKED"
+
+
+def test_全局配置亏损日禁止放宽最大持仓(worker):
+    worker._compute_risk = lambda: {"dataOk": True, "dailyLoss": 50.0}
+
+    assert code_for(lambda: worker._set_config({"max_positions": 5})) == "RISK_LOCKED"
 
 
 @pytest.mark.parametrize("allow", [1, "true", None, "yes"])

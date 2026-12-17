@@ -122,9 +122,16 @@ class WorkerTrading:
             raise GatewayError("MARGIN_CALC", str(mt5.last_error()))
         risk = None
         if sl:
-            profit = mt5.order_calc_profit(base_type, symbol, volume, price, sl)
-            if profit is not None:
-                risk = abs(float(profit))
+            try:
+                profit = mt5.order_calc_profit(base_type, symbol, volume, price, sl)
+            except Exception as exc:  # noqa: BLE001 - 算不出风险不能放行
+                raise GatewayError("RISK_CALC", f"无法计算止损风险：{exc}") from exc
+            try:
+                risk = abs(float(profit)) if profit is not None else None
+            except (TypeError, ValueError):
+                risk = None
+            if risk is None or not math.isfinite(risk) or risk <= 0:
+                raise GatewayError("RISK_CALC", "无法计算止损风险：止损与入场价的距离为 0")
         reward = None
         if tp:
             profit = mt5.order_calc_profit(base_type, symbol, volume, price, tp)
@@ -304,10 +311,28 @@ class WorkerTrading:
             and a["spreadPoints"] > self._limits["max_spread_points"]
         ):
             raise GatewayError("SPREAD_LIMIT", f"点差 {a['spreadPoints']:.0f} 点超过上限")
-        if len(self._positions) >= self._limits["max_positions"]:
-            raise GatewayError("MAX_POSITIONS", f"持仓数已达上限 {self._limits['max_positions']}")
-        if a["riskAmount"] is not None and a["equity"] > 0:
-            risk_pct = a["riskAmount"] / a["equity"] * 100
+        # 不用轮询缓存：开仓前刷新券商侧持仓/挂单，挂单也占一个持仓名额
+        self._refresh_exposure_before_order()
+        exposure = len(self._positions) + len(self._orders)
+        if exposure >= self._limits["max_positions"]:
+            raise GatewayError(
+                "MAX_POSITIONS",
+                f"持仓与挂单合计 {exposure} 已达上限 {self._limits['max_positions']}",
+            )
+        risk_amount = a.get("riskAmount")
+        if a.get("sl"):
+            try:
+                risk_ok = (
+                    risk_amount is not None
+                    and math.isfinite(float(risk_amount))
+                    and float(risk_amount) > 0
+                )
+            except (TypeError, ValueError):
+                risk_ok = False
+            if not risk_ok:
+                raise GatewayError("RISK_CALC", "无法计算本单止损风险，已拒绝下单")
+        if risk_amount is not None and a["equity"] > 0:
+            risk_pct = risk_amount / a["equity"] * 100
             if risk_pct > self._limits["max_risk_pct"]:
                 raise GatewayError(
                     "RISK_LIMIT",
@@ -694,7 +719,7 @@ class WorkerTrading:
         return out
 
     def _cancel_order(self, p: dict) -> dict:
-        self._guard_trade()
+        self._guard_protective()
         ticket = int(p.get("ticket") or 0)
         found = mt5.orders_get(ticket=ticket)
         comment = str(getattr(found[0], "comment", "") or "") if found else ""
@@ -712,7 +737,7 @@ class WorkerTrading:
         return out
 
     def _modify_position(self, p: dict) -> dict:
-        self._guard_trade()
+        self._guard_protective()
         ticket = int(p.get("ticket") or 0)
         found = mt5.positions_get(ticket=ticket)
         if not found:
@@ -733,6 +758,15 @@ class WorkerTrading:
         if tick is not None:
             ref = float(tick.bid if side == "buy" else tick.ask)
         _check_stops(side, ref, sl, tp, info, "持仓")
+        old_sl = float(position.sl or 0)
+        old_tp = float(position.tp or 0)
+        if str(self._trade_mode or "").lower() == "readonly":
+            if abs(tp - old_tp) > 1e-9:
+                raise GatewayError("READ_ONLY", "只读模式下仅允许收紧止损，不能修改止盈")
+            if old_sl > 0:
+                tighter = sl >= old_sl - 1e-9 if side == "buy" else sl <= old_sl + 1e-9
+                if not tighter:
+                    raise GatewayError("READ_ONLY", "只读模式下只能收紧止损，不能放宽或移除")
         request = {
             "action": mt5.TRADE_ACTION_SLTP,
             "symbol": position.symbol,
@@ -777,7 +811,7 @@ class WorkerTrading:
         只有开仓价已经站在现价有利一侧、且留得出券商最小止损距离时才下单；
         亏损或利润太薄时保持原止损不动，避免把它压到现价旁边被瞬间扫掉。
         """
-        self._guard_trade()
+        self._guard_protective()
         ticket = int(p.get("ticket") or 0)
         found = mt5.positions_get(ticket=ticket)
         if not found:
@@ -1512,7 +1546,7 @@ class WorkerTrading:
             self._save_pending_plans()
 
     def _close_position(self, p: dict) -> dict:
-        self._guard_trade()
+        self._guard_protective()
         ticket = int(p.get("ticket") or 0)
         found = mt5.positions_get(ticket=ticket)
         if not found:
@@ -1695,7 +1729,7 @@ class WorkerTrading:
                 payload["deal"] = int(last.ticket)
 
     def _close_all(self, p: dict) -> dict:
-        self._guard_trade()
+        self._guard_protective()
         symbol = p.get("symbol")
         targets = [x for x in self._positions if not symbol or x["symbol"] == symbol]
         results = []
@@ -1708,7 +1742,7 @@ class WorkerTrading:
 
     def _cancel_all_orders(self, p: dict) -> dict:
         """批量撤单：逐笔走单笔撤单逻辑，单笔失败不影响其它单。"""
-        self._guard_trade()
+        self._guard_protective()
         symbol = p.get("symbol")
         targets = [o for o in (mt5.orders_get() or []) if not symbol or o.symbol == symbol]
         results = []
@@ -1738,7 +1772,7 @@ class WorkerTrading:
 
         顺序不能反：先平仓的话，撤单期间挂单仍可能成交，清完又冒出新仓位。
         """
-        self._guard_trade()
+        self._guard_protective()
         symbol = p.get("symbol")
         cancelled = self._cancel_all_orders({"symbol": symbol}).get("results", [])
         closed = self._close_all({"symbol": symbol}).get("results", [])

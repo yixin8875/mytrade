@@ -531,39 +531,123 @@ class WorkerAccount:
             number = 0.0
         return float("inf") if number <= 0 else number
 
+    @staticmethod
+    def _daily_mode(value: object) -> str:
+        return "amount" if str(value or "percent").strip().lower() == "amount" else "percent"
+
+    # 亏损日锁定的风控字段：key、中文名、放宽方向
+    _LOCKED_RISK_FIELDS = (
+        ("max_lot", "单笔最大手数", "up"),
+        ("max_risk_pct", "单笔最大风险", "up"),
+        ("max_positions", "最大持仓数", "up"),
+        ("daily_flatten_pct", "熔断全平比例", "zero_unlimited"),
+        ("max_trades_per_day", "当日最多开仓", "zero_unlimited"),
+        ("max_consecutive_losses", "连亏冷却次数", "zero_unlimited"),
+        ("cooldown_minutes", "冷却时长", "down"),
+        ("ignore_loss_under", "小额亏损豁免", "up"),
+        ("max_spread_points", "最大点差", "zero_unlimited"),
+    )
+
+    @classmethod
+    def _risk_field_loosened(
+        cls, key: str, direction: str, old: dict, new: dict
+    ) -> bool:
+        try:
+            old_value = float(old.get(key) or 0)
+            new_value = float(new.get(key) or 0)
+        except (TypeError, ValueError):
+            return False
+        if direction == "up":
+            return new_value > old_value + 1e-9
+        if direction == "down":
+            # 冷却时长归零 = 关闭冷却，属于最松；其余缩短冷却也是放宽
+            return old_value > 0 and new_value < old_value - 1e-9
+        return (
+            cls._daily_limit_rank(new_value)
+            > cls._daily_limit_rank(old_value) + 1e-9
+        )
+
     def _assert_daily_not_loosened(self, account_id: str, old: dict, new: dict) -> None:
-        """当日已有亏损（或无法确认盈亏）时，禁止放宽日亏上限与熔断比例。"""
-        labels = {
-            "daily_loss_pct": "当日亏损上限",
-            "daily_flatten_pct": "熔断全平比例",
-        }
-        loosened = [
+        """当日已有亏损（或无法确认盈亏）时，禁止放宽任何风控参数。"""
+        old_mode = self._daily_mode(old.get("daily_loss_mode"))
+        new_mode = self._daily_mode(new.get("daily_loss_mode"))
+        mode_changed = old_mode != new_mode
+        if mode_changed:
+            # 切换计算方式需要日初余额才能比较实际额度，先按可能放宽处理
+            daily_loosened = True
+        elif new_mode == "amount":
+            daily_loosened = (
+                self._daily_limit_rank(new.get("daily_loss_amount"))
+                > self._daily_limit_rank(old.get("daily_loss_amount")) + 1e-9
+            )
+        else:
+            daily_loosened = (
+                self._daily_limit_rank(new.get("daily_loss_pct"))
+                > self._daily_limit_rank(old.get("daily_loss_pct")) + 1e-9
+            )
+        other_loosened = [
             label
-            for key, label in labels.items()
-            if self._daily_limit_rank(new.get(key))
-            > self._daily_limit_rank(old.get(key)) + 1e-9
+            for key, label, direction in self._LOCKED_RISK_FIELDS
+            if self._risk_field_loosened(key, direction, old, new)
         ]
-        if not loosened:
+        if not daily_loosened and not other_loosened:
             return
         loss: float | None = None
+        baseline: float | None = None
+        had_loss = False
         if account_id == self._account_id and self._connected and self._account is not None:
             try:
                 risk = self._compute_risk()
                 if risk.get("dataOk"):
                     loss = float(risk.get("dailyLoss") or 0)
+                    baseline = float(risk.get("dayStartBalance") or 0) or None
+                    had_loss = bool(risk.get("dayHadLoss")) or loss > 0
+                    if not had_loss:
+                        day_start = int(risk.get("serverDayStart") or self._day_start())
+                        had_loss = self._day_had_loss(day_start, self._login())
             except Exception:  # noqa: BLE001 - 算不出来按未知处理，禁止放宽
                 loss = None
+        if daily_loosened and mode_changed and baseline is not None and baseline > 0:
+            old_cap = (
+                self._daily_limit_rank(old.get("daily_loss_amount"))
+                if old_mode == "amount"
+                else (
+                    float("inf")
+                    if self._daily_limit_rank(old.get("daily_loss_pct")) == float("inf")
+                    else baseline * float(old.get("daily_loss_pct") or 0) / 100.0
+                )
+            )
+            new_cap = (
+                self._daily_limit_rank(new.get("daily_loss_amount"))
+                if new_mode == "amount"
+                else (
+                    float("inf")
+                    if self._daily_limit_rank(new.get("daily_loss_pct")) == float("inf")
+                    else baseline * float(new.get("daily_loss_pct") or 0) / 100.0
+                )
+            )
+            daily_loosened = new_cap > old_cap + 1e-9
+        loosened: list[str] = []
+        if daily_loosened:
+            loosened.append("当日亏损上限")
+        loosened.extend(other_loosened)
+        if not loosened:
+            return
         names = "、".join(f"「{label}」" for label in loosened)
         if loss is None:
             raise GatewayError(
                 "RISK_LOCKED",
                 f"无法确认今日盈亏，暂不允许放宽{names}（只允许收紧）",
             )
-        if loss <= 0:
+        if loss <= 0 and not had_loss:
             return
+        if loss > 0:
+            detail = f"今日已有亏损 {loss:.2f}"
+        else:
+            detail = "今日曾出现亏损"
         raise GatewayError(
             "RISK_LOCKED",
-            f"今日已有亏损 {loss:.2f}，禁止放宽{names}（只允许收紧），次日自动恢复",
+            f"{detail}，禁止放宽{names}（只允许收紧），次日自动恢复",
         )
 
     def _set_config(self, p: dict) -> dict:

@@ -205,6 +205,60 @@ describe('SettingsPanel', () => {
       }),
     );
   });
+
+  it('当日曾亏损但浮亏归零时仍显示全量锁定提示', () => {
+    mockGateway();
+    useApp.setState({
+      settingsSection: 'risk',
+      health: {
+        ...RISK_HEALTH,
+        risk: {
+          ...RISK_HEALTH.risk,
+          dailyLoss: 0,
+          dayPnl: 0,
+          dayHadLoss: true,
+        } as GatewayHealth['risk'],
+      },
+    });
+    render(<SettingsPanel />);
+
+    expect(screen.getByText(/今日曾出现亏损，所有风控参数仅允许收紧/)).toBeInTheDocument();
+  });
+
+  it('日亏上限可切换为固定金额并提交账户覆盖', async () => {
+    const spy = mockGateway();
+    spy.mockImplementation((async (method: string) => {
+      if (method === 'system.setAccountRisk') {
+        return {
+          config: RISK_HEALTH.config,
+          limits: { ...RISK_HEALTH.limits!, daily_loss_mode: 'amount', daily_loss_amount: 300 },
+          accountRisk: { daily_loss_mode: 'amount', daily_loss_amount: 300 },
+        };
+      }
+      return [];
+    }) as unknown as typeof gateway.call);
+    const user = userEvent.setup();
+    useApp.setState({ settingsSection: 'risk', health: RISK_HEALTH });
+    render(<SettingsPanel />);
+
+    expect(screen.getByLabelText('当日亏损上限（百分比）')).toHaveValue(2);
+    expect(screen.queryByLabelText('当日亏损上限（固定金额）')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '固定金额' }));
+    expect(screen.queryByLabelText('当日亏损上限（百分比）')).not.toBeInTheDocument();
+    const amountInput = screen.getByLabelText('当日亏损上限（固定金额）');
+    await user.clear(amountInput);
+    await user.type(amountInput, '300');
+    await user.click(screen.getByRole('button', { name: /保存风控/ }));
+    await user.click(await screen.findByRole('button', { name: '确认保存' }));
+
+    await waitFor(() =>
+      expect(spy).toHaveBeenCalledWith('system.setAccountRisk', {
+        id: 'a',
+        risk: { daily_loss_mode: 'amount', daily_loss_amount: 300 },
+      }),
+    );
+  });
 });
 
 const RISK_HEALTH = {
@@ -213,7 +267,9 @@ const RISK_HEALTH = {
     max_risk_pct: 1,
     max_spread_points: 0,
     max_positions: 3,
+    daily_loss_mode: 'percent',
     daily_loss_pct: 2,
+    daily_loss_amount: 0,
     daily_flatten_pct: 95,
     max_trades_per_day: 8,
     max_consecutive_losses: 3,
@@ -233,7 +289,9 @@ const RISK_HEALTH = {
     max_risk_pct: 1,
     max_spread_points: 0,
     max_positions: 3,
+    daily_loss_mode: 'percent',
     daily_loss_pct: 2,
+    daily_loss_amount: 0,
     daily_flatten_pct: 95,
     max_trades_per_day: 8,
     max_consecutive_losses: 3,

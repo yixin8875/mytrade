@@ -193,14 +193,21 @@ export interface FlattenResult {
   remaining: { positions: number; orders: number };
 }
 
+/** 当日亏损上限的计算方式：账户日初余额百分比或固定金额（账户货币） */
+export type DailyLossMode = 'percent' | 'amount';
+
 /** 可按账户覆盖的风控字段；账户覆盖会盖在全局默认之上 */
 export interface RiskLimits {
   max_lot: number;
   max_risk_pct: number;
   max_spread_points: number;
   max_positions: number;
+  /** 当日亏损上限计算方式；percent = 按日初余额百分比，amount = 固定金额 */
+  daily_loss_mode: DailyLossMode;
   /** 当日亏损（已实现 + 浮动）上限，占起始余额的百分比；0 = 不限制 */
   daily_loss_pct: number;
+  /** 当日亏损上限固定金额（账户货币）；daily_loss_mode = amount 时生效，0 = 不限制 */
+  daily_loss_amount: number;
   /** 当日亏损达到日亏上限的该百分比时自动全平并停机到次日；0 = 关闭自动全平 */
   daily_flatten_pct: number;
   /** 当日最多开仓次数；0 = 不限制 */
@@ -355,6 +362,12 @@ export interface RiskStatus {
   dailyFlattenLimit?: number;
   /** 当日是否已触发熔断自动停机（次日自动解除） */
   dailyHalt?: boolean;
+  /** 当日是否曾出现亏损；即使浮亏回到 0，也锁定风控放宽到次日 */
+  dayHadLoss?: boolean;
+  /** 未设置止损的持仓数量；> 0 时禁止开新仓 */
+  nakedPositions?: number;
+  /** 未设置止损的挂单数量；> 0 时禁止开新仓 */
+  nakedOrders?: number;
   /** 今日还能亏多少 */
   remaining: number;
   tradesToday: number;
@@ -367,7 +380,7 @@ export interface RiskStatus {
   haltReason: string;
   canTrade: boolean;
   blockReason: string;
-  /** 拦截分类：halted / data_unavailable / daily_loss / cooldown / max_trades */
+  /** 拦截分类：halted / data_unavailable / daily_loss / naked_stop / cooldown / max_trades */
   blockCode?: string;
 }
 

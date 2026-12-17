@@ -1590,3 +1590,88 @@ def test_手动对账写审计(make):
         "reconcile.manual",
         {"checked": 2, "found": 1, "notFound": 1},
     ) in worker.store.audits
+
+
+# ---------- 只读模式保护性操作 ----------
+
+
+def enter_readonly(worker, monkeypatch):
+    """模拟只读模式：把开仓守卫设为拒绝，验证保护性动作不经过它。"""
+    worker._trade_mode = "readonly"
+    monkeypatch.setattr(
+        mt5_worker.mt5,
+        "terminal_info",
+        lambda: types.SimpleNamespace(trade_allowed=True),
+        raising=False,
+    )
+
+    def blocked():
+        raise GatewayError("READ_ONLY", "交易未开启")
+
+    worker._guard_trade = blocked
+
+
+def test_只读模式允许平仓(make, monkeypatch):
+    worker, _, state = make(positions=[position(sl=1990.0)])
+    enter_readonly(worker, monkeypatch)
+
+    out = worker._close_position({"ticket": 1})
+
+    assert out["retcode"] == 10009
+    assert state["sent"][0]["action"] == 1
+    assert state["sent"][0]["position"] == 1
+
+
+def test_只读模式允许撤单(make, monkeypatch):
+    worker, _, state = make(orders=[pending_order()])
+    enter_readonly(worker, monkeypatch)
+
+    worker._cancel_order({"ticket": 5})
+
+    assert state["sent"] == [{"action": 8, "order": 5}]
+
+
+def test_只读模式允许收紧多头止损(make, monkeypatch):
+    worker, _, state = make(positions=[position(sl=1990.0, tp=2010.0)])
+    enter_readonly(worker, monkeypatch)
+
+    worker._modify_position({"ticket": 1, "sl": 1995.0, "tp": 2010.0})
+
+    request = state["sent"][0]
+    assert request["sl"] == pytest.approx(1995.0)
+    assert request["tp"] == pytest.approx(2010.0)
+
+
+def test_只读模式允许收紧空头止损并补止损(make, monkeypatch):
+    worker, _, state = make(positions=[position(type=1, sl=2010.0)])
+    enter_readonly(worker, monkeypatch)
+
+    worker._modify_position({"ticket": 1, "sl": 2005.0})
+
+    assert state["sent"][0]["sl"] == pytest.approx(2005.0)
+
+    worker2, _, state2 = make(positions=[position(sl=0.0)])
+    enter_readonly(worker2, monkeypatch)
+
+    worker2._modify_position({"ticket": 1, "sl": 1990.0})
+
+    assert state2["sent"][0]["sl"] == pytest.approx(1990.0)
+
+
+def test_只读模式禁止放宽止损或修改止盈(make, monkeypatch):
+    worker, _, state = make(positions=[position(sl=1990.0, tp=2010.0)])
+    enter_readonly(worker, monkeypatch)
+
+    assert code_for(lambda: worker._modify_position({"ticket": 1, "sl": 1980.0})) == "READ_ONLY"
+    assert code_for(lambda: worker._modify_position({"ticket": 1, "tp": 2015.0})) == "READ_ONLY"
+    assert state["sent"] == []
+
+
+def test_只读模式允许保本(make, monkeypatch):
+    worker, _, state = make(positions=[position(price_open=2000.0, sl=1990.0)])
+    enter_readonly(worker, monkeypatch)
+
+    out = worker._breakeven({"ticket": 1})
+
+    assert out["changed"] is True
+    assert state["sent"][0]["sl"] == pytest.approx(2000.0)

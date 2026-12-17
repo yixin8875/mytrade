@@ -55,6 +55,19 @@ export function riskNotices(prev: RiskStatus | null, next: RiskStatus | null): N
     out.push({ kind: 'info', text: `暂不可开仓：${next.blockReason}` });
   }
 
+  const prevNaked = (prev.nakedPositions ?? 0) + (prev.nakedOrders ?? 0);
+  const nextNaked = (next.nakedPositions ?? 0) + (next.nakedOrders ?? 0);
+  if (nextNaked > prevNaked) {
+    const bits: string[] = [];
+    if (next.nakedPositions) bits.push(`持仓 ${next.nakedPositions} 个`);
+    if (next.nakedOrders) bits.push(`挂单 ${next.nakedOrders} 个`);
+    out.push({
+      kind: 'error',
+      text: `发现未设置止损的${bits.join('、')}，已禁止开新仓`,
+      desktop: true,
+    });
+  }
+
   return out;
 }
 

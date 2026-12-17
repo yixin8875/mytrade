@@ -112,6 +112,28 @@ describe('riskNotices', () => {
       expect.objectContaining({ kind: 'info', text: '暂不可开仓：连亏 3 笔，冷却 15 分钟' }),
     ]);
   });
+
+  it('发现裸持仓或裸挂单时提醒一次', () => {
+    expect(
+      riskNotices(
+        risk(),
+        risk({ canTrade: false, nakedPositions: 1, nakedOrders: 1 }),
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        kind: 'error',
+        desktop: true,
+        text: '发现未设置止损的持仓 1 个、挂单 1 个，已禁止开新仓',
+      }),
+    ]);
+    expect(riskNotices(risk({ nakedPositions: 1 }), risk({ nakedPositions: 2 }))).toEqual([
+      expect.objectContaining({
+        kind: 'error',
+        desktop: true,
+        text: '发现未设置止损的持仓 2 个，已禁止开新仓',
+      }),
+    ]);
+  });
 });
 
 describe('challengeNotice', () => {

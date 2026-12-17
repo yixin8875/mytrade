@@ -574,6 +574,50 @@ def test_daily_flatten_pct_defaults_and_validates(isolated_config):
             isolated_config.update(bad)
 
 
+def test_daily_loss_mode_and_amount_validate(isolated_config):
+    cfg = Config()
+    assert cfg.daily_loss_mode == "percent"
+    assert cfg.daily_loss_amount == 0.0
+
+    isolated_config.update({"daily_loss_mode": "amount", "daily_loss_amount": 300})
+    assert isolated_config.daily_loss_mode == "amount"
+    assert isolated_config.daily_loss_amount == 300.0
+    assert isolated_config.risk_limits()["daily_loss_mode"] == "amount"
+    assert isolated_config.risk_limits()["daily_loss_amount"] == 300.0
+
+    for bad in (
+        {"daily_loss_mode": "fixed"},
+        {"daily_loss_mode": 1},
+        {"daily_loss_amount": -1},
+        {"daily_loss_amount": 1_000_000_001},
+    ):
+        with pytest.raises(ValueError):
+            isolated_config.update(bad)
+
+
+def test_account_daily_loss_mode_override(isolated_config):
+    isolated_config.accounts = [{"id": "a", "label": "A", "login": 1}]
+    isolated_config.active_account = "a"
+
+    cfg = isolated_config.set_account_risk(
+        "a", {"daily_loss_mode": "amount", "daily_loss_amount": 250}
+    )
+
+    assert cfg["accounts"][0]["risk"] == {
+        "daily_loss_mode": "amount",
+        "daily_loss_amount": 250.0,
+    }
+    assert isolated_config.risk_limits("a")["daily_loss_mode"] == "amount"
+    assert isolated_config.risk_limits("a")["daily_loss_amount"] == 250.0
+    assert isolated_config.preview_account_risk(
+        "a", {"daily_loss_mode": None}
+    )["daily_loss_mode"] == "percent"
+
+    for bad in ({"daily_loss_mode": "fixed"}, {"daily_loss_amount": -1}):
+        with pytest.raises(ValueError):
+            isolated_config.set_account_risk("a", bad)
+
+
 def test_preview_update_limits_respects_account_override(isolated_config):
     isolated_config.accounts = [
         {"id": "a", "label": "A", "login": 1, "risk": {"daily_loss_pct": 1.0}},

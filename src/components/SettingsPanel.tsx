@@ -93,6 +93,7 @@ import type {
   AiTask,
   AiTestResult,
   BackupInfo,
+  DailyLossMode,
   DataPaths,
   DisciplineMode,
   ExportResult,
@@ -138,11 +139,12 @@ const FRAMES: [string, string][] = SUPPORTED_RESOLUTIONS.map((value) => [
   resolutionLabel(value),
 ]);
 
-type RiskKey =
+type RiskNumericKey =
   | 'max_lot'
   | 'max_risk_pct'
   | 'max_positions'
   | 'daily_loss_pct'
+  | 'daily_loss_amount'
   | 'daily_flatten_pct'
   | 'max_trades_per_day'
   | 'max_consecutive_losses'
@@ -150,10 +152,27 @@ type RiskKey =
   | 'ignore_loss_under'
   | 'max_spread_points';
 
-type RiskForm = Record<RiskKey, number>;
+type RiskKey = RiskNumericKey | 'daily_loss_mode';
+
+type RiskForm = Record<RiskNumericKey, number> & { daily_loss_mode: DailyLossMode };
+
+const DAILY_LOSS_MODE_OPTIONS: { value: DailyLossMode; label: string }[] = [
+  { value: 'percent', label: '账户百分比' },
+  { value: 'amount', label: '固定金额' },
+];
+
+function riskModeLabel(mode: DailyLossMode | undefined): string {
+  return mode === 'amount' ? '固定金额' : '账户百分比';
+}
+
+function visibleRiskField(key: RiskNumericKey, mode: DailyLossMode): boolean {
+  if (key === 'daily_loss_pct') return mode === 'percent';
+  if (key === 'daily_loss_amount') return mode === 'amount';
+  return true;
+}
 
 const RISK_FIELDS: {
-  key: RiskKey;
+  key: RiskNumericKey;
   label: string;
   hint: string;
   step: number;
@@ -190,12 +209,21 @@ const RISK_FIELDS: {
   },
   {
     key: 'daily_loss_pct',
-    label: '当日亏损上限',
-    hint: '已实现 + 浮动亏损，0 = 不限制',
+    label: '当日亏损上限（百分比）',
+    hint: '已实现 + 浮动亏损达到日初余额的该百分比后禁止开新仓；0 = 不限制',
     step: 0.1,
     min: 0,
     max: 100,
     suffix: '%',
+  },
+  {
+    key: 'daily_loss_amount',
+    label: '当日亏损上限（固定金额）',
+    hint: '已实现 + 浮动亏损达到该金额（账户货币）后禁止开新仓；0 = 不限制',
+    step: 1,
+    min: 0,
+    max: 1_000_000_000,
+    suffix: '账户货币',
   },
   {
     key: 'daily_flatten_pct',
@@ -257,7 +285,9 @@ function pickRisk(config: RiskLimits): RiskForm {
     max_lot: config.max_lot,
     max_risk_pct: config.max_risk_pct,
     max_positions: config.max_positions,
+    daily_loss_mode: config.daily_loss_mode === 'amount' ? 'amount' : 'percent',
     daily_loss_pct: config.daily_loss_pct,
+    daily_loss_amount: config.daily_loss_amount ?? 0,
     daily_flatten_pct: config.daily_flatten_pct,
     max_trades_per_day: config.max_trades_per_day,
     max_consecutive_losses: config.max_consecutive_losses,
@@ -268,7 +298,11 @@ function pickRisk(config: RiskLimits): RiskForm {
 }
 
 function validateRisk(form: RiskForm): string | null {
+  if (form.daily_loss_mode !== 'percent' && form.daily_loss_mode !== 'amount') {
+    return '当日亏损上限方式不正确';
+  }
   for (const field of RISK_FIELDS) {
+    if (!visibleRiskField(field.key, form.daily_loss_mode)) continue;
     const value = Number(form[field.key]);
     if (!Number.isFinite(value)) return `${field.label}必须是数字`;
     if (
@@ -1600,36 +1634,66 @@ function RiskSection() {
   }
 
   const base = pickRisk(scope === 'account' && limits ? limits : config);
-  const overrideKeys = Object.keys(overrides).filter((key): key is RiskKey =>
-    RISK_FIELDS.some((field) => field.key === key),
+  const overrideKeys = Object.keys(overrides).filter(
+    (key): key is RiskKey =>
+      key === 'daily_loss_mode' ||
+      RISK_FIELDS.some((field) => field.key === key),
   );
   const canEditAccount = !!limits;
+  const numericDirty = (source: RiskLimits) =>
+    RISK_FIELDS.some(
+      (field) =>
+        visibleRiskField(field.key, form.daily_loss_mode) &&
+        Number(form[field.key]) !== Number(source[field.key]),
+    );
+  const configMode: DailyLossMode = config.daily_loss_mode === 'amount' ? 'amount' : 'percent';
   const dirty =
     scope === 'account'
       ? canEditAccount &&
         (cleared.length > 0 ||
-          RISK_FIELDS.some((field) => Number(form[field.key]) !== Number(base[field.key])))
-      : RISK_FIELDS.some((field) => Number(form[field.key]) !== Number(config[field.key]));
+          form.daily_loss_mode !== base.daily_loss_mode ||
+          numericDirty(base))
+      : form.daily_loss_mode !== configMode || numericDirty(config);
   const error = validateRisk(form);
-  const changes = RISK_FIELDS.flatMap((field) => {
-    if (scope === 'account' && cleared.includes(field.key)) {
-      return [`${field.label}：恢复跟随全局（${config[field.key]}${field.suffix ?? ''}）`];
-    }
-    const before = scope === 'account' ? base[field.key] : config[field.key];
-    if (Number(form[field.key]) === Number(before)) return [];
-    return [
-      `${field.label}：${before}${field.suffix ?? ''} → ${form[field.key]}${field.suffix ?? ''}`,
-    ];
-  });
+  const before = scope === 'account' ? base : config;
+  const changes = [
+    ...(form.daily_loss_mode !== before.daily_loss_mode
+      ? [
+          `当日亏损上限方式：${riskModeLabel(before.daily_loss_mode)} → ${riskModeLabel(form.daily_loss_mode)}`,
+        ]
+      : []),
+    ...RISK_FIELDS.flatMap((field) => {
+      if (scope === 'account' && cleared.includes(field.key)) {
+        return [`${field.label}：恢复跟随全局（${config[field.key]}${field.suffix ?? ''}）`];
+      }
+      if (!visibleRiskField(field.key, form.daily_loss_mode)) return [];
+      if (Number(form[field.key]) === Number(before[field.key])) return [];
+      return [
+        `${field.label}：${before[field.key]}${field.suffix ?? ''} → ${form[field.key]}${field.suffix ?? ''}`,
+      ];
+    }),
+  ];
 
-  const setValue = (key: RiskKey, value: number) => {
+  const setValue = (key: RiskNumericKey, value: number) => {
     setForm((prev) => (prev ? { ...prev, [key]: value } : prev));
     setCleared((prev) => prev.filter((item) => item !== key));
   };
 
-  const useGlobal = (key: RiskKey) => {
+  const setMode = (mode: DailyLossMode) => {
+    setForm((prev) => (prev ? { ...prev, daily_loss_mode: mode } : prev));
+    setCleared((prev) => prev.filter((item) => item !== 'daily_loss_mode'));
+  };
+
+  const useGlobal = (key: RiskNumericKey) => {
     setForm((prev) => (prev ? { ...prev, [key]: config[key] } : prev));
     setCleared((prev) => (prev.includes(key) ? prev : [...prev, key]));
+  };
+
+  const useGlobalMode = () => {
+    setForm((prev) => (prev ? { ...prev, daily_loss_mode: configMode } : prev));
+    setCleared((prev) =>
+      prev.includes('daily_loss_mode') ? prev : [...prev, 'daily_loss_mode'],
+    );
   };
 
   const resetAllToGlobal = () => {
@@ -1650,12 +1714,19 @@ function RiskSection() {
           notify('error', '当前网关版本不支持账户级风控，请更新应用');
           return;
         }
-        const patch: Partial<Record<RiskKey, number | null>> = {};
+        const patch: Partial<Record<RiskKey, number | string | null>> = {};
         for (const field of RISK_FIELDS) {
           if (cleared.includes(field.key)) patch[field.key] = null;
-          else if (Number(form[field.key]) !== Number(limits[field.key])) {
+          else if (
+            visibleRiskField(field.key, form.daily_loss_mode) &&
+            Number(form[field.key]) !== Number(limits[field.key])
+          ) {
             patch[field.key] = Number(form[field.key]);
           }
+        }
+        if (cleared.includes('daily_loss_mode')) patch.daily_loss_mode = null;
+        else if (form.daily_loss_mode !== limits.daily_loss_mode) {
+          patch.daily_loss_mode = form.daily_loss_mode;
         }
         if (Object.keys(patch).length === 0) {
           setConfirm(false);
@@ -1681,7 +1752,15 @@ function RiskSection() {
         setConfirm(false);
         notify('success', `「${accountLabel}」的风控参数已更新，立即生效`);
       } else {
-        const next = await gateway.call<GatewayConfig>('system.setConfig', { ...form });
+        const payload: Partial<Record<RiskKey, number | string>> = {
+          daily_loss_mode: form.daily_loss_mode,
+        };
+        for (const field of RISK_FIELDS) {
+          if (visibleRiskField(field.key, form.daily_loss_mode)) {
+            payload[field.key] = Number(form[field.key]);
+          }
+        }
+        const next = await gateway.call<GatewayConfig>('system.setConfig', payload);
         const latest = useApp.getState().health;
         if (latest) useApp.getState().setHealth({ ...latest, config: next });
         setForm(pickRisk(next));
@@ -1787,7 +1866,40 @@ function RiskSection() {
           <Segmented value={scope} options={SCOPE_OPTIONS} onChange={setScope} />
         </Row>
 
-        {RISK_FIELDS.map((field) => (
+        <Row
+          label="当日亏损上限方式"
+          hint="账户百分比按日初余额计算；固定金额按账户货币计算"
+        >
+          <div className="flex items-center gap-1.5">
+            <Segmented
+              value={form.daily_loss_mode}
+              options={DAILY_LOSS_MODE_OPTIONS}
+              onChange={setMode}
+            />
+            {scope === 'account' &&
+              canEditAccount &&
+              (overrideKeys.includes('daily_loss_mode') &&
+              !cleared.includes('daily_loss_mode') ? (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={useGlobalMode}
+                  title={`恢复跟随全局：${riskModeLabel(configMode)}`}
+                  className="text-[11px] font-normal text-muted-foreground"
+                >
+                  用全局
+                </Button>
+              ) : (
+                <span className="text-[11px] text-muted-foreground">
+                  {cleared.includes('daily_loss_mode') ? '恢复全局' : '跟随全局'}
+                </span>
+              ))}
+          </div>
+        </Row>
+
+        {RISK_FIELDS.filter((field) =>
+          visibleRiskField(field.key, form.daily_loss_mode),
+        ).map((field) => (
           <Row key={field.key} label={field.label} hint={field.hint}>
             <div className="flex items-center gap-1.5">
               <Input
@@ -1823,11 +1935,14 @@ function RiskSection() {
           </Row>
         ))}
 
-        {health?.risk && health.risk.dailyLoss > 0 && (
+        {health?.risk && (health.risk.dailyLoss > 0 || health.risk.dayHadLoss) && (
           <div className="mt-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-[11px] leading-relaxed text-foreground/82">
             <Info size={14} strokeWidth={1.5} className="mt-0.5 shrink-0 text-destructive-foreground" />
             <span>
-              今日已有亏损 {health.risk.dailyLoss.toFixed(2)}，当日亏损上限与熔断全平比例仅允许收紧，次日自动恢复。
+              {health.risk.dailyLoss > 0
+                ? `今日已有亏损 ${health.risk.dailyLoss.toFixed(2)}`
+                : '今日曾出现亏损'}
+              ，所有风控参数仅允许收紧，次日自动恢复。
             </span>
           </div>
         )}

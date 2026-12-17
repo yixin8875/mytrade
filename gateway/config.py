@@ -11,12 +11,16 @@ from paths import BASE_DIR
 
 @dataclass
 class Config:
+    DAILY_LOSS_MODES = ("percent", "amount")
+
     # 设置页允许修改的风控字段：字段 -> (类型, 最小值, 最大值)
     EDITABLE_FIELDS = {
         "max_lot": (float, 0.01, 1000.0),
         "max_risk_pct": (float, 0.01, 100.0),
         "max_positions": (int, 1, 100),
         "daily_loss_pct": (float, 0.0, 100.0),
+        # 当日亏损上限固定金额（账户货币）；daily_loss_mode = "amount" 时生效，0 = 不限制
+        "daily_loss_amount": (float, 0.0, 1_000_000_000.0),
         # 当日亏损达到"日亏上限"的该百分比时自动全平并停机；0 = 关闭自动全平
         "daily_flatten_pct": (float, 0.0, 100.0),
         "max_trades_per_day": (int, 0, 10_000),
@@ -50,8 +54,12 @@ class Config:
     max_risk_pct: float = 1.0
     max_spread_points: int = 0  # 0 = 不限制
     max_positions: int = 3
+    # 当日亏损上限计算方式：percent = 日初余额的百分比，amount = 固定金额（账户货币）
+    daily_loss_mode: str = "percent"
     # 当日亏损（已实现 + 浮动）达到日初余额的该比例后禁止开新仓
     daily_loss_pct: float = 2.0
+    # 当日亏损上限固定金额（账户货币）；daily_loss_mode = "amount" 时生效，0 = 不限制
+    daily_loss_amount: float = 0.0
     # 当日亏损达到日亏上限的该百分比时自动全平、撤单并停机到次日；0 = 关闭
     daily_flatten_pct: float = 95.0
     # 当日最多开仓次数，0 = 不限制
@@ -94,7 +102,10 @@ class Config:
             return cls()
         raw = json.loads(path.read_text(encoding="utf-8"))
         known = set(cls.__dataclass_fields__)
-        return cls(**{k: v for k, v in raw.items() if k in known})
+        cfg = cls(**{k: v for k, v in raw.items() if k in known})
+        mode = str(cfg.daily_loss_mode or "").strip().lower()
+        cfg.daily_loss_mode = mode if mode in cls.DAILY_LOSS_MODES else "percent"
+        return cfg
 
     @staticmethod
     def _slug(value: str, fallback: str) -> str:
@@ -106,7 +117,10 @@ class Config:
         """账户级风控覆盖：只保留已知字段，并做与全局一致的取值范围校验。"""
         if not isinstance(value, dict):
             return {}
-        clean: dict[str, float | int] = {}
+        clean: dict[str, float | int | str] = {}
+        mode = value.get("daily_loss_mode")
+        if isinstance(mode, str) and mode.strip().lower() in cls.DAILY_LOSS_MODES:
+            clean["daily_loss_mode"] = mode.strip().lower()
         for key, number in value.items():
             spec = cls.EDITABLE_FIELDS.get(key)
             if spec is None or isinstance(number, bool) or not isinstance(number, (int, float)):
@@ -272,6 +286,11 @@ class Config:
             if key in ("discipline_mode", "discipline_playbook", "discipline_require_reason"):
                 clean[key] = self._clean_discipline(key, value)
                 continue
+            if key == "daily_loss_mode":
+                if not isinstance(value, str) or value.strip().lower() not in self.DAILY_LOSS_MODES:
+                    raise ValueError("daily_loss_mode 只能是 percent / amount")
+                clean[key] = value.strip().lower()
+                continue
             spec = self.EDITABLE_FIELDS.get(key)
             if spec is None:
                 raise ValueError(f"字段 {key} 不允许在设置页修改")
@@ -303,8 +322,8 @@ class Config:
         clean = self._clean_global_patch(patch)
         account = account_id or self.active_profile()["id"]
         overrides = self.account_risk(account)
-        limits: dict[str, float | int] = {}
-        for key in self.EDITABLE_FIELDS:
+        limits: dict[str, float | int | str] = {}
+        for key in (*self.EDITABLE_FIELDS, "daily_loss_mode"):
             if key in overrides:
                 limits[key] = overrides[key]
             elif key in clean:
@@ -338,8 +357,8 @@ class Config:
 
     def risk_limits(self, account_id: str | None = None) -> dict:
         """当前账户真正生效的风控：全局默认被账户覆盖改写。"""
-        limits: dict[str, float | int] = {
-            key: getattr(self, key) for key in self.EDITABLE_FIELDS
+        limits: dict[str, float | int | str] = {
+            key: getattr(self, key) for key in (*self.EDITABLE_FIELDS, "daily_loss_mode")
         }
         limits.update(self.account_risk(account_id or self.active_profile()["id"]))
         return limits
@@ -350,8 +369,8 @@ class Config:
         if not any(item["id"] == account_id for item in profiles):
             raise ValueError(f"未知账户: {account_id}")
         current = self._apply_account_risk_patch(self.account_risk(account_id), patch)
-        limits: dict[str, float | int] = {
-            key: getattr(self, key) for key in self.EDITABLE_FIELDS
+        limits: dict[str, float | int | str] = {
+            key: getattr(self, key) for key in (*self.EDITABLE_FIELDS, "daily_loss_mode")
         }
         limits.update(current)
         return limits
@@ -359,10 +378,15 @@ class Config:
     def _apply_account_risk_patch(self, current: dict, patch: dict) -> dict:
         updated = dict(current)
         for key, value in patch.items():
-            if key not in self.EDITABLE_FIELDS:
+            if key not in self.EDITABLE_FIELDS and key != "daily_loss_mode":
                 raise ValueError(f"字段 {key} 不支持按账户设置")
             if value is None:
                 updated.pop(key, None)
+                continue
+            if key == "daily_loss_mode":
+                if not isinstance(value, str) or value.strip().lower() not in self.DAILY_LOSS_MODES:
+                    raise ValueError("daily_loss_mode 只能是 percent / amount")
+                updated[key] = value.strip().lower()
                 continue
             kind, low, high = self.EDITABLE_FIELDS[key]
             if isinstance(value, bool) or not isinstance(value, (int, float)):

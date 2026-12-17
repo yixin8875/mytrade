@@ -8,6 +8,7 @@ EXTERNAL_FLOW_TYPES = frozenset({2, 3, 4, 5, 6})
 COMMISSION_DEAL_TYPES = frozenset({7, 8, 9, 10, 11})
 DAY_BASELINE_KEY = "risk.dayBaseline"
 DAY_HALT_KEY = "risk.dailyHalt"
+DAY_LOSS_KEY = "risk.dayHadLoss"
 
 
 def _deal_net(deal: Any) -> float:
@@ -18,6 +19,24 @@ def _deal_net(deal: Any) -> float:
         + float(getattr(deal, "commission", 0) or 0)
         + float(getattr(deal, "fee", 0) or 0)
     )
+
+
+def _is_naked_exposure(item: Any) -> bool:
+    """持仓/挂单快照是否缺少有效止损；简化测试夹具不带品种/手数时不参与巡检。"""
+    if not isinstance(item, dict):
+        return False
+    if not item.get("symbol") or item.get("side") not in ("buy", "sell"):
+        return False
+    try:
+        volume = float(item.get("volume") or 0)
+    except (TypeError, ValueError):
+        return False
+    if volume <= 0:
+        return False
+    try:
+        return float(item.get("sl") or 0) <= 0
+    except (TypeError, ValueError):
+        return True
 
 
 class WorkerRisk:
@@ -70,6 +89,23 @@ class WorkerRisk:
             raise GatewayError("NOT_REAL", "非实盘账户不允许实盘模式下单")
         return account
 
+    def _guard_protective(self) -> dict:
+        """保护性操作守卫：只读模式下仍允许平仓、撤单、收紧止损等降低风险的动作。"""
+        account = self._require_account()
+        if getattr(self, "_risk_flatten_bypass", False):
+            if not account["tradeAllowed"]:
+                raise GatewayError("TRADE_DISABLED", "MT5 账户未允许交易")
+            return account
+        if self._trade_mode == "readonly":
+            if not self._auto_trading_on():
+                raise GatewayError(
+                    "TRADE_DISABLED", "请在 MT5 工具栏打开 Algo Trading（自动交易）"
+                )
+            if not account["tradeAllowed"]:
+                raise GatewayError("TRADE_DISABLED", "MT5 账户未允许交易")
+            return account
+        return self._guard_trade()
+
     def _daily_halt_state(self, day_start: int, login: int) -> dict | None:
         """当日熔断停机记录；按 login 持久化，跨服务器日自动失效。"""
         local = getattr(self, "_daily_halt_memory", None)
@@ -88,6 +124,48 @@ class WorkerRisk:
         if isinstance(cached, dict) and int(cached.get("dayStart") or 0) == int(day_start):
             return cached
         return None
+
+    def _day_had_loss(self, day_start: int, login: int) -> bool:
+        """当日是否曾出现亏损（按 login + 服务器日持久化，次日自动失效）。"""
+        if not login or not day_start:
+            return False
+        local = getattr(self, "_day_loss_memory", None)
+        if (
+            isinstance(local, dict)
+            and int(local.get("login") or 0) == int(login)
+            and int(local.get("dayStart") or 0) == int(day_start)
+        ):
+            return True
+        try:
+            cached = self.store.get_state(DAY_LOSS_KEY, login)
+        except Exception:  # noqa: BLE001 - 状态读取失败按未记录处理
+            cached = None
+        if not isinstance(cached, dict):
+            return False
+        try:
+            return int(cached.get("dayStart") or 0) == int(day_start)
+        except (TypeError, ValueError):
+            return False
+
+    def _mark_day_had_loss(self, day_start: int, login: int, daily_loss: float) -> None:
+        if not login or not day_start or daily_loss <= 0:
+            return
+        if self._day_had_loss(day_start, login):
+            return
+        record = {
+            "dayStart": int(day_start),
+            "at": int(time.time()),
+            "maxLoss": round(float(daily_loss), 2),
+        }
+        try:
+            self.store.set_state(DAY_LOSS_KEY, record, login)
+        except Exception:  # noqa: BLE001 - 内存兜底仍能维持当日锁定
+            pass
+        self._day_loss_memory = {**record, "login": int(login)}
+        try:
+            self.store.audit("risk.day_had_loss", record)
+        except Exception:  # noqa: BLE001
+            pass
 
     def _compute_risk(self) -> dict:
         """当日盈亏、开仓次数、连亏、冷却和停机状态，全部按券商服务器时间算。"""
@@ -125,17 +203,36 @@ class WorkerRisk:
         day_start_balance, baseline_source = self._resolve_day_baseline(
             day_start, login, balance, realized, external_flow, history_ok
         )
-        limit = (
-            max(0.0, day_start_balance * limits["daily_loss_pct"] / 100.0)
-            if limits["daily_loss_pct"] > 0
-            else 0.0
-        )
+        mode = str(limits.get("daily_loss_mode") or "percent").strip().lower()
+        if mode == "amount":
+            amount = float(limits.get("daily_loss_amount") or 0.0)
+            limit = max(0.0, amount) if amount > 0 else 0.0
+            baseline_bad = False
+        else:
+            pct = float(limits.get("daily_loss_pct") or 0.0)
+            baseline_bad = not (
+                math.isfinite(day_start_balance) and day_start_balance > 0
+            )
+            limit = (
+                max(0.0, day_start_balance * pct / 100.0)
+                if pct > 0 and not baseline_bad
+                else 0.0
+            )
         flatten_pct = float(limits.get("daily_flatten_pct") or 0.0)
         flatten_limit = (
             limit * flatten_pct / 100.0 if limit > 0 and flatten_pct > 0 else 0.0
         )
         daily_loss = max(0.0, -day_pnl)
         remaining = max(0.0, limit - daily_loss) if limit > 0 else 0.0
+        if daily_loss > 0:
+            self._mark_day_had_loss(day_start, login, daily_loss)
+        day_had_loss = daily_loss > 0 or self._day_had_loss(day_start, login)
+        naked_positions = sum(
+            1 for item in self._positions or [] if _is_naked_exposure(item)
+        )
+        naked_orders = sum(
+            1 for item in self._orders or [] if _is_naked_exposure(item)
+        )
 
         entries = [d for d in trades if int(getattr(d, "entry", 0)) == 0]
 
@@ -217,9 +314,20 @@ class WorkerRisk:
         elif not history_ok:
             block_code = "data_unavailable"
             block_reason = "风控数据不可用：无法读取当日成交，已暂停开仓"
+        elif baseline_bad:
+            block_code = "data_unavailable"
+            block_reason = "风控数据不可用：日初余额无效，已暂停开仓"
         elif limit > 0 and daily_loss >= limit:
             block_code = "daily_loss"
             block_reason = f"今日亏损 {daily_loss:.2f} 已达上限 {limit:.2f}"
+        elif naked_positions or naked_orders:
+            parts = []
+            if naked_positions:
+                parts.append(f"持仓 {naked_positions} 个")
+            if naked_orders:
+                parts.append(f"挂单 {naked_orders} 个")
+            block_code = "naked_stop"
+            block_reason = f"存在未设置止损的{'、'.join(parts)}，已禁止开新仓"
         elif cooldown_remaining > 0:
             block_code = "cooldown"
             block_reason = (
@@ -236,10 +344,13 @@ class WorkerRisk:
             "dailyLossLimit": round(limit, 2),
             "dailyFlattenLimit": round(flatten_limit, 2),
             "dailyHalt": daily_halt is not None,
+            "dayHadLoss": day_had_loss,
+            "nakedPositions": naked_positions,
+            "nakedOrders": naked_orders,
             "remaining": round(remaining, 2),
             "externalFlow": round(external_flow, 2),
             "baselineSource": baseline_source,
-            "dataOk": history_ok,
+            "dataOk": history_ok and not baseline_bad,
             "serverDayStart": int(day_start),
             "tradesToday": len(entries),
             "maxTrades": int(limits["max_trades_per_day"] or 0),
@@ -275,13 +386,19 @@ class WorkerRisk:
                 cached = None
             if isinstance(cached, dict) and int(cached.get("dayStart") or 0) == int(day_start):
                 try:
-                    return float(cached["balance"]), str(cached.get("source") or "recorded")
+                    value = float(cached["balance"])
                 except (KeyError, TypeError, ValueError):
-                    pass
+                    value = 0.0
+                if math.isfinite(value) and value > 0:
+                    return value, str(cached.get("source") or "recorded")
         if not history_ok or not login:
+            return balance, "none"
+        if not (math.isfinite(balance) and balance > 0):
             return balance, "none"
         # 反推：当前余额 = 日初余额 + 净入出金 + 当日已实现，所以日初余额要扣掉后两项
         inferred = balance - realized - external_flow
+        if not (math.isfinite(inferred) and inferred > 0):
+            return balance, "none"
         record = {
             "dayStart": int(day_start),
             "balance": round(inferred, 2),
@@ -305,6 +422,9 @@ class WorkerRisk:
             "dailyLossLimit": 0.0,
             "dailyFlattenLimit": 0.0,
             "dailyHalt": False,
+            "dayHadLoss": False,
+            "nakedPositions": 0,
+            "nakedOrders": 0,
             "remaining": 0.0,
             "tradesToday": 0,
             "maxTrades": int(limits["max_trades_per_day"] or 0),
@@ -542,9 +662,7 @@ class WorkerRisk:
         self._emit("gateway", self.health())
         return {"halted": False}
 
-    def _poll_trade_state(self) -> None:
-        positions = mt5.positions_get()
-        orders = mt5.orders_get()
+    def _apply_trade_snapshot(self, positions: Any, orders: Any) -> None:
         next_positions = [self._position_payload(p) for p in positions] if positions else []
         next_orders = [self._order_payload(o) for o in orders] if orders else []
         if next_positions != self._positions:
@@ -560,6 +678,20 @@ class WorkerRisk:
             self._orders = next_orders
             self._emit("orders", next_orders)
         self._capture_position_risks(positions)
+
+    def _poll_trade_state(self) -> None:
+        self._apply_trade_snapshot(mt5.positions_get(), mt5.orders_get())
+
+    def _refresh_exposure_before_order(self) -> None:
+        """开仓前强制刷新持仓/挂单快照；刷新失败时按风控不可用拒绝下单。"""
+        try:
+            positions = mt5.positions_get()
+            orders = mt5.orders_get()
+        except Exception as exc:  # noqa: BLE001 - 拿不到最新敞口时不能放行
+            raise GatewayError("RISK_UNAVAILABLE", f"无法刷新持仓/挂单：{exc}") from exc
+        if positions is None or orders is None:
+            raise GatewayError("RISK_UNAVAILABLE", "无法刷新持仓/挂单：MT5 未返回数据")
+        self._apply_trade_snapshot(positions, orders)
 
     def _emit_position_events(self, previous: list[dict], current: list[dict]) -> None:
         """持仓快照差异 → 成交/平仓事件，供前端播放可区分的声音。
