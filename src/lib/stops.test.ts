@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GOLD_INFO } from '../replay/testUtils';
-import { maxLoss, validateStops } from './stops';
+import { maxLoss, sellStopBidPrice, validateStops } from './stops';
 
 const FX = { stopsLevel: 20, point: 0.00001 };
 
@@ -54,5 +54,22 @@ describe('maxLoss', () => {
     expect(maxLoss('buy', 0, 3950, 3940, GOLD_INFO)).toBeNull();
     expect(maxLoss('buy', 0.1, 0, 3940, GOLD_INFO)).toBeNull();
     expect(maxLoss('buy', 0.1, 3950, 0, GOLD_INFO)).toBeNull();
+  });
+});
+
+describe('sellStopBidPrice', () => {
+  it('按当前点差把空单 Ask 止损换算成 Bid 价', () => {
+    expect(sellStopBidPrice(3960, 0.5, GOLD_INFO)).toBe(3959.5);
+  });
+
+  it('零点点差时等于止损价本身', () => {
+    expect(sellStopBidPrice(3960, 0, GOLD_INFO)).toBe(3960);
+  });
+
+  it('点差缺失或价格非法时返回 null', () => {
+    expect(sellStopBidPrice(3960, null, GOLD_INFO)).toBeNull();
+    expect(sellStopBidPrice(3960, -0.1, GOLD_INFO)).toBeNull();
+    expect(sellStopBidPrice(3960, Number.NaN, GOLD_INFO)).toBeNull();
+    expect(sellStopBidPrice(0, 0.5, GOLD_INFO)).toBeNull();
   });
 });

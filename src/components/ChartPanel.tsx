@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { gateway } from '../gateway/client';
 import { handleGlobalShortcut, useApp, type Theme } from '../store/useApp';
 import { accentForTheme } from '../lib/accent';
-import { fmtMoney, fmtPrice, fmtSigned, fmtVolume, snapToLevel } from '../lib/format';
+import { fmtMoney, fmtPrice, fmtSigned, fmtVolume, snapToLevel, spreadPoints } from '../lib/format';
 import { requestModify, revertModify } from '../lib/modifyQueue';
 import { cancelOrderWithUndo } from '../lib/orderActions';
 import { roundToTick } from '../lib/orderPrice';
+import { sellStopBidPrice } from '../lib/stops';
 import {
   activeSteps,
   estimateStepLots,
@@ -54,6 +55,7 @@ import {
   mountHeaderAlertButton,
   type HeaderAlertHandle,
 } from '../chart/tv/headerAlert';
+import { mountLegendSpread, type LegendSpreadHandle } from '../chart/tv/legendSpread';
 import { ChartChips, measurePriceAxis, type ChartBand, type ChartChip } from './ChartChips';
 import { ChartQuickActions } from './ChartQuickActions';
 import { DrawingTemplates } from './DrawingTemplates';
@@ -75,6 +77,9 @@ import type { Position, PriceAlert, SymbolInfo } from '../gateway/types';
 const SIDE_BUY = '#0f7a55';
 const SIDE_SELL = '#c2413a';
 const ENTRY_COLOR = '#1f5fd6';
+// MT5 式当前买卖价线：Ask 红、Bid 蓝
+const ASK_LINE_COLOR = '#c2413a';
+const BID_LINE_COLOR = '#1f5fd6';
 const STOP_OUT_COLOR = '#a9691a';
 // 分批止盈计划线：比券商 TP 略浅的绿 + 虚线，和真正的止盈单区分开
 const PLAN_COLOR = '#4db6ac';
@@ -392,6 +397,8 @@ export function ChartPanel({
   const floatingTemplateRef = useRef<(() => void) | null>(null);
   /** 图表顶栏「指标模板」右侧的告警铃铛 */
   const headerAlertRef = useRef<HeaderAlertHandle | null>(null);
+  /** 主图图例里的实时点差文本 */
+  const legendSpreadRef = useRef<LegendSpreadHandle | null>(null);
   /** 图上加档草稿正在提交：连点 ✓ 时只发一次 */
   const [planSubmitting, setPlanSubmitting] = useState<number | null>(null);
   const planSubmittingRef = useRef<number | null>(null);
@@ -434,6 +441,7 @@ export function ChartPanel({
   // 多图时每个槽位用自己的品种参数取整，不能拿全局 symbol 的 digits / tickSize
   const info = useApp((s) => s.symbols.find((item) => item.name === symbol));
   const quote = useApp((s) => s.quote);
+  const watchRows = useApp((s) => s.watchRows);
   const draft = useApp((s) => s.draft);
   // 草稿只属于下单时的品种；多图里其他格子不画它的线
   const draftHere = !draft.symbol || draft.symbol === symbol;
@@ -481,6 +489,36 @@ export function ChartPanel({
   }, [alertCount]);
   const digits = info?.digits ?? 5;
   const step = info?.volumeStep ?? 0.01;
+  // 当前品种的买卖价：实时报价优先；多图里非激活格取 3 秒刷新的自选行
+  const ownQuote = quote?.symbol === symbol ? quote : null;
+  const watchRow = ownQuote ? null : watchRows.find((item) => item.symbol === symbol);
+  const liveBid = ownQuote?.bid ?? watchRow?.bid;
+  const liveAsk = ownQuote?.ask ?? watchRow?.ask;
+  // 图例点差：当前品种的实时报价优先；多图里非激活格取 3 秒刷新的自选行
+  const spreadValue = (() => {
+    const point = info?.point ?? 0;
+    if (liveBid != null && liveAsk != null && liveBid > 0 && liveAsk > 0 && point > 0) {
+      return spreadPoints(liveBid, liveAsk, point);
+    }
+    return watchRow ? watchRow.spreadPoints : null;
+  })();
+  const spreadText =
+    spreadValue != null && Number.isFinite(spreadValue)
+      ? `点差 ${spreadValue.toFixed(0)}`
+      : '点差 —';
+  const point = info?.point ?? 0;
+  const spreadPrice =
+    spreadValue != null && Number.isFinite(spreadValue) && spreadValue >= 0 && point > 0
+      ? spreadValue * point
+      : null;
+  /** 空单止损触发在 Ask，标签里附带当前点差下对应的 Bid 价 */
+  const sellSlBidText = (slPrice: number): string => {
+    const bid = sellStopBidPrice(slPrice, spreadPrice, info);
+    return bid == null ? '' : ` · Bid ${fmtPrice(bid, digits)}`;
+  };
+  useEffect(() => {
+    legendSpreadRef.current?.setText(spreadText);
+  }, [spreadText]);
 
   // ---- 线右侧的小块：手数 + 亏损/盈利金额 + ✕（线本身不写字，避免两套标签） ----
   // 预演结果要和当前草稿对得上，金额才可信
@@ -740,7 +778,7 @@ export function ChartPanel({
           '-',
           currency,
           draftRiskApprox,
-        )} · 1R`,
+        )} · 1R${draft.side === 'sell' ? sellSlBidText(draft.sl) : ''}`,
         onMove: (price) => patchDraft({ sl: roundPrice(price) }),
         onRemove: () => patchDraft({ sl: null }),
       });
@@ -879,7 +917,7 @@ export function ChartPanel({
           estimateProfit(info, order.volume, order.price, slShown),
           currency,
           true,
-        )} · 1R`,
+        )} · 1R${order.side === 'sell' ? sellSlBidText(slShown) : ''}`,
         onMove: (price) =>
           moveTo(slKey, order.sl, price, (value) =>
             gateway.call('order.modify', { ticket: order.ticket, sl: value }),
@@ -961,7 +999,9 @@ export function ChartPanel({
         key: `protect:${position.ticket}:sl`,
         price: slShown.price ?? position.sl,
         color: SIDE_SELL,
-        text: `${volume(position.volume)}${signedMoney(slAmount, currency, slApprox)} · 1R`,
+        text: `${volume(position.volume)}${signedMoney(slAmount, currency, slApprox)} · 1R${
+          position.side === 'sell' ? sellSlBidText(slShown.price ?? position.sl) : ''
+        }`,
         onMove: (price) =>
           moveTo(slKey, position.sl, price, (value) =>
             gateway.call('position.modify', { ticket: position.ticket, sl: value }),
@@ -1091,6 +1131,32 @@ export function ChartPanel({
       tags: [{ text: '告警', color: ALERT_COLOR }],
       // 右侧小块和图上虚线一样可上下拖动改价，方向跟着重算
       onMove: saveAlertPrice(alert),
+    });
+  }
+
+  // MT5 式当前买卖价：Bid 蓝线、Ask 红线横贯主图，右侧价格轴带对应颜色的价格标签
+  if (liveBid != null && Number.isFinite(liveBid) && liveBid > 0) {
+    chips.push({
+      key: 'quote:bid',
+      price: liveBid,
+      color: BID_LINE_COLOR,
+      text: fmtPrice(liveBid, digits),
+      fixed: true,
+      drawLine: true,
+      lineSolid: true,
+      axisLabel: true,
+    });
+  }
+  if (liveAsk != null && Number.isFinite(liveAsk) && liveAsk > 0) {
+    chips.push({
+      key: 'quote:ask',
+      price: liveAsk,
+      color: ASK_LINE_COLOR,
+      text: fmtPrice(liveAsk, digits),
+      fixed: true,
+      drawLine: true,
+      lineSolid: true,
+      axisLabel: true,
     });
   }
 
@@ -1308,6 +1374,8 @@ export function ChartPanel({
           state.setAlertsOpen(next);
         },
       });
+      // TradingView 图例没有点差字段，自己往图例行里挂一份实时点差
+      legendSpreadRef.current = mountLegendSpread(host, spreadText);
       registerWidget(slot, widget, host);
       // 旧调试脚本和截图仍从 window.__tv 取主图
       if (slot === 'main') {
@@ -1641,6 +1709,8 @@ export function ChartPanel({
       floatingTemplateRef.current = null;
       headerAlertRef.current?.dispose();
       headerAlertRef.current = null;
+      legendSpreadRef.current?.dispose();
+      legendSpreadRef.current = null;
       registerWidget(slot, null);
       widgetRef.current?.remove();
       widgetRef.current = null;

@@ -4,6 +4,7 @@
  */
 
 import type { Side, SymbolInfo } from '../gateway/types';
+import { roundToTick } from './orderPrice';
 
 export interface StopCheckOptions {
   /** 券商最小止损距离（点）；没有就给 0 */
@@ -59,4 +60,19 @@ export function maxLoss(
   const distance = side === 'buy' ? entry - stop : stop - entry;
   if (!(distance > 0)) return null;
   return (distance / tick) * info.tickValue * volume;
+}
+
+/**
+ * 空单止损触发看 Ask 价；按当前点差换算成对应的 Bid 价位，
+ * 方便在 Bid K 线图上直接对照结构位/蓝线。点差缺失或非法时返回 null。
+ */
+export function sellStopBidPrice(
+  sl: number,
+  spreadPrice: number | null | undefined,
+  info: SymbolInfo | null | undefined,
+): number | null {
+  if (!(sl > 0) || spreadPrice == null || !Number.isFinite(spreadPrice) || spreadPrice < 0) {
+    return null;
+  }
+  return roundToTick(sl - spreadPrice, info ?? undefined);
 }
