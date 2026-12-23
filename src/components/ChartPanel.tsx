@@ -506,6 +506,12 @@ export function ChartPanel({
     spreadValue != null && Number.isFinite(spreadValue)
       ? `点差 ${spreadValue.toFixed(0)}`
       : '点差 —';
+  const legendBid = liveBid != null && Number.isFinite(liveBid) && liveBid > 0
+    ? fmtPrice(liveBid, digits)
+    : null;
+  const legendAsk = liveAsk != null && Number.isFinite(liveAsk) && liveAsk > 0
+    ? fmtPrice(liveAsk, digits)
+    : null;
   const point = info?.point ?? 0;
   const spreadPrice =
     spreadValue != null && Number.isFinite(spreadValue) && spreadValue >= 0 && point > 0
@@ -517,8 +523,12 @@ export function ChartPanel({
     return bid == null ? '' : ` · Bid ${fmtPrice(bid, digits)}`;
   };
   useEffect(() => {
-    legendSpreadRef.current?.setText(spreadText);
-  }, [spreadText]);
+    legendSpreadRef.current?.setQuote({
+      bid: legendBid,
+      ask: legendAsk,
+      spread: spreadText,
+    });
+  }, [legendBid, legendAsk, spreadText]);
 
   // ---- 线右侧的小块：手数 + 亏损/盈利金额 + ✕（线本身不写字，避免两套标签） ----
   // 预演结果要和当前草稿对得上，金额才可信
@@ -1134,7 +1144,8 @@ export function ChartPanel({
     });
   }
 
-  // MT5 式当前买卖价：Bid 蓝线、Ask 红线横贯主图，右侧价格轴带对应颜色的价格标签
+  // MT5 式当前买卖价：Bid 蓝线、Ask 红线横贯主图；数值放到左上角图例里，
+  // 价格轴上不再叠标签，避免挡住原生最新价/倒计时
   if (liveBid != null && Number.isFinite(liveBid) && liveBid > 0) {
     chips.push({
       key: 'quote:bid',
@@ -1144,7 +1155,7 @@ export function ChartPanel({
       fixed: true,
       drawLine: true,
       lineSolid: true,
-      axisLabel: true,
+      lineOnly: true,
     });
   }
   if (liveAsk != null && Number.isFinite(liveAsk) && liveAsk > 0) {
@@ -1156,7 +1167,7 @@ export function ChartPanel({
       fixed: true,
       drawLine: true,
       lineSolid: true,
-      axisLabel: true,
+      lineOnly: true,
     });
   }
 
@@ -1375,7 +1386,11 @@ export function ChartPanel({
         },
       });
       // TradingView 图例没有点差字段，自己往图例行里挂一份实时点差
-      legendSpreadRef.current = mountLegendSpread(host, spreadText);
+      legendSpreadRef.current = mountLegendSpread(host, {
+        bid: legendBid,
+        ask: legendAsk,
+        spread: spreadText,
+      });
       registerWidget(slot, widget, host);
       // 旧调试脚本和截图仍从 window.__tv 取主图
       if (slot === 'main') {

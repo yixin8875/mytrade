@@ -39,8 +39,8 @@ export interface ChartChip {
   drawLine?: boolean;
   /** 横线用实线（默认虚线）；MT5 式买卖价线用实线 */
   lineSolid?: boolean;
-  /** 价格标签渲染在右侧价格轴刻度列里（MT5 式买卖价签），不与图上的订单标签同列 */
-  axisLabel?: boolean;
+  /** 只画横线、不渲染右侧价签（避免遮挡价格轴原生的最新价/倒计时标签） */
+  lineOnly?: boolean;
   /** 不参与防重叠错行，始终贴合价格坐标 */
   fixed?: boolean;
 }
@@ -377,12 +377,10 @@ export function ChartChips({
           if (box && hostRect) {
             const paneTop = box.top - hostRect.top;
             const right = hostRect.right - box.right + 6;
-            // 价格轴刻度列：贴容器右侧；轴签放这里，订单标签留在上面的绘图区右缘列
-            const axisRight = 4;
             const left = box.left - hostRect.left;
             const raw: { key: string; y: number }[] = [];
-            const axisRaw: { key: string; y: number }[] = [];
             for (const chip of chipsRef.current) {
+              if (chip.lineOnly) continue;
               const value = box.coord(chip.price);
               const outsideRange = !!box.range &&
                 (chip.price < box.range.from || chip.price > box.range.to);
@@ -392,10 +390,6 @@ export function ChartChips({
               }
               // 贴边时把小块往里收一点，别被图表顶栏/底栏切掉
               const y = Math.min(Math.max(value, 10), box.height - 10);
-              if (chip.axisLabel) {
-                axisRaw.push({ key: chip.key, y });
-                continue;
-              }
               if (chip.fixed || chip.drawLine) {
                 // 市价线这类要贴着价格坐标，不参与下面的错行
                 next.chips[chip.key] = { y: paneTop + y, right };
@@ -405,25 +399,20 @@ export function ChartChips({
             }
             // 同一价格附近有多笔持仓/挂单时，小块竖直错行，避免叠在一起看不清
             const CHIP_GAP = 18;
-            const placeRows = (items: { key: string; y: number }[], atRight: number) => {
-              items.sort((a, b) => a.y - b.y);
-              let start = 0;
-              while (start < items.length) {
-                let end = start + 1;
-                while (end < items.length && items[end].y - items[end - 1].y < CHIP_GAP) end += 1;
-                const group = items.slice(start, end);
-                const center = group.reduce((sum, item) => sum + item.y, 0) / group.length;
-                const top = center - ((group.length - 1) * CHIP_GAP) / 2;
-                group.forEach((item, offset) => {
-                  const y = Math.min(Math.max(top + offset * CHIP_GAP, 10), box.height - 10);
-                  next.chips[item.key] = { y: paneTop + y, right: atRight };
-                });
-                start = end;
-              }
-            };
-            placeRows(raw, right);
-            // 轴签只和同列的另一条轴签错开，不再受订单信息/止损等小块影响
-            placeRows(axisRaw, axisRight);
+            raw.sort((a, b) => a.y - b.y);
+            let index = 0;
+            while (index < raw.length) {
+              let end = index + 1;
+              while (end < raw.length && raw[end].y - raw[end - 1].y < CHIP_GAP) end += 1;
+              const group = raw.slice(index, end);
+              const center = group.reduce((sum, item) => sum + item.y, 0) / group.length;
+              const top = center - ((group.length - 1) * CHIP_GAP) / 2;
+              group.forEach((item, offset) => {
+                const y = Math.min(Math.max(top + offset * CHIP_GAP, 10), box.height - 10);
+                next.chips[item.key] = { y: paneTop + y, right };
+              });
+              index = end;
+            }
 
             for (const band of bandsRef.current) {
               const a = box.coord(band.from);
@@ -658,12 +647,7 @@ export function ChartChips({
           <div
             key={chip.key}
             data-chip={chip.key}
-            className={clsx(
-              'absolute flex -translate-y-1/2 select-none items-center font-mono text-white tabular-nums',
-              chip.axisLabel
-                ? 'pointer-events-none h-4 justify-center rounded-[2px] px-1 text-[10px] font-semibold leading-none'
-                : 'pointer-events-auto h-5 rounded pl-1.5 text-[11px] font-medium shadow-sm',
-            )}
+            className="pointer-events-auto absolute flex h-5 -translate-y-1/2 select-none items-center rounded pl-1.5 font-mono text-[11px] font-medium text-white shadow-sm"
             style={{
               top,
               right,
